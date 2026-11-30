@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { ProductForm } from "@/components/product-form";
 import { StockCommandHeader } from "@/components/stock/stock-command-header";
+import { ScanStockSheet } from "@/components/stock/scan-stock-sheet";
 import { GroceryProductArt } from "@/components/sales/grocery-product-art";
 import { ExportActions } from "@/components/export/export-actions";
 import { ProductConditionBadge } from "@/components/product-condition-badge";
@@ -56,6 +57,7 @@ export default function StockPage() {
 
   // Create/edit drawer — form only exists in the DOM while open.
   const [formOpen, setFormOpen] = useState(false);
+  const [scanStockOpen, setScanStockOpen] = useState(false);
   const [editing, setEditing] = useState<Product | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -488,6 +490,19 @@ export default function StockPage() {
                 type="button"
                 disabled={!canWrite}
                 title={!canWrite ? disabledHint ?? undefined : undefined}
+                onClick={() => setScanStockOpen(true)}
+                className="inline-flex h-11 items-center gap-2 rounded-xl border border-teal-200 bg-white px-4 text-sm font-semibold text-teal-800 shadow-sm transition hover:border-teal-300 hover:bg-teal-50 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4" aria-hidden="true">
+                  <path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2" strokeLinecap="round" />
+                  <path d="M7 9v6M10 9v6M13 9v6M17 9v6" strokeLinecap="round" />
+                </svg>
+                {locale === "si" ? "ස්කෑන් තොග" : locale === "ta" ? "ஸ்கேன் சரக்கு" : "Scan stock"}
+              </button>
+              <button
+                type="button"
+                disabled={!canWrite}
+                title={!canWrite ? disabledHint ?? undefined : undefined}
                 onClick={openCreate}
                 className="inline-flex h-11 items-center gap-2 rounded-xl bg-teal-500 px-4 text-sm font-semibold text-white shadow-[0_10px_24px_rgba(20,184,166,0.2)] transition hover:bg-teal-400 disabled:cursor-not-allowed disabled:opacity-50"
               >
@@ -649,6 +664,23 @@ export default function StockPage() {
             />
           ))}
         </Drawer>
+
+        {/* Scan-to-Stock quick receive / new product draft */}
+        <ScanStockSheet
+          open={scanStockOpen}
+          onClose={() => setScanStockOpen(false)}
+          products={data.products}
+          sector={org.sector}
+          canSeeFinancials={canSeeFinancials}
+          atProductCap={(() => {
+            const plan = getPlan(subscription.planId);
+            return plan.maxProducts != null && data.products.length >= plan.maxProducts;
+          })()}
+          onSaveProduct={(input, existingId) => saveProductToCloud(input, existingId)}
+          onStockIn={(productId, qty, note) => stockInToCloud(productId, qty, note)}
+          onSuccessToast={(title, description) => toast({ tone: "success", title, description })}
+          onErrorToast={(title, description) => toast({ tone: "error", title, description })}
+        />
 
         {/* Stock in */}
         <Dialog

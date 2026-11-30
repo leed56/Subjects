@@ -554,6 +554,16 @@ export function GroceryProductArt({
   return <ProductArt source={source} className={className} />;
 }
 
+export function lookupGroceryProductByBarcode(barcode: string): { suggestedName: string; imageUrl: string } | null {
+  const code = barcode.trim();
+  if (!code) return null;
+  const match = BARCODE_PRODUCT_IMAGES.find((item) => item.barcodes.includes(code));
+  if (!match) return null;
+  const rawName = match.terms[match.terms.length - 1] ?? match.terms[0] ?? "";
+  const suggestedName = rawName.replace(/\b\w/g, (ch) => ch.toUpperCase());
+  return { suggestedName, imageUrl: match.src };
+}
+
 export function GroceryCategoryArt({ label, className = "" }: { label: string; className?: string }) {
   return <ProductArt source={imageForCategory(label)} className={className} />;
 }
