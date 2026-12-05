@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { ProductForm } from "@/components/product-form";
 import { StockCommandHeader } from "@/components/stock/stock-command-header";
 import { ScanStockSheet } from "@/components/stock/scan-stock-sheet";
+import { useHardwareBarcodeScanner } from "@/hooks/use-hardware-barcode-scanner";
 import { GroceryProductArt } from "@/components/sales/grocery-product-art";
 import { ExportActions } from "@/components/export/export-actions";
 import { ProductConditionBadge } from "@/components/product-condition-badge";
@@ -58,6 +59,7 @@ export default function StockPage() {
   // Create/edit drawer — form only exists in the DOM while open.
   const [formOpen, setFormOpen] = useState(false);
   const [scanStockOpen, setScanStockOpen] = useState(false);
+  const [hardwareScanCode, setHardwareScanCode] = useState<string | null>(null);
   const [editing, setEditing] = useState<Product | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -132,6 +134,24 @@ export default function StockPage() {
       setShowInactive(true);
     }
   }, [data, org.sector, ready]);
+
+  useHardwareBarcodeScanner({
+    enabled: Boolean(
+      ready &&
+      canWrite &&
+      !formOpen &&
+      !scanStockOpen &&
+      !stockInId &&
+      !stockOutId &&
+      !writeOffId &&
+      !returnId &&
+      !deleteTarget,
+    ),
+    onScan: (code) => {
+      setHardwareScanCode(code);
+      setScanStockOpen(true);
+    },
+  });
 
   if (!ready || !data) {
     return (
@@ -668,7 +688,12 @@ export default function StockPage() {
         {/* Scan-to-Stock quick receive / new product draft */}
         <ScanStockSheet
           open={scanStockOpen}
-          onClose={() => setScanStockOpen(false)}
+          onClose={() => {
+            setScanStockOpen(false);
+            setHardwareScanCode(null);
+          }}
+          organizationId={org.id}
+          initialCode={hardwareScanCode}
           products={data.products}
           sector={org.sector}
           canSeeFinancials={canSeeFinancials}

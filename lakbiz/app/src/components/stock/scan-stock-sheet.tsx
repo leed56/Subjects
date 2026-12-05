@@ -8,12 +8,15 @@ import { formatLkr } from "@/lib/format";
 import { groceryCategoryLabel, groceryProductLabel, groceryUnitLabel } from "@/lib/grocery-localization";
 import { useLocale } from "@/lib/i18n/locale-provider";
 import { categoriesForSector, defaultCategoryForSector } from "@/lib/sectors";
+import { createBrowserClient, isSupabaseConfigured } from "@/lib/supabase/client";
 import type { ProductInput } from "@/lib/store/types";
 import type { Product, SectorId } from "@/lib/types";
 
 type Props = {
   open: boolean;
   onClose: () => void;
+  organizationId?: string | null;
+  initialCode?: string | null;
   products: Product[];
   sector: SectorId;
   canSeeFinancials: boolean;
@@ -35,6 +38,8 @@ const labelCls = "block text-xs font-semibold text-slate-600";
 export function ScanStockSheet({
   open,
   onClose,
+  organizationId,
+  initialCode,
   products,
   sector,
   canSeeFinancials,
@@ -184,10 +189,31 @@ export function ScanStockSheet({
       setFormError("");
       return;
     }
+    if (initialCode && initialCode.trim()) {
+      void handleCodeDetected(initialCode);
+      return;
+    }
     window.setTimeout(() => manualInputRef.current?.focus(), 60);
-  }, [open]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, initialCode]);
 
-  const handleCodeDetected = (raw: string) => {
+  const openRestockForProduct = (found: Product, code: string) => {
+    setMatchedProduct(found);
+    setName(found.name);
+    setCategory(found.category || defaultCategoryForSector(sector));
+    setUnit(String(found.customFields.unit ?? "pcs"));
+    setQty("1");
+    setBuyPrice(found.buyPrice > 0 ? String(found.buyPrice) : "");
+    setSellPrice(found.sellPrice > 0 ? String(found.sellPrice) : "");
+    setExpiryDate(typeof found.customFields.expiryDate === "string" ? found.customFields.expiryDate : "");
+    setBatchNote("");
+    setSuggestedImage(typeof found.customFields.imageUrl === "string" ? found.customFields.imageUrl : undefined);
+    setScannedCode(code);
+    setStage("restock");
+    window.setTimeout(() => qtyInputRef.current?.focus(), 60);
+  };
+
+  const handleCodeDetected = async (raw: string) => {
     const code = raw.trim();
     if (!code) return;
     setCameraOpen(false);
@@ -203,19 +229,52 @@ export function ScanStockSheet({
     );
 
     if (found) {
-      setMatchedProduct(found);
-      setName(found.name);
-      setCategory(found.category || defaultCategoryForSector(sector));
-      setUnit(String(found.customFields.unit ?? "pcs"));
-      setQty("1");
-      setBuyPrice(found.buyPrice > 0 ? String(found.buyPrice) : "");
-      setSellPrice(found.sellPrice > 0 ? String(found.sellPrice) : "");
-      setExpiryDate(typeof found.customFields.expiryDate === "string" ? found.customFields.expiryDate : "");
-      setBatchNote("");
-      setSuggestedImage(typeof found.customFields.imageUrl === "string" ? found.customFields.imageUrl : undefined);
-      setStage("restock");
-      window.setTimeout(() => qtyInputRef.current?.focus(), 60);
+      openRestockForProduct(found, code);
       return;
+    }
+
+    // Multi-device duplicate-barcode guard: if another device (PC or Phone) just
+    // created this barcode moments ago, load it from cloud into Quick Restock
+    // instead of creating a duplicate product row.
+    if (organizationId && isSupabaseConfigured()) {
+      const supabase = createBrowserClient();
+      if (supabase) {
+        try {
+          const { data: remoteRow } = await supabase
+            .from("products")
+            .select("id, name, sku, category, sector_id, condition, buy_price, sell_price, stock_qty, reorder_level, active, notes, custom_fields, unit")
+            .eq("organization_id", organizationId)
+            .eq("sku", code)
+            .maybeSingle();
+          if (remoteRow?.id) {
+            const cf = (remoteRow.custom_fields && typeof remoteRow.custom_fields === "object"
+              ? { ...(remoteRow.custom_fields as Record<string, string | number>) }
+              : {}) as Record<string, string | number>;
+            if (remoteRow.unit) cf.unit = String(remoteRow.unit);
+            openRestockForProduct(
+              {
+                id: String(remoteRow.id),
+                name: String(remoteRow.name ?? code),
+                sku: remoteRow.sku ? String(remoteRow.sku) : code,
+                category: String(remoteRow.category ?? defaultCategoryForSector(sector)),
+                sectorId: (remoteRow.sector_id as SectorId) ?? sector,
+                condition: remoteRow.condition === "used" ? "used" : "new",
+                buyPrice: Number(remoteRow.buy_price ?? 0),
+                sellPrice: Number(remoteRow.sell_price ?? 0),
+                stockQty: Number(remoteRow.stock_qty ?? 0),
+                reorderLevel: remoteRow.reorder_level != null ? Number(remoteRow.reorder_level) : undefined,
+                active: remoteRow.active !== false,
+                notes: remoteRow.notes ? String(remoteRow.notes) : undefined,
+                customFields: cf,
+              },
+              code,
+            );
+            return;
+          }
+        } catch {
+          // Proceed to new product draft if cloud check fails transiently.
+        }
+      }
     }
 
     const catalogHit = isGrocery ? lookupGroceryProductByBarcode(code) : null;

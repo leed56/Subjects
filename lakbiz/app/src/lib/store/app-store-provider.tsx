@@ -70,7 +70,7 @@ import {
   localDataWatermark,
   setLocalSyncGeneration,
 } from "@/lib/supabase/sync-watermark";
-import { isSupabaseConfigured } from "@/lib/supabase/client";
+import { createBrowserClient, isSupabaseConfigured } from "@/lib/supabase/client";
 import { isBrowserOnline, useOnlineStatus } from "@/lib/offline/connectivity";
 import {
   bumpOfflinePendingChange,
@@ -794,10 +794,53 @@ function useAppStoreState(): AppStoreValue {
     window.addEventListener("focus", pullIfIdle);
     const interval = window.setInterval(pullIfIdle, CLOUD_POLL_MS);
 
+    // Real-time multi-device sync: when another device (e.g. PC + Phone on the
+    // same shop) adds or restocks a product or completes a sale, trigger a
+    // debounced pull so both screens stay in sync within ~1 second.
+    let realtimeTimer: number | null = null;
+    const supabase = isSupabaseConfigured() ? createBrowserClient() : null;
+    const scheduleRealtimePull = () => {
+      if (realtimeTimer !== null) window.clearTimeout(realtimeTimer);
+      realtimeTimer = window.setTimeout(() => {
+        realtimeTimer = null;
+        pullIfIdle();
+      }, 500);
+    };
+    const channel =
+      supabase && org.id
+        ? supabase
+            .channel(`lakbiz-org-sync:${org.id}`)
+            .on(
+              "postgres_changes",
+              {
+                event: "*",
+                schema: "public",
+                table: "products_base",
+                filter: `organization_id=eq.${org.id}`,
+              },
+              scheduleRealtimePull,
+            )
+            .on(
+              "postgres_changes",
+              {
+                event: "INSERT",
+                schema: "public",
+                table: "sales_base",
+                filter: `organization_id=eq.${org.id}`,
+              },
+              scheduleRealtimePull,
+            )
+            .subscribe()
+        : null;
+
     return () => {
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("focus", pullIfIdle);
       window.clearInterval(interval);
+      if (realtimeTimer !== null) window.clearTimeout(realtimeTimer);
+      if (supabase && channel) {
+        void supabase.removeChannel(channel);
+      }
     };
   }, [
     ready,
@@ -3291,9 +3334,39 @@ function useAppStoreState(): AppStoreValue {
       if (isReadOnly || !can("write")) return { ok: false, error: "Read-only mode" };
       if (!isOnline && !can("offline")) return { ok: false, error: "Offline" };
 
-      const prevLogIds = new Set(data.stockLogs.map((log) => log.id));
-      const next = adjustStock(data, productId, qty, "in", note, user?.id);
-      if (next === data) return { ok: false, error: "Could not adjust stock" };
+      // When online and cloud-connected, read the latest cloud stock_qty right
+      // before applying +qty so concurrent restocks from PC + Phone add together
+      // instead of overwriting each other.
+      let baseData = latestDataRef.current ?? data;
+      if (isOnline && org.id && org.isAuthenticated && user && isSupabaseConfigured()) {
+        const supabase = createBrowserClient();
+        if (supabase) {
+          try {
+            const { data: liveRow } = await supabase
+              .from("products")
+              .select("stock_qty")
+              .eq("organization_id", org.id)
+              .eq("id", productId)
+              .maybeSingle();
+            const liveQty =
+              liveRow && liveRow.stock_qty != null ? Number(liveRow.stock_qty) : null;
+            if (liveQty !== null && Number.isFinite(liveQty)) {
+              baseData = {
+                ...baseData,
+                products: baseData.products.map((p) =>
+                  p.id === productId ? { ...p, stockQty: liveQty } : p,
+                ),
+              };
+            }
+          } catch {
+            // Fall back to local baseData if the pre-read fails transiently.
+          }
+        }
+      }
+
+      const prevLogIds = new Set(baseData.stockLogs.map((log) => log.id));
+      const next = adjustStock(baseData, productId, qty, "in", note, user?.id);
+      if (next === baseData) return { ok: false, error: "Could not adjust stock" };
 
       const newStockLogIds = next.stockLogs
         .filter((log) => !prevLogIds.has(log.id))

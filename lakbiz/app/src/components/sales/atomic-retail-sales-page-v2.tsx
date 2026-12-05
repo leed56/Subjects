@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppShell } from "@/components/shell/app-shell";
 import { setBottomBarOccupied } from "@/components/shell/bottom-bar-overlay";
 import { ProductConditionBadge } from "@/components/product-condition-badge";
 import { BarcodeCameraScanner } from "@/components/product/barcode-camera-scanner";
+import { useHardwareBarcodeScanner } from "@/hooks/use-hardware-barcode-scanner";
 import { HeldSaleDraftsDialog } from "@/components/sales/held-sale-drafts-dialog";
 import { AdvancedSaleSelector, type AdvancedSaleLineState } from "@/components/sales/advanced-sale-selector";
 import { GroceryCategoryArt, GroceryProductArt } from "@/components/sales/grocery-product-art";
@@ -394,6 +395,12 @@ export function AtomicRetailSalesPageV2() {
   const identityBlocked = advancedRetail && lines.some((line) => {
     const state = inventoryStates[line.product.id];
     return !state || state.loading || !state.ready || state.degraded;
+  });
+
+  const hardwareScanHandlerRef = useRef<(barcode: string) => void>(() => {});
+  useHardwareBarcodeScanner({
+    enabled: Boolean(ready && data && !barcodeScannerOpen && !draftDialogOpen),
+    onScan: (code) => hardwareScanHandlerRef.current(code),
   });
 
   if (!ready || !data) {
@@ -811,6 +818,8 @@ export function AtomicRetailSalesPageV2() {
         ? `பார்கோடு ${barcode} வாசிக்கப்பட்டது. இதற்குப் பொருந்தும் செயலில் உள்ள பொருள் இல்லை. Stock-இல் அந்தப் பொருளுக்கு இந்தக் குறியீட்டைச் சேர்க்கவும்.`
         : `Scanned ${barcode}, but no active product matches it. Add this code to the product in Stock.`);
   };
+
+  hardwareScanHandlerRef.current = handlePosBarcodeDetected;
 
   const resetPricingForCustomer = (id: string) => {
     setCustomerId(id);
