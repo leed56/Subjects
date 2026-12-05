@@ -199,7 +199,7 @@ function groceryTestCopy(locale: string) {
 
 
 export function AtomicRetailSalesPageV2() {
-  const { data, ready } = useAppStore();
+  const { data, ready, saveProductToCloud } = useAppStore();
   const { t, locale } = useLocale();
   const { org, orgRole, canSeeFinancials, can } = useSubscription();
   const { canWrite, disabledHint } = useWriteAccess();
@@ -241,6 +241,10 @@ export function AtomicRetailSalesPageV2() {
   const [editingTestBillId, setEditingTestBillId] = useState<string | null>(null);
   const [showTestBills, setShowTestBills] = useState(false);
   const [priceOverrides, setPriceOverrides] = useState<Record<string, number>>({});
+  const [nameOverrides, setNameOverrides] = useState<Record<string, string>>({});
+  const [amountInputs, setAmountInputs] = useState<Record<string, string>>({});
+  const [weightHelperOpen, setWeightHelperOpen] = useState<Record<string, boolean>>({});
+  const [syncingCatalogueId, setSyncingCatalogueId] = useState<string | null>(null);
   const [inventoryStates, setInventoryStates] = useState<Record<string, AdvancedSaleLineState>>({});
   const [search, setSearch] = useState("");
   const [barcodeScannerOpen, setBarcodeScannerOpen] = useState(false);
@@ -507,6 +511,9 @@ export function AtomicRetailSalesPageV2() {
     setCart({});
     setCartOrder([]);
     setPriceOverrides({});
+    setNameOverrides({});
+    setAmountInputs({});
+    setWeightHelperOpen({});
     setInventoryStates({});
     setDiscount(0);
     setCashReceived("");
@@ -820,6 +827,68 @@ export function AtomicRetailSalesPageV2() {
   };
 
   hardwareScanHandlerRef.current = handlePosBarcodeDetected;
+
+  const canOverridePosPrice = !groceryPos || orgRole === "owner" || orgRole === "manager";
+
+  const saveLineEditsToStock = async (product: Product, nextName: string, nextPrice: number) => {
+    if (!canOverridePosPrice || !canWrite || syncingCatalogueId) return;
+    const cleanName = nextName.trim() || product.name;
+    const cleanPrice = Math.max(groceryPos ? 0.01 : 0, Number.isFinite(nextPrice) ? nextPrice : product.sellPrice);
+    setSyncingCatalogueId(product.id);
+    const result = await saveProductToCloud(
+      {
+        name: cleanName,
+        sku: product.sku,
+        category: product.category,
+        sectorId: product.sectorId,
+        condition: product.condition ?? "new",
+        buyPrice: product.buyPrice,
+        sellPrice: cleanPrice,
+        stockQty: product.stockQty,
+        reorderLevel: product.reorderLevel,
+        unit: String(product.customFields.unit ?? "pcs"),
+        active: product.active,
+        notes: product.notes,
+        customFields: product.customFields,
+      },
+      product.id,
+    );
+    setSyncingCatalogueId(null);
+    if (!result.ok) {
+      setMessage(result.error ?? t("common.save_failed"));
+      return;
+    }
+    setNameOverrides((current) => {
+      const next = { ...current };
+      delete next[product.id];
+      return next;
+    });
+    setPriceOverrides((current) => {
+      const next = { ...current };
+      delete next[product.id];
+      return next;
+    });
+    setMessage(
+      locale === "si"
+        ? `${cleanName} (${formatLkr(cleanPrice)}) තොග නාමාවලියට සුරැකුණා.`
+        : locale === "ta"
+          ? `${cleanName} (${formatLkr(cleanPrice)}) சரக்குப் பட்டியலில் சேமிக்கப்பட்டது.`
+          : `Saved ${cleanName} (${formatLkr(cleanPrice)}) to Stock catalogue.`,
+    );
+  };
+
+  const applyRupeeAmountAsWeight = (productId: string, rupeeRaw: string, unitPrice: number, maxQty: number) => {
+    setAmountInputs((current) => ({ ...current, [productId]: rupeeRaw }));
+    const rupee = Number(rupeeRaw);
+    if (!Number.isFinite(rupee) || rupee <= 0 || unitPrice <= 0) return;
+    const computedQty = Math.max(0.001, Math.round((rupee / unitPrice) * 1000) / 1000);
+    setQty(productId, computedQty, maxQty);
+  };
+
+  const isWeightUnit = (product: Product): boolean => {
+    const raw = String(product.customFields.unit ?? product.customFields.unitVariant ?? "").trim().toLowerCase();
+    return raw === "kg" || raw === "g";
+  };
 
   const resetPricingForCustomer = (id: string) => {
     setCustomerId(id);
@@ -1516,17 +1585,43 @@ export function AtomicRetailSalesPageV2() {
                               </div>
                             )}
                             <div className="min-w-0 flex-1">
-                              <p className="truncate text-sm font-bold text-slate-950">{groceryPos ? groceryProductLabel(line.product, locale) : line.product.name}</p>
+                              {canOverridePosPrice && groceryPos ? (
+                                <input
+                                  type="text"
+                                  aria-label={locale === "si" ? "භාණ්ඩයේ නම" : locale === "ta" ? "பொருளின் பெயர்" : "Item name"}
+                                  value={nameOverrides[line.product.id] ?? line.product.name}
+                                  onChange={(event) => setNameOverrides((current) => ({ ...current, [line.product.id]: event.target.value }))}
+                                  className="w-full rounded-lg border border-transparent bg-transparent px-1.5 py-0.5 text-sm font-bold text-slate-950 outline-none transition hover:border-slate-200 hover:bg-white focus:border-teal-400 focus:bg-white"
+                                />
+                              ) : (
+                                <p className="truncate text-sm font-bold text-slate-950">{groceryPos ? groceryProductLabel(line.product, locale) : line.product.name}</p>
+                              )}
                               {groceryPos ? (
                                 <div className="mt-1.5 flex flex-wrap items-center gap-2">
                                   <div className="inline-flex items-center overflow-hidden rounded-lg border border-slate-200 bg-white">
-                                    <button type="button" aria-label={`${grocery("decrease")} ${groceryProductLabel(line.product, locale)}`} onClick={() => setQty(line.product.id, line.qty - 1, line.product.stockQty)} className="flex h-7 w-7 items-center justify-center text-sm font-bold text-slate-600 hover:bg-slate-50">−</button>
-                                    <span className="flex h-7 min-w-8 items-center justify-center border-x border-slate-200 px-1 text-xs font-bold text-slate-900">{line.qty}</span>
-                                    <button type="button" aria-label={`${grocery("increase")} ${groceryProductLabel(line.product, locale)}`} onClick={() => setQty(line.product.id, line.qty + 1, testMode ? Number.MAX_SAFE_INTEGER : line.product.stockQty)} className="flex h-7 w-7 items-center justify-center text-sm font-bold text-teal-700 hover:bg-teal-50">+</button>
+                                    <button type="button" aria-label={`${grocery("decrease")} ${groceryProductLabel(line.product, locale)}`} onClick={() => setQty(line.product.id, Math.max(0, Math.round((line.qty - 1) * 1000) / 1000), testMode ? Number.MAX_SAFE_INTEGER : line.product.stockQty)} className="flex h-7 w-7 items-center justify-center text-sm font-bold text-slate-600 hover:bg-slate-50">−</button>
+                                    <input
+                                      type="number"
+                                      min={0}
+                                      max={testMode ? undefined : line.product.stockQty}
+                                      step="any"
+                                      aria-label={`${t("common.qty")} ${line.product.name}`}
+                                      value={line.qty}
+                                      onChange={(event) => setQty(line.product.id, Number(event.target.value), testMode ? Number.MAX_SAFE_INTEGER : line.product.stockQty)}
+                                      className="h-7 w-14 border-x border-slate-200 bg-white px-1 text-center text-xs font-bold text-slate-900 outline-none focus:bg-teal-50/40"
+                                    />
+                                    <button type="button" aria-label={`${grocery("increase")} ${groceryProductLabel(line.product, locale)}`} onClick={() => setQty(line.product.id, Math.round((line.qty + 1) * 1000) / 1000, testMode ? Number.MAX_SAFE_INTEGER : line.product.stockQty)} className="flex h-7 w-7 items-center justify-center text-sm font-bold text-teal-700 hover:bg-teal-50">+</button>
                                   </div>
                                   <span className="text-[10px] font-semibold text-slate-500">
                                     {groceryQuantityLabel(line.qty, line.product.customFields.unitVariant ?? line.product.customFields.unit, locale)}
                                   </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => setWeightHelperOpen((current) => ({ ...current, [line.product.id]: !(current[line.product.id] ?? isWeightUnit(line.product)) }))}
+                                    className="rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-bold text-slate-600 hover:border-teal-300 hover:text-teal-700"
+                                  >
+                                    {locale === "si" ? "බර / රු." : locale === "ta" ? "எடை / ரூ." : "Weight / Rs."}
+                                  </button>
                                 </div>
                               ) : <p className="mt-0.5 text-xs font-semibold text-slate-500">× {line.qty}</p>}
                             </div>
@@ -1536,20 +1631,70 @@ export function AtomicRetailSalesPageV2() {
                             {groceryPos && <button type="button" aria-label={`${grocery("removeItem")} ${groceryProductLabel(line.product, locale)}`} onClick={() => setQty(line.product.id, 0, line.product.stockQty)} className="flex h-7 w-7 items-center justify-center rounded-lg text-sm font-bold text-slate-400 transition hover:bg-rose-50 hover:text-rose-600">×</button>}
                           </div>
                         </div>
-                        {(!groceryPos || orgRole === "owner" || orgRole === "manager") && <label className="mt-3 flex items-center justify-between gap-2 text-xs font-bold text-slate-500">
-                          {t("sales.unit_price")}
-                          <input
-                            type="number"
-                            min={groceryPos ? 0.01 : 0}
-                            step="any"
-                            value={line.unitPrice}
-                            onChange={(event) => {
-                              setPriceOverrides((current) => ({ ...current, [line.product.id]: Math.max(groceryPos ? 0.01 : 0, Number(event.target.value)) }));
-                              setPendingSaleId(null);
-                            }}
-                            className="w-28 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-right text-xs font-bold text-slate-700 outline-none focus:border-teal-300"
-                          />
-                        </label>}
+                        {groceryPos && (weightHelperOpen[line.product.id] ?? isWeightUnit(line.product)) && (
+                          <div className="mt-2.5 flex flex-wrap items-center gap-1.5 rounded-lg border border-slate-200 bg-white p-2">
+                            {[
+                              { label: "100g", qtyVal: 0.1 },
+                              { label: "250g", qtyVal: 0.25 },
+                              { label: "500g", qtyVal: 0.5 },
+                              { label: "1kg", qtyVal: 1 },
+                            ].map((preset) => (
+                              <button
+                                key={preset.label}
+                                type="button"
+                                onClick={() => setQty(line.product.id, preset.qtyVal, testMode ? Number.MAX_SAFE_INTEGER : line.product.stockQty)}
+                                className="rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-bold text-slate-700 hover:border-teal-300 hover:bg-teal-50 hover:text-teal-800"
+                              >
+                                {preset.label}
+                              </button>
+                            ))}
+                            <label className="ml-auto flex items-center gap-1 text-[11px] font-bold text-slate-500">
+                              <span>{locale === "si" ? "රු." : "Rs."}</span>
+                              <input
+                                type="number"
+                                min={1}
+                                step="any"
+                                placeholder="150"
+                                value={amountInputs[line.product.id] ?? ""}
+                                onChange={(event) => applyRupeeAmountAsWeight(line.product.id, event.target.value, line.unitPrice, testMode ? Number.MAX_SAFE_INTEGER : line.product.stockQty)}
+                                className="w-16 rounded-md border border-slate-200 bg-slate-50 px-1.5 py-1 text-right text-[11px] font-bold text-slate-900 outline-none focus:border-teal-400 focus:bg-white"
+                              />
+                            </label>
+                          </div>
+                        )}
+                        {canOverridePosPrice && (
+                          <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                            <label className="flex items-center gap-2 text-xs font-bold text-slate-500">
+                              {t("sales.unit_price")}
+                              <input
+                                type="number"
+                                min={groceryPos ? 0.01 : 0}
+                                step="any"
+                                value={line.unitPrice}
+                                onChange={(event) => {
+                                  setPriceOverrides((current) => ({ ...current, [line.product.id]: Math.max(groceryPos ? 0.01 : 0, Number(event.target.value)) }));
+                                  setPendingSaleId(null);
+                                }}
+                                className="w-28 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-right text-xs font-bold text-slate-700 outline-none focus:border-teal-300"
+                              />
+                            </label>
+                            {groceryPos && canWrite && (
+                              (nameOverrides[line.product.id] !== undefined && nameOverrides[line.product.id].trim() !== line.product.name) ||
+                              line.unitPrice !== line.product.sellPrice
+                            ) && (
+                              <button
+                                type="button"
+                                disabled={syncingCatalogueId === line.product.id}
+                                onClick={() => void saveLineEditsToStock(line.product, nameOverrides[line.product.id] ?? line.product.name, line.unitPrice)}
+                                className="rounded-lg bg-teal-600 px-2.5 py-1.5 text-[11px] font-bold text-white shadow-sm hover:bg-teal-700 disabled:opacity-50"
+                              >
+                                {syncingCatalogueId === line.product.id
+                                  ? t("common.saving")
+                                  : locale === "si" ? "තොගයට සුරකින්න" : locale === "ta" ? "சரக்கில் சேமி" : "Save to Stock"}
+                              </button>
+                            )}
+                          </div>
+                        )}
                         {advancedRetail && (
                           <AdvancedSaleSelector
                             productId={line.product.id}
@@ -1953,41 +2098,156 @@ export function AtomicRetailSalesPageV2() {
                 </button>
               </div>
             </div>
-            <div className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain px-4 py-3">
+            <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto overscroll-contain px-4 py-3">
               {lines.map((line) => {
                 const productName = groceryProductLabel(line.product, locale);
+                const editedName = nameOverrides[line.product.id] ?? line.product.name;
                 const unit = line.product.customFields.unitVariant ?? line.product.customFields.unit;
                 const maxQty = testMode ? Number.MAX_SAFE_INTEGER : line.product.stockQty;
+                const hasCatalogueDiff =
+                  (nameOverrides[line.product.id] !== undefined && editedName.trim() !== line.product.name) ||
+                  line.unitPrice !== line.product.sellPrice;
+                const showWeightTools = weightHelperOpen[line.product.id] ?? isWeightUnit(line.product);
                 return (
-                  <article key={line.product.id} className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
-                    <div className="h-12 w-12 shrink-0 overflow-hidden rounded-xl bg-slate-50">
-                      <GroceryProductArt
-                        name={line.product.name}
-                        category={line.product.category}
-                        imageUrl={typeof line.product.customFields.imageUrl === "string" ? line.product.customFields.imageUrl : undefined}
-                        className="h-full w-full p-1"
-                      />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-extrabold text-slate-950">{productName}</p>
-                      <p className="mt-1 truncate text-xs font-medium text-slate-500">{groceryQuantityLabel(line.qty, unit, locale)} · {formatLkr(line.unitPrice)} {locale === "si" ? "එකකට" : locale === "ta" ? "ஒன்றுக்கு" : "each"}</p>
-                      <p className="mt-1 font-mono text-sm font-extrabold text-slate-900">{formatLkr(line.unitPrice * line.qty)}</p>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-1.5">
+                  <article key={line.product.id} className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm">
+                    <div className="flex items-start gap-3">
+                      <div className="h-12 w-12 shrink-0 overflow-hidden rounded-xl bg-slate-50">
+                        <GroceryProductArt
+                          name={line.product.name}
+                          sku={line.product.sku}
+                          barcode={typeof line.product.customFields.barcode === "string" ? line.product.customFields.barcode : undefined}
+                          category={line.product.category}
+                          imageUrl={typeof line.product.customFields.imageUrl === "string" ? line.product.customFields.imageUrl : undefined}
+                          className="h-full w-full p-1"
+                        />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        {canOverridePosPrice ? (
+                          <input
+                            type="text"
+                            aria-label={locale === "si" ? "භාණ්ඩයේ නම" : locale === "ta" ? "பொருளின் பெயர்" : "Item name"}
+                            value={editedName}
+                            onChange={(event) => setNameOverrides((current) => ({ ...current, [line.product.id]: event.target.value }))}
+                            className="w-full rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 py-1.5 text-sm font-extrabold text-slate-950 outline-none focus:border-teal-400 focus:bg-white"
+                          />
+                        ) : (
+                          <p className="truncate text-sm font-extrabold text-slate-950">{productName}</p>
+                        )}
+                        <div className="mt-1.5 flex items-center justify-between gap-2">
+                          <span className="text-xs font-medium text-slate-500">
+                            {groceryQuantityLabel(line.qty, unit, locale)} · {formatLkr(line.unitPrice)}
+                          </span>
+                          <span className="font-mono text-sm font-extrabold text-slate-950">{formatLkr(line.unitPrice * line.qty)}</span>
+                        </div>
+                      </div>
                       <button
                         type="button"
-                        aria-label={locale === "si" ? `${productName} ප්‍රමාණය අඩු කරන්න` : locale === "ta" ? `${productName} அளவைக் குறை` : `Decrease ${productName} quantity`}
-                        onClick={() => setQty(line.product.id, line.qty - 1, maxQty)}
-                        className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 bg-white text-xl font-bold text-slate-700 hover:bg-slate-50"
-                      >−</button>
+                        aria-label={`${grocery("removeItem")} ${productName}`}
+                        onClick={() => setQty(line.product.id, 0, maxQty)}
+                        className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-base font-bold text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                      >
+                        ×
+                      </button>
+                    </div>
+
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5">
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          aria-label={locale === "si" ? `${productName} ප්‍රමාණය අඩු කරන්න` : locale === "ta" ? `${productName} அளவைக் குறை` : `Decrease ${productName} quantity`}
+                          onClick={() => setQty(line.product.id, Math.max(0, Math.round((line.qty - 1) * 1000) / 1000), maxQty)}
+                          className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-lg font-bold text-slate-700 hover:bg-slate-50"
+                        >−</button>
+                        <input
+                          type="number"
+                          min={0}
+                          max={testMode ? undefined : maxQty}
+                          step="any"
+                          aria-label={`${t("common.qty")} ${productName}`}
+                          value={line.qty}
+                          onChange={(event) => setQty(line.product.id, Number(event.target.value), maxQty)}
+                          className="h-10 w-16 rounded-xl border border-slate-200 bg-white px-2 text-center font-mono text-sm font-extrabold text-slate-900 outline-none focus:border-teal-400"
+                        />
+                        <button
+                          type="button"
+                          aria-label={locale === "si" ? `${productName} ප්‍රමාණය වැඩි කරන්න` : locale === "ta" ? `${productName} அளவை அதிகரி` : `Increase ${productName} quantity`}
+                          disabled={line.qty >= maxQty}
+                          onClick={() => setQty(line.product.id, Math.round((line.qty + 1) * 1000) / 1000, maxQty)}
+                          className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-600 text-lg font-bold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-40"
+                        >+</button>
+                      </div>
+
+                      {canOverridePosPrice && (
+                        <label className="flex items-center gap-1.5 text-xs font-bold text-slate-500">
+                          <span>{locale === "si" ? "මිල" : locale === "ta" ? "விலை" : "Price"}</span>
+                          <input
+                            type="number"
+                            min={0.01}
+                            step="any"
+                            value={line.unitPrice}
+                            onChange={(event) => {
+                              setPriceOverrides((current) => ({ ...current, [line.product.id]: Math.max(0.01, Number(event.target.value)) }));
+                              setPendingSaleId(null);
+                            }}
+                            className="h-10 w-24 rounded-xl border border-slate-200 bg-white px-2.5 text-right font-mono text-sm font-extrabold text-slate-900 outline-none focus:border-teal-400"
+                          />
+                        </label>
+                      )}
+                    </div>
+
+                    <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
                       <button
                         type="button"
-                        aria-label={locale === "si" ? `${productName} ප්‍රමාණය වැඩි කරන්න` : locale === "ta" ? `${productName} அளவை அதிகரி` : `Increase ${productName} quantity`}
-                        disabled={line.qty >= maxQty}
-                        onClick={() => setQty(line.product.id, line.qty + 1, maxQty)}
-                        className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-600 text-xl font-bold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-40"
-                      >+</button>
+                        onClick={() => setWeightHelperOpen((current) => ({ ...current, [line.product.id]: !showWeightTools }))}
+                        className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-bold text-slate-600 hover:border-teal-300 hover:text-teal-700"
+                      >
+                        {locale === "si" ? "බර / රුපියල් ගණන" : locale === "ta" ? "எடை / ரூபாய்" : "Weight / By Rs."}
+                      </button>
+                      {canOverridePosPrice && canWrite && hasCatalogueDiff && (
+                        <button
+                          type="button"
+                          disabled={syncingCatalogueId === line.product.id}
+                          onClick={() => void saveLineEditsToStock(line.product, editedName, line.unitPrice)}
+                          className="rounded-lg bg-teal-600 px-3 py-1.5 text-xs font-bold text-white shadow-sm hover:bg-teal-700 disabled:opacity-50"
+                        >
+                          {syncingCatalogueId === line.product.id
+                            ? t("common.saving")
+                            : locale === "si" ? "තොගයට සුරකින්න" : locale === "ta" ? "சரக்கில் சேமி" : "Save to Stock"}
+                        </button>
+                      )}
                     </div>
+
+                    {showWeightTools && (
+                      <div className="mt-2 flex flex-wrap items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 p-2">
+                        {[
+                          { label: "100g", qtyVal: 0.1 },
+                          { label: "250g", qtyVal: 0.25 },
+                          { label: "500g", qtyVal: 0.5 },
+                          { label: "1kg", qtyVal: 1 },
+                        ].map((preset) => (
+                          <button
+                            key={preset.label}
+                            type="button"
+                            onClick={() => setQty(line.product.id, preset.qtyVal, maxQty)}
+                            className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:border-teal-300 hover:bg-teal-50"
+                          >
+                            {preset.label}
+                          </button>
+                        ))}
+                        <label className="ml-auto flex items-center gap-1.5 text-xs font-bold text-slate-600">
+                          <span>{locale === "si" ? "රු." : "Rs."}</span>
+                          <input
+                            type="number"
+                            min={1}
+                            step="any"
+                            placeholder="150"
+                            value={amountInputs[line.product.id] ?? ""}
+                            onChange={(event) => applyRupeeAmountAsWeight(line.product.id, event.target.value, line.unitPrice, maxQty)}
+                            className="h-8 w-20 rounded-lg border border-slate-200 bg-white px-2 text-right font-mono text-xs font-bold text-slate-900 outline-none focus:border-teal-400"
+                          />
+                        </label>
+                      </div>
+                    )}
                   </article>
                 );
               })}

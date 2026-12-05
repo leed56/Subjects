@@ -314,36 +314,47 @@ export function ScanStockSheet({
     setFormError("");
 
     if (stage === "restock" && matchedProduct) {
+      if (!name.trim()) {
+        setFormError(copy.nameRequired);
+        return;
+      }
       if (qtyNum <= 0) {
         setFormError(copy.invalidQty);
         return;
       }
       setSaving(true);
       try {
+        const nextName = name.trim();
+        const nextCategory = category || matchedProduct.category;
+        const nextUnit = unit || String(matchedProduct.customFields.unit ?? "pcs");
         const nextBuy = canSeeFinancials && buyPrice.trim() !== "" ? buyNum : matchedProduct.buyPrice;
         const nextSell = sellPrice.trim() !== "" ? sellNum : matchedProduct.sellPrice;
         const prevExpiry = typeof matchedProduct.customFields.expiryDate === "string" ? matchedProduct.customFields.expiryDate : "";
+        const prevUnit = String(matchedProduct.customFields.unit ?? "pcs");
         const metadataChanged =
+          nextName !== matchedProduct.name ||
+          nextCategory !== matchedProduct.category ||
+          nextUnit !== prevUnit ||
           nextBuy !== matchedProduct.buyPrice ||
           nextSell !== matchedProduct.sellPrice ||
           expiryDate.trim() !== prevExpiry ||
           !matchedProduct.active;
 
         if (metadataChanged) {
-          const nextCustom = { ...matchedProduct.customFields };
+          const nextCustom: Record<string, string | number> = { ...matchedProduct.customFields, unit: nextUnit };
           if (expiryDate.trim()) nextCustom.expiryDate = expiryDate.trim();
           const updateRes = await onSaveProduct(
             {
-              name: matchedProduct.name,
+              name: nextName,
               sku: matchedProduct.sku,
-              category: matchedProduct.category,
+              category: nextCategory,
               sectorId: matchedProduct.sectorId,
               condition: matchedProduct.condition ?? "new",
               buyPrice: nextBuy,
               sellPrice: nextSell,
               stockQty: matchedProduct.stockQty,
               reorderLevel: matchedProduct.reorderLevel,
-              unit: String(matchedProduct.customFields.unit ?? "pcs"),
+              unit: nextUnit,
               active: true,
               notes: matchedProduct.notes,
               customFields: nextCustom,
@@ -365,8 +376,8 @@ export function ScanStockSheet({
           return;
         }
 
-        const displayName = isGrocery ? groceryProductLabel(matchedProduct, locale) : matchedProduct.name;
-        onSuccessToast(copy.restocked, `${displayName} (+${qtyNum} ${groceryUnitLabel(unit, locale)})`);
+        const displayName = isGrocery ? groceryProductLabel({ ...matchedProduct, name: nextName }, locale) : nextName;
+        onSuccessToast(copy.restocked, `${displayName} (+${qtyNum} ${groceryUnitLabel(nextUnit, locale)})`);
         if (scanNext) resetForNextScan(true);
         else onClose();
       } finally {
@@ -535,10 +546,43 @@ export function ScanStockSheet({
                   {copy.existingBadge}
                 </span>
                 <p className="mt-1 truncate text-base font-bold text-slate-950">
-                  {isGrocery ? groceryProductLabel(matchedProduct, locale) : matchedProduct.name}
+                  {name.trim() || (isGrocery ? groceryProductLabel(matchedProduct, locale) : matchedProduct.name)}
                 </p>
                 <p className="font-mono text-xs text-slate-500">{scannedCode}</p>
               </div>
+            </div>
+
+            <label className={labelCls}>
+              {copy.productName} *
+              <input
+                type="text"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                className={inputCls}
+              />
+            </label>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className={labelCls}>
+                {copy.category}
+                <select value={category} onChange={(e) => setCategory(e.target.value)} className={inputCls}>
+                  {categories.map((cat) => (
+                    <option key={cat} value={cat}>
+                      {isGrocery ? groceryCategoryLabel(cat, locale) : cat}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className={labelCls}>
+                {copy.unit}
+                <select value={unit} onChange={(e) => setUnit(e.target.value)} className={inputCls}>
+                  {Array.from(new Set([...UNITS, unit].filter(Boolean))).map((u) => (
+                    <option key={u} value={u}>
+                      {isGrocery ? groceryUnitLabel(u, locale) : u}
+                    </option>
+                  ))}
+                </select>
+              </label>
             </div>
 
             <div className="grid grid-cols-2 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
@@ -613,6 +657,23 @@ export function ScanStockSheet({
                 />
               </label>
             </div>
+
+            {((canSeeFinancials && buyPrice.trim() !== "" && buyNum !== matchedProduct.buyPrice) ||
+              (sellPrice.trim() !== "" && sellNum !== matchedProduct.sellPrice)) && (
+              <div className="flex flex-wrap items-center gap-2 rounded-xl border border-blue-100 bg-blue-50 px-3.5 py-2 text-xs font-semibold text-blue-900">
+                <span>{locale === "si" ? "මිල යාවත්කාලීන වේ:" : locale === "ta" ? "விலை புதுப்பிக்கப்படும்:" : "Price update:"}</span>
+                {canSeeFinancials && buyPrice.trim() !== "" && buyNum !== matchedProduct.buyPrice && (
+                  <span className="font-mono">
+                    {formatLkr(matchedProduct.buyPrice)} → {formatLkr(buyNum)}
+                  </span>
+                )}
+                {sellPrice.trim() !== "" && sellNum !== matchedProduct.sellPrice && (
+                  <span className="font-mono font-bold">
+                    MRP {formatLkr(matchedProduct.sellPrice)} → {formatLkr(sellNum)}
+                  </span>
+                )}
+              </div>
+            )}
 
             {canSeeFinancials && marginPct !== null && (
               <div className={`flex items-center justify-between rounded-xl px-3.5 py-2 text-xs font-semibold ${
