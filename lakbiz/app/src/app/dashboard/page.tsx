@@ -52,6 +52,10 @@ import {
 } from "@/lib/supabase/sector-dashboard-client";
 import { buildTextileAttentionActions } from "@/components/dashboard/sector-command-center";
 import { getRevenueTrend, localeTag, type Locale, type TrendPeriod } from "@/lib/revenue-trend";
+import {
+  buildDepartmentRevenueReport,
+  classifyRevenueDepartment,
+} from "@/lib/reports/department-revenue";
 
 /** Same assignee-resolution convention as the Schedule page (Phase 7) —
  * a job's "team" is whichever technician or contractor it's assigned to,
@@ -792,6 +796,101 @@ export default function DashboardPage() {
             />
           </Card>
         )}
+
+        {/* Poultry & Meat Quick List for Grocery / Farm Shops */}
+        {org.sector === "grocery" && (() => {
+          const poultryProducts = data.products
+            .filter(
+              (p) =>
+                p.active &&
+                (classifyRevenueDepartment(p.name, p) === "chicken" ||
+                  (p.category ?? "").toLowerCase().includes("meat") ||
+                  (p.category ?? "").toLowerCase().includes("poultry")),
+            )
+            .sort((a, b) => b.stockQty - a.stockQty || a.name.localeCompare(b.name));
+          if (poultryProducts.length === 0) return null;
+          const todayIso = new Date().toISOString().slice(0, 10);
+          const todayDept = buildDepartmentRevenueReport(
+            data.sales.filter((s) => s.date.startsWith(todayIso)),
+            data.products,
+          );
+          const todayChickenRev =
+            todayDept.departments.find((d) => d.meta.id === "chicken")?.revenue ?? 0;
+          const todayGrindingRev =
+            todayDept.departments.find((d) => d.meta.id === "grinding")?.revenue ?? 0;
+          return (
+            <Card className="mb-4 border-amber-200/80 bg-gradient-to-br from-amber-50/40 via-white to-white">
+              <SectionHeader
+                title={tt(
+                  locale,
+                  "🍗 කුකුල් මස් සහ මස් වර්ග (ඉක්මන් ලැයිස්තුව)",
+                  "🍗 Poultry & Meat Quick List (Broiler, Drumsticks, Breast & Parts)",
+                  "🍗 கோழி & இறைச்சி விரைவுப் பட்டியல்",
+                )}
+                action={
+                  <div className="flex items-center gap-3">
+                    <Link href="/reports" className={ghostLink}>
+                      {tt(locale, "අංශ ආදායම →", "Chicken & Grinding Revenue →", "துறை வருமானம் →")}
+                    </Link>
+                    <Link href="/sales" className={primaryButton}>
+                      {tt(locale, "POS විකිණුම්", "Open POS", "POS திற")}
+                    </Link>
+                  </div>
+                }
+              />
+              {canSeeFinancials && (
+                <div className="mb-3 flex flex-wrap gap-2 text-xs">
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3 py-1 font-bold text-amber-950">
+                    🍗 {tt(locale, "අද කුකුල් මස් ආදායම:", "Today Chicken Revenue:", "இன்றைய கோழி வருமானம்:")}{" "}
+                    <span className="font-mono font-black">{formatLkr(todayChickenRev)}</span>
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-teal-200 bg-teal-50 px-3 py-1 font-bold text-teal-950">
+                    ⚙️ {tt(locale, "අද ඇඹරුම් ආදායම:", "Today Grinding Revenue:", "இன்றைய அரைவை வருமானம்:")}{" "}
+                    <span className="font-mono font-black">{formatLkr(todayGrindingRev)}</span>
+                  </span>
+                </div>
+              )}
+              <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                {poultryProducts.slice(0, 12).map((item) => {
+                  const low = item.stockQty <= (item.reorderLevel ?? 5);
+                  const unit = String(item.customFields.unit ?? "kg");
+                  return (
+                    <div
+                      key={item.id}
+                      className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 shadow-sm transition hover:border-amber-300"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-bold text-slate-900">{item.name}</p>
+                        <div className="mt-0.5 flex items-center gap-2 text-xs">
+                          <span className="font-mono font-extrabold text-teal-700">
+                            {formatLkr(item.sellPrice)}/{unit}
+                          </span>
+                          <span
+                            className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] font-bold ${
+                              item.stockQty <= 0
+                                ? "bg-rose-50 text-rose-700"
+                                : low
+                                  ? "bg-amber-50 text-amber-800"
+                                  : "bg-emerald-50 text-emerald-700"
+                            }`}
+                          >
+                            {Math.round(item.stockQty * 100) / 100} {unit}
+                          </span>
+                        </div>
+                      </div>
+                      <Link
+                        href={`/stock?q=${encodeURIComponent(item.name)}`}
+                        className="shrink-0 rounded-lg border border-slate-200 px-2 py-1 text-[11px] font-bold text-slate-600 hover:border-teal-300 hover:text-teal-700"
+                      >
+                        {tt(locale, "තොග", "Stock", "சரக்கு")}
+                      </Link>
+                    </div>
+                  );
+                })}
+              </div>
+            </Card>
+          );
+        })()}
 
         {/* Needs Attention. */}
         <Card className="mb-4">

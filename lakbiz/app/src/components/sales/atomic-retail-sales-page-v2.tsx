@@ -65,6 +65,7 @@ import {
   type CheckoutTenderKind,
 } from "@/lib/retail-tender-checkout";
 import { computeCustomerCreditCheckout } from "@/lib/customer-credit-checkout";
+import { classifyRevenueDepartment } from "@/lib/reports/department-revenue";
 import { useAppStore } from "@/lib/store/use-app-store";
 import {
   deleteSaleDraft,
@@ -143,19 +144,26 @@ const FAST_RETAIL_SECTORS = new Set(["pharmacy", "grocery"]);
 const SUCCESS_STORAGE_KEY = "lakbiz-atomic-sale-success";
 
 const GROCERY_CATEGORY_CHIPS = [
+  { name: "Meat & Poultry", matches: ["meat", "poultry", "chicken", "broiler", "seafood", "frozen"] },
+  { name: "Spices & Seasoning", matches: ["spice", "seasoning", "grinding"] },
+  { name: "Rice, Flour & Dry Goods", matches: ["rice", "flour", "grain", "sugar", "salt", "dry"] },
   { name: "Fruits", matches: ["fruit"] },
   { name: "Vegetables", matches: ["vegetable"] },
-  { name: "Meat & Poultry", matches: ["meat", "poultry", "seafood", "frozen"] },
   { name: "Dairy", matches: ["dairy", "milk", "egg"] },
   { name: "Bakery", matches: ["bread", "bakery"] },
-  { name: "Rice, Flour & Dry Goods", matches: ["rice", "flour", "grain", "sugar", "salt", "dry"] },
-  { name: "Spices & Seasoning", matches: ["spice", "seasoning"] },
   { name: "Coconut Products", matches: ["coconut"] },
   { name: "Beverages", matches: ["beverage", "drink", "juice", "water"] },
   { name: "Household", matches: ["household", "clean", "home"] },
 ] as const;
 
+function isPoultryOrMeatProduct(product: Product): boolean {
+  if (classifyRevenueDepartment(product.name, product) === "chicken") return true;
+  const cat = (product.category ?? "").toLowerCase();
+  return cat.includes("meat") || cat.includes("poultry");
+}
+
 function matchesGroceryCategory(product: Product, chip: string): boolean {
+  if (chip === "Meat & Poultry" && isPoultryOrMeatProduct(product)) return true;
   const category = (product.category ?? "").toLowerCase();
   const definition = GROCERY_CATEGORY_CHIPS.find((candidate) => candidate.name === chip);
   return definition ? definition.matches.some((word) => category.includes(word)) : false;
@@ -988,9 +996,21 @@ export function AtomicRetailSalesPageV2() {
   const categoryFiltered = fastRetail && categoryFilter !== "all"
     ? searched.filter((product) => groceryPos ? matchesGroceryCategory(product, categoryFilter) : product.category === categoryFilter)
     : searched;
-  const filtered = !conditionRelevant || conditionFilter === "all"
+  const filteredRaw = !conditionRelevant || conditionFilter === "all"
     ? categoryFiltered
     : categoryFiltered.filter((product) => product.condition === conditionFilter);
+  // Bring Poultry / Broiler Chicken / Meat products right to the front on Grocery POS
+  const filtered = groceryPos && !query
+    ? [...filteredRaw].sort((a, b) => {
+        const aPoultry = isPoultryOrMeatProduct(a) ? 0 : 1;
+        const bPoultry = isPoultryOrMeatProduct(b) ? 0 : 1;
+        if (aPoultry !== bPoultry) return aPoultry - bPoultry;
+        return a.name.localeCompare(b.name);
+      })
+    : filteredRaw;
+  const quickPoultryProducts = groceryPos
+    ? inStock.filter(isPoultryOrMeatProduct).slice(0, 12)
+    : [];
   const categoryCounts = new Map<string, number>();
   if (fastRetail) {
     for (const product of inStock) {
@@ -1993,6 +2013,50 @@ export function AtomicRetailSalesPageV2() {
                         {groceryPos ? groceryCategoryLabel(category.name, locale) : category.name} <span className="opacity-70">{category.count}</span>
                       </button>
                     ))}
+                  </div>
+                )}
+
+                {groceryPos && quickPoultryProducts.length > 0 && !query && (
+                  <div className="mt-3 rounded-2xl border border-amber-200/80 bg-amber-50/55 p-3">
+                    <div className="mb-2 flex items-center justify-between gap-2">
+                      <p className="text-[11px] font-extrabold uppercase tracking-wider text-amber-950">
+                        🍗 {locale === "si" ? "ඉක්මන් කුකුල් මස් ලැයිස්තුව" : locale === "ta" ? "விரைவு கோழி & இறைச்சி பட்டியல்" : "Quick Poultry & Chicken"}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => { setCategoryFilter("Meat & Poultry"); setResultLimit(60); }}
+                        className="text-[11px] font-bold text-amber-800 hover:underline"
+                      >
+                        {locale === "si" ? "සියල්ල බලන්න →" : locale === "ta" ? "அனைத்தும் →" : "View all →"}
+                      </button>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {quickPoultryProducts.map((p) => {
+                        const inCart = cart[p.id] ?? 0;
+                        return (
+                          <button
+                            key={p.id}
+                            type="button"
+                            onClick={() => addOne(p)}
+                            className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-bold transition ${
+                              inCart > 0
+                                ? "border-amber-500 bg-amber-600 text-white shadow-sm"
+                                : "border-amber-200 bg-white text-slate-900 hover:border-amber-400 hover:bg-amber-50"
+                            }`}
+                          >
+                            <span>{groceryProductLabel(p, locale)}</span>
+                            <span className={`font-mono text-[11px] ${inCart > 0 ? "text-amber-100" : "text-teal-700"}`}>
+                              {formatLkr(p.sellPrice)}
+                            </span>
+                            {inCart > 0 && (
+                              <span className="rounded-full bg-white/20 px-1.5 font-mono text-[10px]">
+                                ×{inCart}
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                 )}
 
