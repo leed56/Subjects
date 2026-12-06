@@ -320,6 +320,7 @@ export function AtomicRetailSalesPageV2() {
   const [applyExtraToOldCredit, setApplyExtraToOldCredit] = useState(true);
   const [walkInName, setWalkInName] = useState("");
   const [walkInPhone, setWalkInPhone] = useState("");
+  const [walkInDetailsOpen, setWalkInDetailsOpen] = useState(false);
   const [chequeNo, setChequeNo] = useState("");
   const [chequeBank, setChequeBank] = useState(LK_BANKS[0]);
   const [chequeDate, setChequeDate] = useState(new Date().toISOString().slice(0, 10));
@@ -2120,12 +2121,38 @@ export function AtomicRetailSalesPageV2() {
               )}
             </div>
 
-            <aside id={groceryPos ? "grocery-checkout" : undefined} className="scroll-mt-24 space-y-4 lg:sticky lg:top-5 lg:self-start">
-              <ProCard title={groceryPos ? grocery("cart") : t("sales.cart_title")} eyebrow={groceryPos ? grocery("checkout") : t("sales.checkout_eyebrow")}>
+            <aside
+              id={groceryPos ? "grocery-checkout" : undefined}
+              className="scroll-mt-24 lg:sticky lg:top-3 lg:self-start"
+            >
+              <div className="flex flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-[0_14px_40px_rgba(15,23,42,0.08)] lg:max-h-[calc(100vh-1.5rem)]">
+                {/* Pinned Checkout Header */}
+                <div className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-100 bg-white px-5 py-3.5">
+                  <div>
+                    <p className="text-[10px] font-black uppercase tracking-[0.18em] text-teal-700">
+                      {groceryPos ? grocery("checkout") : t("sales.checkout_eyebrow")}
+                    </p>
+                    <h2 className="text-base font-extrabold text-slate-950">
+                      {groceryPos ? grocery("cart") : t("sales.cart_title")}
+                      {cartCount > 0 && (
+                        <span className="ml-2 rounded-full bg-teal-50 px-2 py-0.5 font-mono text-xs font-bold text-teal-800">
+                          {cartCount}
+                        </span>
+                      )}
+                    </h2>
+                  </div>
+                  <div className="text-right">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{t("common.total")}</p>
+                    <p className="font-mono text-xl font-black text-slate-950">{formatLkr(netTotal)}</p>
+                  </div>
+                </div>
+
+                {/* Independently Scrollable Checkout Body */}
+                <div className="flex-1 overflow-y-auto px-5 py-4">
                 {lines.length === 0 ? (
                   <ProEmptyState title={groceryPos ? grocery("noItemsSelected") : t("sales.no_selected")} description={groceryPos ? grocery("chooseProducts") : t("sales.choose_products_desc")} />
                 ) : (
-                  <div className="max-h-[30rem] space-y-3 overflow-y-auto pr-1">
+                  <div className="space-y-2.5">
                     {lines.map((line) => (
                       <div key={line.product.id} className="rounded-xl border border-slate-200 bg-slate-50 p-3">
                         <div className="flex items-start justify-between gap-3">
@@ -2488,29 +2515,42 @@ export function AtomicRetailSalesPageV2() {
                   )}
 
                   {!customerId && (
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                      <label className="block text-sm font-bold text-slate-700">
-                        {t("sales.walkin_name")}
-                        <input
-                          value={walkInName}
-                          onChange={(event) => { setWalkInName(event.target.value); setPendingSaleId(null); }}
-                          className="mt-1.5 h-11 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold outline-none focus:border-teal-300"
-                        />
-                      </label>
-                      <label className="block text-sm font-bold text-slate-700">
-                        {t("sales.walkin_phone")}
-                        <input
-                          type="tel"
-                          inputMode="tel"
-                          placeholder="07X XXX XXXX"
-                          value={walkInPhone}
-                          onChange={(event) => { setWalkInPhone(event.target.value); setPendingSaleId(null); }}
-                          className="mt-1.5 h-11 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold outline-none focus:border-teal-300"
-                        />
-                        {walkInPhone.trim() !== "" && !isValidSlMobile(walkInPhone) && (
-                          <span className="mt-1 block text-xs font-semibold text-amber-600">{t("msg.phone_invalid")}</span>
-                        )}
-                      </label>
+                    <div>
+                      <button
+                        type="button"
+                        onClick={() => setWalkInDetailsOpen((prev) => !prev)}
+                        className="text-xs font-bold text-teal-700 hover:underline"
+                      >
+                        {walkInDetailsOpen || walkInName || walkInPhone
+                          ? (locale === "si" ? "▾ පාරිභෝගික නම / WhatsApp සඟවන්න" : locale === "ta" ? "▾ பெயர் / WhatsApp மறை" : "▾ Hide walk-in name / WhatsApp")
+                          : (locale === "si" ? "+ පාරිභෝගික නම / WhatsApp එක් කරන්න (විකල්ප)" : locale === "ta" ? "+ வாடிக்கையாளர் பெயர் / WhatsApp (விருப்பம்)" : "+ Add walk-in name / WhatsApp (optional)")}
+                      </button>
+                      {(walkInDetailsOpen || walkInName || walkInPhone) && (
+                        <div className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                          <label className="block text-xs font-bold text-slate-700">
+                            {t("sales.walkin_name")}
+                            <input
+                              value={walkInName}
+                              onChange={(event) => { setWalkInName(event.target.value); setPendingSaleId(null); }}
+                              className="mt-1 h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold outline-none focus:border-teal-300"
+                            />
+                          </label>
+                          <label className="block text-xs font-bold text-slate-700">
+                            {t("sales.walkin_phone")}
+                            <input
+                              type="tel"
+                              inputMode="tel"
+                              placeholder="07X XXX XXXX"
+                              value={walkInPhone}
+                              onChange={(event) => { setWalkInPhone(event.target.value); setPendingSaleId(null); }}
+                              className="mt-1 h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold outline-none focus:border-teal-300"
+                            />
+                            {walkInPhone.trim() !== "" && !isValidSlMobile(walkInPhone) && (
+                              <span className="mt-1 block text-xs font-semibold text-amber-600">{t("msg.phone_invalid")}</span>
+                            )}
+                          </label>
+                        </div>
+                      )}
                     </div>
                   )}
 
@@ -2747,32 +2787,57 @@ export function AtomicRetailSalesPageV2() {
                       )}
                     </div>
                   )}
-
-                  <button
-                    type="button"
-                    disabled={lines.length === 0 || !canWrite || saving || identityBlocked || netTotal <= 0}
-                    title={!canWrite ? (disabledHint ?? undefined) : identityBlocked ? (si ? "Prescription / batch / variant / IMEI අවශ්‍යතා සම්පූර්ණ කරන්න" : "Complete prescription / inventory requirements") : undefined}
-                    onClick={() => void handleSale()}
-                    className="w-full rounded-lg bg-teal-600 py-4 text-sm font-bold text-white shadow-[0_8px_20px_rgba(13,148,136,0.2)] transition hover:bg-teal-700 disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    {saving ? t("common.saving") : identityBlocked ? (si ? "Checkout අවශ්‍යතා සම්පූර්ණ කරන්න" : "Complete checkout requirements") : groceryPos && testMode ? (editingTestBillId ? testCopy.update : testCopy.save) : groceryPos ? grocery("completed") : splitPayment ? (si ? "බෙදා ගෙවීමෙන් විකිණීම සම්පූර්ණ කරන්න" : "Complete split-payment sale") : t("sales.complete")}
-                  </button>
                 </div>
                 )}
                 {testMode && (
                   <div className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4">
                     <p className="text-sm font-semibold leading-6 text-amber-950">{testCopy.noPayment}</p>
+                  </div>
+                )}
+                </div>
+
+                {/* Always-Visible Pinned Bottom Checkout Footer */}
+                <div className="shrink-0 border-t border-slate-200 bg-white/95 px-5 py-3.5 backdrop-blur">
+                  {lines.length > 0 && !testMode && (
+                    <div className="mb-2.5 flex items-center justify-between gap-2 text-xs">
+                      <span className="font-bold text-slate-600">
+                        {creditCheckout
+                          ? locale === "si"
+                            ? `නව ණය: ${formatLkr(creditCheckout.newCreditBalance)}`
+                            : locale === "ta"
+                              ? `புதிய கடன்: ${formatLkr(creditCheckout.newCreditBalance)}`
+                              : `New Credit: ${formatLkr(creditCheckout.newCreditBalance)}`
+                          : cashReceived !== "" && Number(cashReceived) >= cashTenderPreview && cashTenderPreview > 0
+                            ? `${t("sales.change_due")}: ${formatLkr(changeDue)}`
+                            : paymentSummaryLabel}
+                      </span>
+                      <span className="font-mono text-base font-black text-slate-950">
+                        {formatLkr(netTotal)}
+                      </span>
+                    </div>
+                  )}
+                  {testMode ? (
                     <button
                       type="button"
                       disabled={lines.length === 0 || !canWrite || saving || netTotal <= 0}
                       onClick={() => void handleSale()}
-                      className="mt-3 w-full rounded-xl bg-amber-700 py-3.5 text-sm font-bold text-white transition hover:bg-amber-800 disabled:cursor-not-allowed disabled:opacity-50"
+                      className="w-full rounded-xl bg-amber-700 py-3.5 text-sm font-extrabold text-white transition hover:bg-amber-800 disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       {saving ? t("common.saving") : editingTestBillId ? testCopy.update : testCopy.save}
                     </button>
-                  </div>
-                )}
-              </ProCard>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={lines.length === 0 || !canWrite || saving || identityBlocked || netTotal <= 0}
+                      title={!canWrite ? (disabledHint ?? undefined) : identityBlocked ? (si ? "Prescription / batch / variant / IMEI අවශ්‍යතා සම්පූර්ණ කරන්න" : "Complete prescription / inventory requirements") : "F9"}
+                      onClick={() => void handleSale()}
+                      className="w-full rounded-xl bg-teal-600 py-3.5 text-sm font-extrabold text-white shadow-[0_8px_20px_rgba(13,148,136,0.22)] transition hover:bg-teal-700 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      {saving ? t("common.saving") : identityBlocked ? (si ? "Checkout අවශ්‍යතා සම්පූර්ණ කරන්න" : "Complete checkout requirements") : groceryPos ? grocery("completed") : splitPayment ? (si ? "බෙදා ගෙවීමෙන් විකිණීම සම්පූර්ණ කරන්න" : "Complete split-payment sale") : t("sales.complete")}
+                    </button>
+                  )}
+                </div>
+              </div>
             </aside>
           </section>
         )}
