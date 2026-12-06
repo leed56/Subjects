@@ -11,7 +11,12 @@ import {
   useHardwareBarcodeScanner,
 } from "@/hooks/use-hardware-barcode-scanner";
 import { HeldSaleDraftsDialog } from "@/components/sales/held-sale-drafts-dialog";
-import { CashShiftDrawer, readOpenCashShift, type CashShiftRecord } from "@/components/sales/cash-shift-drawer";
+import {
+  CashShiftDrawer,
+  readOpenCashShift,
+  recordMixedSaleCashPortion,
+  type CashShiftRecord,
+} from "@/components/sales/cash-shift-drawer";
 import { GrindingServiceDrawer, type GrindingAddPayload } from "@/components/sales/grinding-service-drawer";
 import { AdvancedSaleSelector, type AdvancedSaleLineState } from "@/components/sales/advanced-sale-selector";
 import { GroceryCategoryArt, GroceryProductArt } from "@/components/sales/grocery-product-art";
@@ -378,7 +383,13 @@ export function AtomicRetailSalesPageV2() {
     try {
       const raw = sessionStorage.getItem(SUCCESS_STORAGE_KEY);
       if (!raw) return;
-      const saved = JSON.parse(raw) as { saleId?: string; billNo?: string; paymentMethod?: string; draftCleanupFailed?: boolean };
+      const saved = JSON.parse(raw) as {
+        saleId?: string;
+        billNo?: string;
+        paymentMethod?: string;
+        draftCleanupFailed?: boolean;
+        nayaSettlementError?: string;
+      };
       sessionStorage.removeItem(SUCCESS_STORAGE_KEY);
       if (saved.saleId) setLastBillId(saved.saleId);
       const paymentNote = saved.paymentMethod === "mixed"
@@ -398,7 +409,14 @@ export function AtomicRetailSalesPageV2() {
             ? " சேமித்த வரைவு இன்னும் உள்ளது; மீண்டும் விற்பனை செய்வதற்கு முன் அதை சேமித்த பில்களில் இருந்து நீக்கவும்."
             : " The saved draft is still present; remove it from Held bills before selling it again."
         : "";
-      setMessage([completionMessage, cleanupMessage].filter(Boolean).join(" "));
+      const nayaWarn = saved.nayaSettlementError
+        ? locale === "si"
+          ? ` ⚠️ පෙර ණය (Naya) අඩු කිරීම අසාර්ථක විය (${saved.nayaSettlementError}). කරුණාකර Customers තුළින් එම ගෙවීම සටහන් කරන්න.`
+          : locale === "ta"
+            ? ` ⚠️ முந்தைய கடன் கழிப்பு தோல்வியடைந்தது (${saved.nayaSettlementError}). Customers பக்கத்தில் பதிவிடவும்.`
+            : ` ⚠️ Previous credit (Naya) deduction did not save (${saved.nayaSettlementError}). Please record that extra payment under Customers.`
+        : "";
+      setMessage([completionMessage, cleanupMessage, nayaWarn].filter(Boolean).join(" "));
     } catch {
       sessionStorage.removeItem(SUCCESS_STORAGE_KEY);
     }
@@ -540,7 +558,7 @@ export function AtomicRetailSalesPageV2() {
     };
     window.addEventListener("keydown", onCounterKeyDown);
     return () => window.removeEventListener("keydown", onCounterKeyDown);
-  }, [ready, data, barcodeScannerOpen, draftDialogOpen]);
+  }, [ready, data, barcodeScannerOpen, draftDialogOpen, cashShiftOpen, grindingOpen]);
 
   if (!ready || !data) {
     return (
@@ -1355,7 +1373,7 @@ export function AtomicRetailSalesPageV2() {
         return;
       }
       const timestamp = new Date().toISOString();
-      const billNo = previous?.billNo ?? `TEST-${timestamp.replace(/\D/g, "").slice(0, 14)}-${Math.random().toString(36).slice(2, 5).toUpperCase()}`;
+      const billNo = previous?.billNo ?? `TEST-${timestamp.replace(/\D/g, "").slice(0, 14)}-${clientId("T").slice(-3).toUpperCase()}`;
       setSaving(true);
       const saved = await saveGroceryTestBill(org.id, {
         ...(previous ? { id: previous.id } : {}),
@@ -1474,6 +1492,34 @@ export function AtomicRetailSalesPageV2() {
     setSaving(true);
     setMessage("");
 
+    // Auto-sync any edited product display names before finalizing so the printed
+    // invoice matches what the owner/manager edited in the POS cart.
+    if (canOverridePosPrice && canWrite) {
+      for (const line of lines) {
+        const editedName = nameOverrides[line.product.id]?.trim();
+        if (editedName && editedName !== line.product.name) {
+          await saveProductToCloud(
+            {
+              name: editedName,
+              sku: line.product.sku,
+              category: line.product.category,
+              sectorId: line.product.sectorId,
+              condition: line.product.condition ?? "new",
+              buyPrice: line.product.buyPrice,
+              sellPrice: line.product.sellPrice,
+              stockQty: line.product.stockQty,
+              reorderLevel: line.product.reorderLevel,
+              unit: String(line.product.customFields.unit ?? "pcs"),
+              active: line.product.active,
+              notes: line.product.notes,
+              customFields: line.product.customFields,
+            },
+            line.product.id,
+          ).catch(() => {});
+        }
+      }
+    }
+
     const result = await finalizeSaleWithTenders(org.id, {
       saleId,
       customerId: customerId || undefined,
@@ -1489,16 +1535,39 @@ export function AtomicRetailSalesPageV2() {
       return;
     }
 
+    // Record exact cash portion on mixed/partial-credit sales so Cash Shift Z-Report
+    // computes Expected Drawer Cash with 100% accuracy.
+    if (
+      (result.paymentMethod === "mixed" || tenderPlan.paymentMethod === "mixed") &&
+      tenderPlan.cashTenderAmount > 0
+    ) {
+      recordMixedSaleCashPortion(org.id, result.saleId, tenderPlan.cashTenderAmount);
+    }
+
     // If customer paid more than today's bill and opted to apply the extra toward
     // their previous Naya balance, record that credit settlement cleanly now.
+    let nayaSettlementError: string | undefined;
     if (creditCheckout && selectedCustomer && creditCheckout.paidTowardPreviousCredit > 0) {
-      const settlementMethod = nonCreditMethod === "cheque" ? "cash" : nonCreditMethod;
-      await recordCustomerPaymentToCloud(
-        selectedCustomer.id,
-        creditCheckout.paidTowardPreviousCredit,
-        settlementMethod,
-        `Settled at POS with Bill ${result.billNo ?? result.saleId.slice(0, 8)}`,
-      ).catch(() => {});
+      const needsBank = nonCreditMethod === "card" || nonCreditMethod === "bank_transfer";
+      const defaultBankId = data.bankAccounts[0]?.id;
+      const settlementMethod =
+        nonCreditMethod === "cheque" || (needsBank && !defaultBankId)
+          ? "cash"
+          : nonCreditMethod;
+      try {
+        const settleRes = await recordCustomerPaymentToCloud(
+          selectedCustomer.id,
+          creditCheckout.paidTowardPreviousCredit,
+          settlementMethod,
+          `Settled at POS with Bill ${result.billNo ?? result.saleId.slice(0, 8)}`,
+          needsBank ? defaultBankId : undefined,
+        );
+        if (!settleRes.ok) {
+          nayaSettlementError = settleRes.error ?? "Settlement save failed";
+        }
+      } catch (err) {
+        nayaSettlementError = err instanceof Error ? err.message : "Network error";
+      }
     }
 
     const fresh = await pullBusinessData(org.id, data.business).catch(() => null);
@@ -1528,6 +1597,7 @@ export function AtomicRetailSalesPageV2() {
         billNo: result.billNo,
         paymentMethod: result.paymentMethod ?? tenderPlan.paymentMethod,
         draftCleanupFailed,
+        ...(nayaSettlementError ? { nayaSettlementError } : {}),
       }),
     );
     window.location.replace("/sales");

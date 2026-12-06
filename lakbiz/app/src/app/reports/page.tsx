@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AppShell } from "@/components/shell/app-shell";
 import { ProMain, ProLoadingState } from "@/components/ui/pro-shell";
 import { PageHeader, MetricCard, EmptyState, SectionHeader, Tabs } from "@/components/ui/primitives";
@@ -65,8 +65,15 @@ export default function ReportsPage() {
   const [activeView, setActiveView] = useState<ReportView>(() =>
     org.sector === "grocery" ? "departments" : "overview",
   );
+  const userPickedTabRef = useRef(false);
   const [selectedDept, setSelectedDept] = useState<RevenueDepartmentId | "all">("all");
   const [itemRevenueSearch, setItemRevenueSearch] = useState("");
+
+  useEffect(() => {
+    if (!userPickedTabRef.current && org.sector === "grocery") {
+      setActiveView("departments");
+    }
+  }, [org.sector]);
 
   // `canSeeFinancials` is the same owner-only capability enforced by the DB.
   // Do not reintroduce the historical owner-or-manager shortcut here.
@@ -419,7 +426,10 @@ export default function ReportsPage() {
         <div className="mb-5">
           <Tabs
             value={activeView}
-            onChange={(value) => setActiveView(value as ReportView)}
+            onChange={(value) => {
+              userPickedTabRef.current = true;
+              setActiveView(value as ReportView);
+            }}
             tabs={[
               { value: "overview", label: t("reports.tab_overview") },
               {

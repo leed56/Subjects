@@ -45,8 +45,35 @@ export interface ShiftSummary {
 }
 
 const SHIFT_STORAGE_PREFIX = "lakbiz-cash-shifts:";
+const MIXED_CASH_PREFIX = "lakbiz-mixed-cash-tenders:";
 const FLOAT_PRESETS = [0, 5000, 10000, 20000] as const;
 const LKR_DENOMINATIONS = [5000, 2000, 1000, 500, 100, 50, 20] as const;
+
+export function recordMixedSaleCashPortion(orgId: string, saleId: string, cashAmount: number): void {
+  if (typeof window === "undefined" || !orgId || !saleId || cashAmount <= 0) return;
+  try {
+    const key = `${MIXED_CASH_PREFIX}${orgId}`;
+    const raw = window.localStorage.getItem(key);
+    const map = raw ? (JSON.parse(raw) as Record<string, number>) : {};
+    map[saleId] = Math.round(cashAmount * 100) / 100;
+    const entries = Object.entries(map).slice(-200);
+    window.localStorage.setItem(key, JSON.stringify(Object.fromEntries(entries)));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function readMixedSaleCashMap(orgId: string): Record<string, number> {
+  if (typeof window === "undefined" || !orgId) return {};
+  try {
+    const raw = window.localStorage.getItem(`${MIXED_CASH_PREFIX}${orgId}`);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, number>;
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
 
 function shiftStorageKey(orgId: string) {
   return `${SHIFT_STORAGE_PREFIX}${orgId || "default"}`;
@@ -81,9 +108,11 @@ export function computeShiftSummary(
   shift: CashShiftRecord,
   sales: Sale[],
   customerPayments: CustomerPayment[],
+  orgId = "",
 ): ShiftSummary {
   const startMs = new Date(shift.openedAt).getTime();
   const endMs = shift.closedAt ? new Date(shift.closedAt).getTime() : Date.now();
+  const mixedCashMap = readMixedSaleCashMap(orgId);
 
   let billCount = 0;
   let grossSales = 0;
@@ -101,6 +130,10 @@ export function computeShiftSummary(
     creditSales += creditPart;
     if (sale.paymentMethod === "cash") {
       cashSales += paidPart;
+    } else if (sale.paymentMethod === "mixed") {
+      const recordedCash = Math.min(paidPart, Math.max(0, Number(mixedCashMap[sale.id]) || 0));
+      cashSales += recordedCash;
+      cardBankSales += Math.max(0, paidPart - recordedCash);
     } else if (sale.paymentMethod !== "credit") {
       cardBankSales += paidPart;
     }
@@ -246,8 +279,8 @@ export function CashShiftDrawer({
   );
 
   const liveSummary = useMemo(
-    () => (activeShift ? computeShiftSummary(activeShift, sales, customerPayments) : null),
-    [activeShift, sales, customerPayments],
+    () => (activeShift ? computeShiftSummary(activeShift, sales, customerPayments, orgId) : null),
+    [activeShift, sales, customerPayments, orgId],
   );
 
   const copy = useMemo(() => {
@@ -473,7 +506,7 @@ export function CashShiftDrawer({
   };
 
   const reportSummary = viewingReport
-    ? viewingReport.summarySnapshot ?? computeShiftSummary(viewingReport, sales, customerPayments)
+    ? viewingReport.summarySnapshot ?? computeShiftSummary(viewingReport, sales, customerPayments, orgId)
     : null;
 
   return (
@@ -498,7 +531,13 @@ export function CashShiftDrawer({
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => window.print()}
+                onClick={() => {
+                  document.body.classList.add("printing-isolated-receipt");
+                  const cleanup = () => document.body.classList.remove("printing-isolated-receipt");
+                  window.addEventListener("afterprint", cleanup, { once: true });
+                  window.print();
+                  window.setTimeout(cleanup, 1500);
+                }}
                 className="rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-slate-800"
               >
                 🖨 {copy.printBtn}
@@ -517,7 +556,7 @@ export function CashShiftDrawer({
             </div>
           </div>
 
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 font-mono text-xs text-slate-900 shadow-sm">
+          <div className="print-receipt-target rounded-2xl border border-slate-200 bg-white p-5 font-mono text-xs text-slate-900 shadow-sm">
             <div className="border-b border-dashed border-slate-300 pb-3 text-center">
               <p className="text-base font-extrabold uppercase">{business.name}</p>
               {business.nameSi && <p className="text-xs text-slate-600">{business.nameSi}</p>}

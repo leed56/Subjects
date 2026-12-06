@@ -128,7 +128,13 @@ export function NayaReceiptDialog({ receipt, business, onClose }: NayaReceiptDia
           </button>
           <button
             type="button"
-            onClick={() => window.print()}
+            onClick={() => {
+              document.body.classList.add("printing-isolated-receipt");
+              const cleanup = () => document.body.classList.remove("printing-isolated-receipt");
+              window.addEventListener("afterprint", cleanup, { once: true });
+              window.print();
+              window.setTimeout(cleanup, 1500);
+            }}
             className="rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-bold text-white hover:bg-slate-800"
           >
             🖨 {copy.printBtn}
@@ -144,7 +150,7 @@ export function NayaReceiptDialog({ receipt, business, onClose }: NayaReceiptDia
         </div>
       }
     >
-      <div className="rounded-2xl border border-slate-200 bg-white p-4 font-mono text-xs text-slate-900">
+      <div className="print-receipt-target rounded-2xl border border-slate-200 bg-white p-4 font-mono text-xs text-slate-900">
         <div className="border-b border-dashed border-slate-300 pb-3 text-center">
           <p className="text-base font-extrabold uppercase">{business.name}</p>
           {business.nameSi && <p className="text-xs text-slate-600">{business.nameSi}</p>}

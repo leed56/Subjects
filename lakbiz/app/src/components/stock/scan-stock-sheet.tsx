@@ -184,6 +184,8 @@ export function ScanStockSheet({
     };
   }, [locale]);
 
+  const handleCodeDetectedRef = useRef<(raw: string) => Promise<void>>(async () => {});
+
   useEffect(() => {
     if (!open) {
       setStage("scan");
@@ -195,11 +197,10 @@ export function ScanStockSheet({
       return;
     }
     if (initialCode && initialCode.trim()) {
-      void handleCodeDetected(initialCode);
+      void handleCodeDetectedRef.current(initialCode);
       return;
     }
     window.setTimeout(() => manualInputRef.current?.focus(), 60);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, initialCode]);
 
   useEffect(() => {
@@ -209,7 +210,7 @@ export function ScanStockSheet({
   useHardwareBarcodeScanner({
     enabled: open && stage === "scan" && !cameraOpen,
     onScan: (code) => {
-      void handleCodeDetected(code);
+      void handleCodeDetectedRef.current(code);
     },
   });
 
@@ -307,6 +308,8 @@ export function ScanStockSheet({
     setSuggestedImage(catalogHit?.imageUrl);
     setStage("create");
   };
+
+  handleCodeDetectedRef.current = handleCodeDetected;
 
   const qtyNum = Number(qty) || 0;
   const buyNum = Number(buyPrice) || 0;

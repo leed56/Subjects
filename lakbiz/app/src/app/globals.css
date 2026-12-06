@@ -478,4 +478,27 @@ html[lang="ta"] :where(h1, h2, h3, h4, p, a, button, label, th, [role="tab"]) {
   main {
     padding: 0 !important;
   }
+
+  /* Isolated modal/drawer receipt printing (Z-Report & Naya Payment Receipt) */
+  body.printing-isolated-receipt * {
+    visibility: hidden !important;
+  }
+
+  body.printing-isolated-receipt .print-receipt-target,
+  body.printing-isolated-receipt .print-receipt-target * {
+    visibility: visible !important;
+  }
+
+  body.printing-isolated-receipt .print-receipt-target {
+    position: fixed !important;
+    inset: 0 !important;
+    margin: 0 auto !important;
+    width: 100% !important;
+    max-width: 80mm !important;
+    border: none !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    padding: 4mm !important;
+  }
 }
