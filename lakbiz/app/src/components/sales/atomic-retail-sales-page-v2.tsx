@@ -12,6 +12,7 @@ import {
 } from "@/hooks/use-hardware-barcode-scanner";
 import { HeldSaleDraftsDialog } from "@/components/sales/held-sale-drafts-dialog";
 import { CashShiftDrawer, readOpenCashShift, type CashShiftRecord } from "@/components/sales/cash-shift-drawer";
+import { GrindingServiceDrawer, type GrindingAddPayload } from "@/components/sales/grinding-service-drawer";
 import { AdvancedSaleSelector, type AdvancedSaleLineState } from "@/components/sales/advanced-sale-selector";
 import { GroceryCategoryArt, GroceryProductArt } from "@/components/sales/grocery-product-art";
 import {
@@ -71,7 +72,7 @@ import {
   type SaleDraft,
   type SaleDraftPayload,
 } from "@/lib/supabase/sale-drafts";
-import { saveAppData } from "@/lib/store/storage";
+import { loadAppData, saveAppData } from "@/lib/store/storage";
 import { useSubscription } from "@/lib/subscription/subscription-provider";
 import { pullBusinessData } from "@/lib/supabase/business-sync";
 import {
@@ -327,6 +328,8 @@ export function AtomicRetailSalesPageV2() {
   const [draftDialogOpen, setDraftDialogOpen] = useState(false);
   const [draftSaving, setDraftSaving] = useState(false);
   const [cashShiftOpen, setCashShiftOpen] = useState(false);
+  const [grindingOpen, setGrindingOpen] = useState(false);
+  const [addingGrinding, setAddingGrinding] = useState(false);
   const [activeShift, setActiveShift] = useState<CashShiftRecord | null>(null);
   const [isDesktopPc, setIsDesktopPc] = useState(false);
   const [pcScannerBannerOpen, setPcScannerBannerOpen] = useState(false);
@@ -431,8 +434,9 @@ export function AtomicRetailSalesPageV2() {
     const order = new Map(cartOrder.map((productId, index) => [productId, index] as const));
     return Object.entries(cart)
       .filter(([, qty]) => qty > 0)
-      .map(([productId, qty]) => {
-        const product = data.products.find((row) => row.id === productId)!;
+      .flatMap(([productId, qty]) => {
+        const product = data.products.find((row) => row.id === productId);
+        if (!product) return [];
         const selectedPrice = effectiveUnitPrice(
           product,
           customerId,
@@ -440,7 +444,7 @@ export function AtomicRetailSalesPageV2() {
           groceryPos && orgRole !== "owner" && orgRole !== "manager" ? undefined : priceOverrides[productId],
         );
         const unitPrice = groceryPos && selectedPrice <= 0 ? product.sellPrice : selectedPrice;
-        return { product, qty, unitPrice };
+        return [{ product, qty, unitPrice }];
       })
       .sort((left, right) => (order.get(left.product.id) ?? Number.MAX_SAFE_INTEGER) - (order.get(right.product.id) ?? Number.MAX_SAFE_INTEGER));
   }, [cart, cartOrder, priceOverrides, data, customerId, groceryPos, orgRole]);
@@ -481,7 +485,7 @@ export function AtomicRetailSalesPageV2() {
   }>({ hold: () => {}, complete: () => {} });
 
   useHardwareBarcodeScanner({
-    enabled: Boolean(ready && data && !barcodeScannerOpen && !draftDialogOpen && !cashShiftOpen),
+    enabled: Boolean(ready && data && !barcodeScannerOpen && !draftDialogOpen && !cashShiftOpen && !grindingOpen),
     allowInsideInputIds: ["grocery-pos-search"],
     onScan: (code) => {
       setSearch("");
@@ -497,7 +501,7 @@ export function AtomicRetailSalesPageV2() {
   useEffect(() => {
     if (!ready || !data) return;
     const onCounterKeyDown = (event: KeyboardEvent) => {
-      if (barcodeScannerOpen || draftDialogOpen || cashShiftOpen) return;
+      if (barcodeScannerOpen || draftDialogOpen || cashShiftOpen || grindingOpen) return;
       if (event.key === "F2") {
         event.preventDefault();
         const searchEl = document.getElementById("grocery-pos-search") as HTMLInputElement | null;
@@ -815,6 +819,73 @@ export function AtomicRetailSalesPageV2() {
 
   const discardParkedBill = (id: string) => {
     persistParked(parkedBills.filter((b) => b.id !== id));
+  };
+
+  const handleAddGrindingToBill = async (payload: GrindingAddPayload) => {
+    if (addingGrinding) return;
+    setAddingGrinding(true);
+    setMessage("");
+    const serviceSku = `GRC-SVC-GRIND-${payload.itemKey.toUpperCase().replace(/[^A-Z0-9_]/g, "").slice(0, 20)}`;
+    let product = data.products.find(
+      (p) =>
+        (p.sku ?? "").toUpperCase() === serviceSku ||
+        (p.customFields.serviceType === "grinding" &&
+          p.name.trim().toLowerCase() === payload.itemName.trim().toLowerCase()),
+    );
+
+    if (!product) {
+      const saved = await saveProductToCloud({
+        name: payload.itemName,
+        sku: serviceSku,
+        category: "Grinding Services",
+        sectorId: "grocery",
+        condition: "new",
+        buyPrice: 0,
+        sellPrice: payload.ratePerKg,
+        stockQty: 999999,
+        reorderLevel: 0,
+        unit: "kg",
+        active: true,
+        notes: "Grinding mill service charge (no physical stock deducted).",
+        customFields: {
+          serviceType: "grinding",
+          revenueGroup: "grinding",
+          unit: "kg",
+        },
+      });
+      if (!saved.ok) {
+        setAddingGrinding(false);
+        setMessage(saved.error ?? t("common.save_failed"));
+        return;
+      }
+      const latestStored = loadAppData(org.id ?? undefined);
+      product = latestStored?.products.find(
+        (p) => (p.sku ?? "").toUpperCase() === serviceSku,
+      );
+      if (!product) {
+        setAddingGrinding(false);
+        setMessage(t("common.save_failed"));
+        return;
+      }
+    }
+
+    const productId = product.id;
+    setCart((current) => ({
+      ...current,
+      [productId]: Math.round(((current[productId] ?? 0) + payload.weightKg) * 1000) / 1000,
+    }));
+    setCartOrder((current) => [productId, ...current.filter((id) => id !== productId)]);
+    setPriceOverrides((current) => ({ ...current, [productId]: payload.ratePerKg }));
+    setNameOverrides((current) => ({ ...current, [productId]: payload.itemName }));
+    setAddingGrinding(false);
+    setGrindingOpen(false);
+    setMessage(
+      locale === "si"
+        ? `${payload.itemName} (${formatLkr(payload.totalCharge)}) බිල්පතට එක් කළා.`
+        : locale === "ta"
+          ? `${payload.itemName} (${formatLkr(payload.totalCharge)}) பில்லில் சேர்க்கப்பட்டது.`
+          : `Added ${payload.itemName} (${formatLkr(payload.totalCharge)}) to bill.`,
+    );
   };
 
   const startNewBill = async () => {
@@ -1495,6 +1566,15 @@ export function AtomicRetailSalesPageV2() {
 {!testMode && (
                 <button type="button" onClick={() => void openHeldBills()} disabled={draftSaving || !canWrite} className="inline-flex h-12 items-center justify-center rounded-2xl border border-slate-200 bg-white/90 px-3 text-xs font-bold text-slate-700 transition hover:border-blue-200 hover:bg-white disabled:cursor-not-allowed disabled:opacity-50">{grocery("recallBill")}</button>
                 )}
+                <button
+                  type="button"
+                  onClick={() => setGrindingOpen(true)}
+                  disabled={!canWrite}
+                  className="inline-flex h-12 items-center justify-center gap-1.5 rounded-2xl border border-amber-200 bg-amber-50/90 px-3 text-xs font-bold text-amber-900 transition hover:border-amber-300 hover:bg-amber-100 disabled:opacity-50"
+                >
+                  <span aria-hidden="true">⚙️</span>
+                  {locale === "si" ? "ඇඹරුම්" : locale === "ta" ? "அரைவை" : "Grinding"}
+                </button>
                 <button
                   type="button"
                   onClick={() => setCashShiftOpen(true)}
@@ -2773,6 +2853,16 @@ export function AtomicRetailSalesPageV2() {
           customerPayments={data.customerPayments}
           onClose={() => setCashShiftOpen(false)}
           onShiftChange={setActiveShift}
+        />
+      )}
+
+      {data && (
+        <GrindingServiceDrawer
+          open={grindingOpen}
+          orgId={org.id ?? ""}
+          saving={addingGrinding}
+          onClose={() => setGrindingOpen(false)}
+          onAddToBill={handleAddGrindingToBill}
         />
       )}
     </AppShell>

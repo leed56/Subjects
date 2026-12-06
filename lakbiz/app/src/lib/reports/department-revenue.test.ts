@@ -1,0 +1,90 @@
+import { describe, expect, it } from "vitest";
+import {
+  buildDepartmentRevenueReport,
+  classifyRevenueDepartment,
+} from "./department-revenue";
+import type { Sale } from "@/lib/store/types";
+import type { Product } from "@/lib/types";
+
+function makeProduct(overrides: Partial<Product>): Product {
+  return {
+    id: overrides.id ?? "p-1",
+    name: overrides.name ?? "Item",
+    sku: overrides.sku,
+    category: overrides.category ?? "General",
+    sectorId: "grocery",
+    condition: "new",
+    buyPrice: overrides.buyPrice ?? 0,
+    sellPrice: overrides.sellPrice ?? 100,
+    stockQty: overrides.stockQty ?? 10,
+    active: true,
+    customFields: overrides.customFields ?? {},
+  };
+}
+
+describe("department-revenue", () => {
+  it("classifies Chicken, Grinding Services, Spices, Maliban, Munchee, and ED (Edinburgh) accurately", () => {
+    expect(classifyRevenueDepartment("Broiler Chicken Whole")).toBe("chicken");
+    expect(classifyRevenueDepartment("Chicken Drumsticks 1kg")).toBe("chicken");
+    expect(classifyRevenueDepartment("Chicken Breast Skinless")).toBe("chicken");
+    expect(classifyRevenueDepartment("Parent Bird / Farm Chicken")).toBe("chicken");
+    expect(classifyRevenueDepartment("Kukul Mas Curry Cut")).toBe("chicken");
+
+    expect(classifyRevenueDepartment("Coffee Seeds Grinding")).toBe("grinding");
+    expect(classifyRevenueDepartment("Red Dried Chillies Grinding")).toBe("grinding");
+    expect(classifyRevenueDepartment("හාල් ඇඹරීම")).toBe("grinding");
+
+    expect(classifyRevenueDepartment("Maliban Gold Marie 80g")).toBe("maliban");
+    expect(classifyRevenueDepartment("Munchee Cream Cracker 190g")).toBe("munchee");
+    expect(classifyRevenueDepartment("ED Tomato Sauce 400g")).toBe("edinburgh");
+    expect(classifyRevenueDepartment("Edinborough Chilli Paste")).toBe("edinburgh");
+    expect(classifyRevenueDepartment("Red Rice 1kg")).toBe("rice_dry");
+    expect(classifyRevenueDepartment("Roasted Chilli Powder 100g")).toBe("spices");
+  });
+
+  it("rolls up Chicken cuts and Grinding services into department revenue with proportional discounts", () => {
+    const products: Product[] = [
+      makeProduct({ id: "c1", name: "Broiler Chicken", buyPrice: 900, sellPrice: 1200 }),
+      makeProduct({ id: "c2", name: "Chicken Drumsticks", buyPrice: 1100, sellPrice: 1400 }),
+      makeProduct({
+        id: "g1",
+        name: "Red Dried Chillies Grinding",
+        sku: "GRC-SVC-GRIND-RED_CHILLI",
+        category: "Grinding Services",
+        buyPrice: 0,
+        sellPrice: 250,
+        customFields: { serviceType: "grinding" },
+      }),
+      makeProduct({ id: "m1", name: "Maliban Marie 80g", buyPrice: 110, sellPrice: 140 }),
+    ];
+
+    const sales: Sale[] = [
+      {
+        id: "s1",
+        date: "2026-12-06T09:00:00.000Z",
+        lines: [
+          { productId: "c1", productName: "Broiler Chicken", qty: 2, unitPrice: 1200, buyPrice: 900 },
+          { productId: "c2", productName: "Chicken Drumsticks", qty: 1, unitPrice: 1400, buyPrice: 1100 },
+          { productId: "g1", productName: "Red Dried Chillies Grinding", qty: 0.5, unitPrice: 250, buyPrice: 0 },
+          { productId: "m1", productName: "Maliban Marie 80g", qty: 2, unitPrice: 140, buyPrice: 110 },
+        ],
+        total: 4205,
+        profit: 1085,
+        paymentMethod: "cash",
+        creditAmount: 0,
+      },
+    ];
+
+    const report = buildDepartmentRevenueReport(sales, products);
+    const chicken = report.departments.find((d) => d.meta.id === "chicken");
+    const grinding = report.departments.find((d) => d.meta.id === "grinding");
+    const maliban = report.departments.find((d) => d.meta.id === "maliban");
+
+    expect(chicken?.revenue).toBe(3800);
+    expect(chicken?.items).toHaveLength(2);
+    expect(grinding?.revenue).toBe(125);
+    expect(grinding?.qty).toBe(0.5);
+    expect(maliban?.revenue).toBe(280);
+    expect(report.totalRevenue).toBe(4205);
+  });
+});

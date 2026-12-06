@@ -21,18 +21,35 @@ import {
 import { exportReportsCsv, printReportsSummary, type ReportsExportData } from "@/lib/export";
 import { GroceryWorkspaceHeader } from "@/components/grocery/grocery-workspace-header";
 import { groceryWorkspaceCopy } from "@/lib/grocery-localization";
+import {
+  buildDepartmentRevenueReport,
+  type RevenueDepartmentId,
+} from "@/lib/reports/department-revenue";
 
-type Period = "7d" | "30d" | "month" | "all";
-type ReportView = "overview" | "sales" | "jobs";
+type Period = "today" | "yesterday" | "7d" | "30d" | "month" | "all";
+type ReportView = "overview" | "departments" | "sales" | "jobs";
 
 /** Module-level so "today" isn't computed inline during render. */
-function periodStartIso(period: Period, now: Date): string | null {
-  if (period === "all") return null;
-  if (period === "month") return new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10);
+function periodBounds(period: Period, now: Date): { startIso: string | null; endIso: string | null } {
+  if (period === "all") return { startIso: null, endIso: null };
+  if (period === "today") {
+    const today = now.toISOString().slice(0, 10);
+    return { startIso: today, endIso: null };
+  }
+  if (period === "yesterday") {
+    const y = new Date(now);
+    y.setDate(y.getDate() - 1);
+    const yIso = y.toISOString().slice(0, 10);
+    const todayIso = now.toISOString().slice(0, 10);
+    return { startIso: yIso, endIso: todayIso };
+  }
+  if (period === "month") {
+    return { startIso: new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10), endIso: null };
+  }
   const days = period === "7d" ? 7 : 30;
   const start = new Date(now);
   start.setDate(start.getDate() - (days - 1));
-  return start.toISOString().slice(0, 10);
+  return { startIso: start.toISOString().slice(0, 10), endIso: null };
 }
 
 function dayLabel(iso: string, locale: "si" | "en" | "ta"): string {
@@ -46,6 +63,8 @@ export default function ReportsPage() {
 
   const [period, setPeriod] = useState<Period>("30d");
   const [activeView, setActiveView] = useState<ReportView>("overview");
+  const [selectedDept, setSelectedDept] = useState<RevenueDepartmentId | "all">("all");
+  const [itemRevenueSearch, setItemRevenueSearch] = useState("");
 
   // `canSeeFinancials` is the same owner-only capability enforced by the DB.
   // Do not reintroduce the historical owner-or-manager shortcut here.
@@ -129,11 +148,12 @@ export default function ReportsPage() {
     );
   }
 
-  const startIso = periodStartIso(period, new Date());
-  const sales: Sale[] = localData.sales.filter((s) => !startIso || s.date >= startIso);
-  const periodReturns = returnAdjustments.filter(
-    (adjustment) => !startIso || adjustment.issuedAt >= startIso,
-  );
+  const { startIso, endIso } = periodBounds(period, new Date());
+  const inPeriod = (iso: string) =>
+    (!startIso || iso >= startIso) && (!endIso || iso < endIso);
+  const sales: Sale[] = localData.sales.filter((s) => inPeriod(s.date));
+  const periodReturns = returnAdjustments.filter((adjustment) => inPeriod(adjustment.issuedAt));
+  const deptReport = buildDepartmentRevenueReport(sales, localData.products);
 
   const grossRevenue = sales.reduce((sum, s) => sum + s.total, 0);
   const grossProfit = sales.reduce((sum, s) => sum + s.profit, 0);
@@ -235,12 +255,34 @@ export default function ReportsPage() {
   const totalProfit = salesProfit + totalJobMargin;
   const profitMarginPct = totalRevenue > 0 ? (totalProfit / totalRevenue) * 100 : 0;
 
-  const periodLabel = t(
-    period === "7d" ? "reports.period_7d"
-      : period === "30d" ? "reports.period_30d"
-      : period === "month" ? "reports.period_month"
-      : "reports.period_all",
-  );
+  const periodLabel =
+    period === "today"
+      ? locale === "si"
+        ? "අද"
+        : locale === "ta"
+          ? "இன்று"
+          : "Today"
+      : period === "yesterday"
+        ? locale === "si"
+          ? "ඊයේ"
+          : locale === "ta"
+            ? "நேற்று"
+            : "Yesterday"
+        : t(
+            period === "7d" ? "reports.period_7d"
+              : period === "30d" ? "reports.period_30d"
+              : period === "month" ? "reports.period_month"
+              : "reports.period_all",
+          );
+
+  const periodOptions = [
+    { value: "today", label: locale === "si" ? "අද" : locale === "ta" ? "இன்று" : "Today" },
+    { value: "yesterday", label: locale === "si" ? "ඊයේ" : locale === "ta" ? "நேற்று" : "Yesterday" },
+    { value: "7d", label: t("reports.period_7d") },
+    { value: "30d", label: t("reports.period_30d") },
+    { value: "month", label: t("reports.period_month") },
+    { value: "all", label: t("reports.period_all") },
+  ];
 
   // Summary export uses return-adjusted headline revenue/profit. Product and
   // customer ranking tables remain invoiced activity, matching the screen.
@@ -305,12 +347,7 @@ export default function ReportsPage() {
                   <SelectInput
                     value={period}
                     onChange={(v) => setPeriod(v as Period)}
-                    options={[
-                      { value: "7d", label: t("reports.period_7d") },
-                      { value: "30d", label: t("reports.period_30d") },
-                      { value: "month", label: t("reports.period_month") },
-                      { value: "all", label: t("reports.period_all") },
-                    ]}
+                    options={periodOptions}
                     className="w-40"
                   />
                   {canExport && (
@@ -339,12 +376,7 @@ export default function ReportsPage() {
               <SelectInput
                 value={period}
                 onChange={(v) => setPeriod(v as Period)}
-                options={[
-                  { value: "7d", label: t("reports.period_7d") },
-                  { value: "30d", label: t("reports.period_30d") },
-                  { value: "month", label: t("reports.period_month") },
-                  { value: "all", label: t("reports.period_all") },
-                ]}
+                options={periodOptions}
                 className="w-40"
               />
               {canExport && (
@@ -388,11 +420,194 @@ export default function ReportsPage() {
             onChange={(value) => setActiveView(value as ReportView)}
             tabs={[
               { value: "overview", label: t("reports.tab_overview") },
+              {
+                value: "departments",
+                label:
+                  locale === "si"
+                    ? "අංශ සහ භාණ්ඩ ආදායම"
+                    : locale === "ta"
+                      ? "துறை & பொருள் வருமானம்"
+                      : "Departments & Items",
+              },
               { value: "sales", label: t("reports.tab_sales") },
               ...(showAcJobs ? [{ value: "jobs", label: t("reports.tab_jobs") }] : []),
             ]}
           />
         </div>
+
+        {activeView === "departments" && (
+          <div className="space-y-5">
+            {/* Department Rollup Cards */}
+            <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_8px_30px_rgba(15,23,42,0.04)]">
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-base font-extrabold text-slate-900">
+                    {locale === "si"
+                      ? "අංශ අනුව ආදායම (කුකුල් මස්, ඇඹරුම්, කුළුබඩු, මැලිබන්, මන්චි, ED)"
+                      : locale === "ta"
+                        ? "துறை வாரியான வருமானம் (கோழி, அரைவை, மசாலா, மாலிபன், மஞ்சி, ED)"
+                        : "Department Revenue Breakdown (Chicken, Grinding, Spices, Maliban, Munchee, ED)"}
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    {locale === "si"
+                      ? "ඕනෑම අංශයක් මත ක්ලික් කර එහි සෑම භාණ්ඩයකම ආදායම වෙනම බලන්න."
+                      : locale === "ta"
+                        ? "எந்தத் துறையையும் கிளிக் செய்து அதன் ஒவ்வொரு பொருளின் வருமானத்தையும் பார்க்கவும்."
+                        : "Click any department card to filter every individual item inside it."}
+                  </p>
+                </div>
+                {selectedDept !== "all" && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedDept("all")}
+                    className="rounded-lg border border-teal-200 bg-teal-50 px-3 py-1.5 text-xs font-bold text-teal-800 hover:bg-teal-100"
+                  >
+                    {locale === "si" ? "සියලු අංශ පෙන්වන්න" : locale === "ta" ? "அனைத்து துறைகளையும் காட்டு" : "Show All Departments"}
+                  </button>
+                )}
+              </div>
+
+              {deptReport.items.length === 0 ? (
+                <EmptyState title={t("reports.no_sales")} description={t("reports.no_sales_hint")} />
+              ) : (
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                  {deptReport.departments
+                    .filter((d) => d.revenue > 0 || d.meta.id === "chicken" || d.meta.id === "grinding")
+                    .map((dept) => {
+                      const active = selectedDept === dept.meta.id;
+                      const label =
+                        locale === "si" ? dept.meta.si : locale === "ta" ? dept.meta.ta : dept.meta.en;
+                      return (
+                        <button
+                          key={dept.meta.id}
+                          type="button"
+                          onClick={() => setSelectedDept(active ? "all" : dept.meta.id)}
+                          className={`rounded-2xl border p-4 text-left transition ${
+                            active
+                              ? "border-teal-500 bg-teal-50/70 shadow-sm ring-2 ring-teal-100"
+                              : "border-slate-200 bg-white hover:border-teal-300 hover:bg-slate-50/60"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-lg" aria-hidden="true">{dept.meta.icon}</span>
+                            <span className="rounded-full bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-bold text-slate-600">
+                              {dept.sharePct.toFixed(1)}%
+                            </span>
+                          </div>
+                          <p className="mt-2 truncate text-sm font-extrabold text-slate-900">{label}</p>
+                          <p className="mt-1 font-mono text-xl font-black text-slate-950">
+                            {formatLkr(dept.revenue)}
+                          </p>
+                          <div className="mt-2 flex items-center justify-between text-[11px] font-semibold text-slate-500">
+                            <span>
+                              {dept.items.length} {locale === "si" ? "භාණ්ඩ" : locale === "ta" ? "பொருட்கள்" : "items"} · {Math.round(dept.qty * 100) / 100} qty
+                            </span>
+                            <span className="font-mono text-emerald-700">
+                              +{formatLkr(dept.profit)}
+                            </span>
+                          </div>
+                          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+                            <div
+                              className="h-full rounded-full bg-teal-500"
+                              style={{ width: `${Math.min(100, Math.max(dept.revenue > 0 ? 4 : 0, dept.sharePct))}%` }}
+                            />
+                          </div>
+                        </button>
+                      );
+                    })}
+                </div>
+              )}
+            </div>
+
+            {/* Searchable Item-Wise Revenue Table */}
+            <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_8px_30px_rgba(15,23,42,0.04)]">
+              <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <h3 className="text-sm font-extrabold text-slate-900">
+                  {locale === "si"
+                    ? "භාණ්ඩ අනුව සම්පූර්ණ ආදායම් වගුව"
+                    : locale === "ta"
+                      ? "பொருள் வாரியான வருமான அட்டவணை"
+                      : "Item-Wise Revenue Table"}
+                </h3>
+                <input
+                  type="search"
+                  value={itemRevenueSearch}
+                  onChange={(e) => setItemRevenueSearch(e.target.value)}
+                  placeholder={
+                    locale === "si"
+                      ? "භාණ්ඩයක් සොයන්න (උදා: Broiler, Drumstick, Grinding, Maliban)..."
+                      : locale === "ta"
+                        ? "பொருளைத் தேடு (எ.கா: Chicken, Grinding, Maliban)..."
+                        : "Search item (e.g. Broiler, Drumstick, Grinding, Maliban, ED)…"
+                  }
+                  className="h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-900 outline-none focus:border-teal-500 sm:w-80"
+                />
+              </div>
+
+              {(() => {
+                const q = itemRevenueSearch.trim().toLowerCase();
+                const visibleItems = deptReport.items.filter((item) => {
+                  if (selectedDept !== "all" && item.department !== selectedDept) return false;
+                  if (!q) return true;
+                  return (
+                    item.productName.toLowerCase().includes(q) ||
+                    item.category.toLowerCase().includes(q)
+                  );
+                });
+                if (visibleItems.length === 0) {
+                  return <EmptyState title={t("reports.no_sales")} />;
+                }
+                return (
+                  <div className="overflow-x-auto rounded-xl border border-slate-200">
+                    <table className="w-full text-left text-sm">
+                      <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase text-slate-500">
+                        <tr>
+                          <th className="px-3.5 py-2.5">{t("common.name")}</th>
+                          <th className="px-3.5 py-2.5">{locale === "si" ? "අංශය" : locale === "ta" ? "துறை" : "Department"}</th>
+                          <th className="px-3.5 py-2.5 text-right">{t("common.qty")}</th>
+                          <th className="px-3.5 py-2.5 text-right">{t("reports.revenue")}</th>
+                          <th className="px-3.5 py-2.5 text-right">{t("reports.total_profit")}</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {visibleItems.map((item) => {
+                          const deptMeta = deptReport.departments.find((d) => d.meta.id === item.department)?.meta;
+                          const deptLabel = deptMeta
+                            ? locale === "si"
+                              ? deptMeta.si
+                              : locale === "ta"
+                                ? deptMeta.ta
+                                : deptMeta.en
+                            : item.department;
+                          return (
+                            <tr key={item.productId || item.productName} className="hover:bg-slate-50/70">
+                              <td className="px-3.5 py-2.5 font-semibold text-slate-900">{item.productName}</td>
+                              <td className="px-3.5 py-2.5 text-xs text-slate-600">
+                                <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 font-semibold">
+                                  <span>{deptMeta?.icon}</span>
+                                  <span>{deptLabel}</span>
+                                </span>
+                              </td>
+                              <td className="px-3.5 py-2.5 text-right font-mono text-slate-700">
+                                {Math.round(item.qty * 1000) / 1000}
+                              </td>
+                              <td className="px-3.5 py-2.5 text-right font-mono font-bold text-slate-950">
+                                {formatLkr(item.revenue)}
+                              </td>
+                              <td className="px-3.5 py-2.5 text-right font-mono font-semibold text-emerald-700">
+                                {formatLkr(item.profit)}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                );
+              })()}
+            </div>
+          </div>
+        )}
 
         {activeView === "overview" && <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_8px_30px_rgba(15,23,42,0.04)] sm:p-6">
           <SectionHeader title={t("reports.trend_title")} />

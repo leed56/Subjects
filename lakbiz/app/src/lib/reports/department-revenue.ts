@@ -1,0 +1,222 @@
+import type { Sale } from "@/lib/store/types";
+import type { Product } from "@/lib/types";
+
+export type RevenueDepartmentId =
+  | "chicken"
+  | "grinding"
+  | "spices"
+  | "maliban"
+  | "munchee"
+  | "edinburgh"
+  | "rice_dry"
+  | "dairy_eggs"
+  | "beverages"
+  | "household"
+  | "other";
+
+export interface RevenueDepartmentMeta {
+  id: RevenueDepartmentId;
+  en: string;
+  si: string;
+  ta: string;
+  icon: string;
+}
+
+export const REVENUE_DEPARTMENTS: readonly RevenueDepartmentMeta[] = [
+  { id: "chicken", en: "Chicken & Poultry", si: "කුකුල් මස් / කුකුළු නිෂ්පාදන", ta: "கோழி & பண்ணை இறைச்சி", icon: "🍗" },
+  { id: "grinding", en: "Grinding Services", si: "ඇඹරුම් සේවා", ta: "அரைவை சேவைகள்", icon: "⚙️" },
+  { id: "spices", en: "Spices & Mill Packs", si: "කුළුබඩු සහ ඇඹරුම් පැකට්", ta: "மசாலா & தூள் வகைகள்", icon: "🌶️" },
+  { id: "maliban", en: "Maliban Products", si: "මැලිබන් නිෂ්පාදන", ta: "மாலிபன் பொருட்கள்", icon: "🍪" },
+  { id: "munchee", en: "Munchee Products", si: "මන්චි නිෂ්පාදන", ta: "மஞ்சி பொருட்கள்", icon: "🥨" },
+  { id: "edinburgh", en: "Edinburgh (ED) Products", si: "එඩින්බරෝ (ED) නිෂ්පාදන", ta: "எடின்பரோ (ED) பொருட்கள்", icon: "🥫" },
+  { id: "rice_dry", en: "Rice, Flour & Dry Goods", si: "හාල්, පිටි සහ වියළි ආහාර", ta: "அரிசி, மாவு & உலர் பொருட்கள்", icon: "🌾" },
+  { id: "dairy_eggs", en: "Dairy & Eggs", si: "කිරි සහ බිත්තර", ta: "பால் & முட்டை", icon: "🥛" },
+  { id: "beverages", en: "Beverages & Tea", si: "පාන වර්ග සහ තේ", ta: "பானங்கள் & தேநீர்", icon: "☕" },
+  { id: "household", en: "Household & Care", si: "ගෘහ භාණ්ඩ සහ පිරිසිදුකාරක", ta: "வீட்டுப் பொருட்கள்", icon: "🧼" },
+  { id: "other", en: "Other Grocery", si: "වෙනත් සිල්ලර භාණ්ඩ", ta: "பிற மளிகைப் பொருட்கள்", icon: "🛒" },
+] as const;
+
+export interface ItemRevenueRow {
+  productId: string;
+  productName: string;
+  category: string;
+  department: RevenueDepartmentId;
+  qty: number;
+  revenue: number;
+  profit: number;
+  lineCount: number;
+}
+
+export interface DepartmentRevenueSummary {
+  meta: RevenueDepartmentMeta;
+  revenue: number;
+  profit: number;
+  qty: number;
+  lineCount: number;
+  sharePct: number;
+  items: ItemRevenueRow[];
+}
+
+const CHICKEN_RE =
+  /\b(chicken|broiler|drumstick|drumsticks|breast|wings?|thighs?|gizzard|liver|parent\s*bird|parent\s*broiler|layer\s*bird|farm\s*chicken|skinless|curry\s*cut|kukul|poultry)\b|කුකුල්|කුකුළු|බ්‍රොයිලර්|கோழி/i;
+
+const GRINDING_RE =
+  /\b(grinding|milling|mill\s*charge|grind\s*service)\b|ඇඹරුම්|ඇඹරීම|அரைவை/i;
+
+const MALIBAN_RE = /\bmaliban\b|මැලිබන්|மாலிபன்/i;
+const MUNCHEE_RE = /\bmunchee\b|මන්චි|மஞ்சி/i;
+const EDINBURGH_RE = /\b(edinburgh|edinborough|ed)\b|එඩින්බරෝ/i;
+
+const SPICES_RE =
+  /\b(spice|chilli|chili|turmeric|curry\s*powder|pepper|coriander|cumin|masala|cinnamon|cardamom|clove|goraka|fennel|fenugreek|mustard|seasoning|miris|kaha|thunapaha|gammiris)\b|මිරිස්|කහ|තුනපහ|ගම්මිරිස්|කුළුබඩු|மசாலா/i;
+
+const RICE_DRY_RE =
+  /\b(rice|samba|nadu|kekulu|basmati|flour|atta|kurakkan|dhal|parippu|sugar|salt|noodle|pasta|soya|gram|lentil|coconut\s*oil|oil)\b|හාල්|සහල්|පිටි|පරිප්පු|සීනි|ලුණු/i;
+
+const DAIRY_EGGS_RE =
+  /\b(milk|curd|yoghurt|yogurt|butter|cheese|egg|eggs|anchor|ratthi|pelwatte|highland|kotmale|ambewela)\b|කිරි|බිත්තර|මුදවපු/i;
+
+const BEVERAGES_RE =
+  /\b(tea|coffee|soda|water|juice|drink|beverage|milo|nestomalt|coca\s*cola|pepsi|sprite|fanta|elephant\s*house|necto|ginger\s*beer|egb)\b|තේ|කෝපි|පාන/i;
+
+const HOUSEHOLD_RE =
+  /\b(soap|detergent|shampoo|toothpaste|sunlight|lifebuoy|signal|clogr|vim|harpic|dettol|tissue|diaper|pampers|clean|wash|dishwash|coil|mosquito)\b|සබන්|දත්\s*බෙහෙත්/i;
+
+export function classifyRevenueDepartment(
+  productName: string,
+  product?: Product,
+): RevenueDepartmentId {
+  const explicit = String(product?.customFields?.revenueGroup ?? "").trim().toLowerCase();
+  if (
+    explicit === "chicken" ||
+    explicit === "grinding" ||
+    explicit === "spices" ||
+    explicit === "maliban" ||
+    explicit === "munchee" ||
+    explicit === "edinburgh" ||
+    explicit === "rice_dry" ||
+    explicit === "dairy_eggs" ||
+    explicit === "beverages" ||
+    explicit === "household"
+  ) {
+    return explicit;
+  }
+
+  const sku = (product?.sku ?? "").toUpperCase();
+  const category = product?.category ?? "";
+  const combined = `${productName} ${category}`;
+
+  // 1. Grinding Services (highest priority so "Coffee Seeds Grinding" counts under Grinding, not Beverages!)
+  if (
+    product?.customFields?.serviceType === "grinding" ||
+    sku.startsWith("GRC-SVC-GRIND") ||
+    category.toLowerCase().includes("grinding") ||
+    GRINDING_RE.test(productName)
+  ) {
+    return "grinding";
+  }
+
+  // 2. Chicken & Poultry (covers Broiler, Drumsticks, Breast, Parts, Parent Birds, Farm Chicken, etc.)
+  if (CHICKEN_RE.test(combined)) {
+    return "chicken";
+  }
+
+  // 3. Key Sri Lankan FMCG Brands (Maliban, Munchee, Edinburgh / ED)
+  if (MALIBAN_RE.test(productName)) return "maliban";
+  if (MUNCHEE_RE.test(productName)) return "munchee";
+  if (EDINBURGH_RE.test(productName)) return "edinburgh";
+
+  // 4. Spices & Mill Packs
+  if (SPICES_RE.test(combined)) return "spices";
+
+  // 5. Dairy & Eggs
+  if (DAIRY_EGGS_RE.test(combined)) return "dairy_eggs";
+
+  // 6. Beverages
+  if (BEVERAGES_RE.test(combined)) return "beverages";
+
+  // 7. Rice, Flour & Dry Goods
+  if (RICE_DRY_RE.test(combined)) return "rice_dry";
+
+  // 8. Household & Personal Care
+  if (HOUSEHOLD_RE.test(combined)) return "household";
+
+  return "other";
+}
+
+export function buildDepartmentRevenueReport(
+  sales: Sale[],
+  products: Product[],
+): {
+  totalRevenue: number;
+  totalProfit: number;
+  departments: DepartmentRevenueSummary[];
+  items: ItemRevenueRow[];
+} {
+  const productById = new Map(products.map((p) => [p.id, p]));
+  const itemMap = new Map<string, ItemRevenueRow>();
+
+  for (const sale of sales) {
+    const grossLinesTotal = sale.lines.reduce((s, l) => s + l.unitPrice * l.qty, 0);
+    const discountRatio =
+      grossLinesTotal > 0 && sale.discount && sale.discount > 0
+        ? Math.max(0, 1 - sale.discount / grossLinesTotal)
+        : 1;
+
+    for (const line of sale.lines) {
+      const product = productById.get(line.productId);
+      const lineRevenue = line.unitPrice * line.qty * discountRatio;
+      const lineCost = (line.buyPrice || 0) * line.qty;
+      const lineProfit = lineRevenue - lineCost;
+      const key = line.productId || line.productName.toLowerCase();
+      const existing = itemMap.get(key);
+      if (existing) {
+        existing.qty += line.qty;
+        existing.revenue += lineRevenue;
+        existing.profit += lineProfit;
+        existing.lineCount += 1;
+      } else {
+        itemMap.set(key, {
+          productId: line.productId,
+          productName: line.productName,
+          category: product?.category ?? "General",
+          department: classifyRevenueDepartment(line.productName, product),
+          qty: line.qty,
+          revenue: lineRevenue,
+          profit: lineProfit,
+          lineCount: 1,
+        });
+      }
+    }
+  }
+
+  const items = Array.from(itemMap.values()).sort((a, b) => b.revenue - a.revenue);
+  const totalRevenue = items.reduce((s, i) => s + i.revenue, 0);
+  const totalProfit = items.reduce((s, i) => s + i.profit, 0);
+
+  const grouped = new Map<RevenueDepartmentId, ItemRevenueRow[]>();
+  for (const item of items) {
+    const list = grouped.get(item.department) ?? [];
+    list.push(item);
+    grouped.set(item.department, list);
+  }
+
+  const departments: DepartmentRevenueSummary[] = REVENUE_DEPARTMENTS.map((meta) => {
+    const deptItems = grouped.get(meta.id) ?? [];
+    const revenue = deptItems.reduce((s, i) => s + i.revenue, 0);
+    const profit = deptItems.reduce((s, i) => s + i.profit, 0);
+    const qty = deptItems.reduce((s, i) => s + i.qty, 0);
+    const lineCount = deptItems.reduce((s, i) => s + i.lineCount, 0);
+    return {
+      meta,
+      revenue,
+      profit,
+      qty,
+      lineCount,
+      sharePct: totalRevenue > 0 ? (revenue / totalRevenue) * 100 : 0,
+      items: deptItems,
+    };
+  }).sort((a, b) => b.revenue - a.revenue);
+
+  return { totalRevenue, totalProfit, departments, items };
+}
