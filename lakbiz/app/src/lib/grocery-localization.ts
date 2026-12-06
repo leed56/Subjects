@@ -235,6 +235,47 @@ export function groceryQuantityLabel(quantity: number, unitVariant: unknown, loc
   return `${quantity} × ${groceryUnitLabel(source || "each", locale)}`;
 }
 
+/**
+ * Common Sri Lankan Singlish / English spelling synonym groups so searching
+ * "chili", "chilli", or "miris" finds Chilli Powder / Miris Kudu / Kali Miris,
+ * "turmeric" finds Kaha Kudu, "mustard" finds Aba Kudu, "dhal" finds Parippu, etc.
+ */
+const SEARCH_SYNONYM_GROUPS: readonly (readonly string[])[] = [
+  ["chili", "chilli", "chille", "chilly", "miris", "මිරිස්"],
+  ["turmeric", "kaha", "කහ"],
+  ["mustard", "aba", "අබ"],
+  ["pepper", "gammiris", "ගම්මිරිස්"],
+  ["curry powder", "thunapaha", "tunapaha", "තුනපහ"],
+  ["coriander", "kottamalli", "koththamalli", "කොත්තමල්ලි"],
+  ["cumin", "suduru", "සුදුරු"],
+  ["fennel", "maduru", "මාදුරු"],
+  ["fenugreek", "uluhal", "උළුහාල්"],
+  ["cinnamon", "kurundu", "කුරුඳු"],
+  ["clove", "karabunati", "කරාබුනැටි"],
+  ["cardamom", "enasal", "එනසාල්"],
+  ["dhal", "dal", "dahl", "parippu", "පරිප්පු"],
+  ["sugar", "seeni", "sini", "සීනි"],
+  ["salt", "lunu", "ලුණු"],
+  ["rice", "haal", "sahal", "හාල්"],
+  ["chicken", "kukul", "broiler", "කුකුල්"],
+  ["coconut oil", "pol thel", "පොල් තෙල්"],
+  ["yoghurt", "yogurt"],
+  ["sauce", "sause"],
+  ["sausage", "sausagess"],
+  ["edinburgh", "edinborough", "ed"],
+];
+
+function expandSearchSynonyms(rawText: string): string[] {
+  const lower = rawText.toLowerCase();
+  const extras: string[] = [];
+  for (const group of SEARCH_SYNONYM_GROUPS) {
+    if (group.some((term) => (term.length <= 2 ? new RegExp(`\\b${term}\\b`).test(lower) : lower.includes(term)))) {
+      extras.push(...group);
+    }
+  }
+  return extras;
+}
+
 /** Search aliases include all three display languages while leaving custom
  * owner-created names intact. This makes scan/search independent of the UI
  * language without storing translated copies in tenant data. */
@@ -244,7 +285,7 @@ export function groceryProductSearchText(product: GroceryProductLike): string {
   const categoryAliases = categoryLabels[product.category?.trim() ?? ""];
   const unit = product.customFields?.unitVariant ?? product.customFields?.unit;
   const unitAliases = typeof unit === "string" ? unitLabels[unit] : undefined;
-  return [
+  const baseText = [
     product.name,
     product.sku,
     product.category,
@@ -255,8 +296,9 @@ export function groceryProductSearchText(product: GroceryProductLike): string {
   ]
     .filter(Boolean)
     .map(String)
-    .join(" ")
-    .toLocaleLowerCase();
+    .join(" ");
+  const synonyms = expandSearchSynonyms(product.name);
+  return `${baseText} ${synonyms.join(" ")}`.toLocaleLowerCase();
 }
 
 export type GroceryWorkspacePage = "bills" | "customers" | "suppliers" | "returns" | "expenses" | "reports" | "vatSettings" | "vatReturn";

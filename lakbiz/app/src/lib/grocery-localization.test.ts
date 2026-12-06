@@ -83,4 +83,18 @@ describe("grocery display localization", () => {
       }
     }
   });
+
+  it("bridges Singlish spice names and spelling variants like chili/chilli/miris", () => {
+    const miris = groceryProductSearchText({ name: "Miris Kudu 100g", category: "Spices & Seasoning" });
+    expect(miris).toContain("chili");
+    expect(miris).toContain("chilli");
+    expect(miris).toContain("miris");
+
+    const chilliPowder = groceryProductSearchText({ name: "Chilli Powder 100g", category: "Spices & Seasoning" });
+    expect(chilliPowder).toContain("chili");
+    expect(chilliPowder).toContain("miris");
+
+    const abaKudu = groceryProductSearchText({ name: "aba kudu", category: "Spices & Seasoning" });
+    expect(abaKudu).toContain("mustard");
+  });
 });
