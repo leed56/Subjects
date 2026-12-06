@@ -402,10 +402,49 @@ export function AtomicRetailSalesPageV2() {
   });
 
   const hardwareScanHandlerRef = useRef<(barcode: string) => void>(() => {});
+  const hotkeyActionsRef = useRef<{
+    hold: () => void;
+    complete: () => void;
+  }>({ hold: () => {}, complete: () => {} });
+
   useHardwareBarcodeScanner({
     enabled: Boolean(ready && data && !barcodeScannerOpen && !draftDialogOpen),
     onScan: (code) => hardwareScanHandlerRef.current(code),
   });
+
+  // PC counter hotkeys: F2 Search · F4 Hold Bill · F8 Cash Tender · F9 Complete Sale
+  useEffect(() => {
+    if (!ready || !data) return;
+    const onCounterKeyDown = (event: KeyboardEvent) => {
+      if (barcodeScannerOpen || draftDialogOpen) return;
+      if (event.key === "F2") {
+        event.preventDefault();
+        const searchEl = document.getElementById("grocery-pos-search") as HTMLInputElement | null;
+        searchEl?.focus();
+        searchEl?.select();
+        return;
+      }
+      if (event.key === "F4") {
+        event.preventDefault();
+        hotkeyActionsRef.current.hold();
+        return;
+      }
+      if (event.key === "F8") {
+        event.preventDefault();
+        const cashEl = document.getElementById("pos-cash-received") as HTMLInputElement | null;
+        cashEl?.scrollIntoView({ behavior: "smooth", block: "center" });
+        cashEl?.focus();
+        cashEl?.select();
+        return;
+      }
+      if (event.key === "F9") {
+        event.preventDefault();
+        hotkeyActionsRef.current.complete();
+      }
+    };
+    window.addEventListener("keydown", onCounterKeyDown);
+    return () => window.removeEventListener("keydown", onCounterKeyDown);
+  }, [ready, data, barcodeScannerOpen, draftDialogOpen]);
 
   if (!ready || !data) {
     return (
@@ -827,6 +866,18 @@ export function AtomicRetailSalesPageV2() {
   };
 
   hardwareScanHandlerRef.current = handlePosBarcodeDetected;
+  hotkeyActionsRef.current = {
+    hold: () => {
+      if (lines.length > 0 && !testMode && !draftSaving && canWrite) {
+        void saveCurrentDraft();
+      }
+    },
+    complete: () => {
+      if (lines.length > 0 && !saving && !identityBlocked && canWrite) {
+        void handleSale();
+      }
+    },
+  };
 
   const canOverridePosPrice = !groceryPos || orgRole === "owner" || orgRole === "manager";
 
@@ -1881,22 +1932,64 @@ export function AtomicRetailSalesPageV2() {
                   {cashTenderPreview > 0 && netTotal > 0 && (
                     <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
                       <div className="mb-3 flex items-center justify-between text-xs font-bold text-slate-500">
-                        <span>{si ? "Cash කොටස" : "Cash portion"}</span>
+                        <span>{si ? "Cash කොටස" : locale === "ta" ? "பணப் பகுதி" : "Cash portion"}</span>
                         <span className="font-mono text-slate-800">{formatLkr(cashTenderPreview)}</span>
                       </div>
                       <label className="flex items-center justify-between gap-3 text-sm font-bold text-slate-700">
                         <span>{t("sales.cash_received")}</span>
                         <input
+                          id="pos-cash-received"
                           type="number"
                           min={0}
                           step="any"
                           value={cashReceived}
                           onChange={(event) => setCashReceived(event.target.value === "" ? "" : Number(event.target.value))}
-                          className="w-32 rounded-lg border border-slate-200 bg-white px-3 py-2 text-right text-sm font-bold outline-none focus:border-teal-300"
+                          className="w-36 rounded-lg border border-slate-200 bg-white px-3 py-2 text-right font-mono text-base font-extrabold text-slate-950 outline-none focus:border-teal-400 focus:ring-2 focus:ring-teal-100"
                         />
                       </label>
+                      <div className="mt-3 flex flex-wrap gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setCashReceived(cashTenderPreview)}
+                          className={`rounded-lg border px-2.5 py-1.5 text-xs font-extrabold transition ${
+                            cashReceived === cashTenderPreview
+                              ? "border-teal-600 bg-teal-600 text-white"
+                              : "border-teal-200 bg-teal-50 text-teal-800 hover:bg-teal-100"
+                          }`}
+                        >
+                          {si ? "නිවැරදි මුදල" : locale === "ta" ? "சரியான தொகை" : "Exact"}
+                        </button>
+                        {[100, 500, 1000, 2000, 5000].map((note) => (
+                          <button
+                            key={note}
+                            type="button"
+                            onClick={() => setCashReceived(note)}
+                            className={`rounded-lg border px-2.5 py-1.5 font-mono text-xs font-bold transition ${
+                              cashReceived === note
+                                ? "border-slate-900 bg-slate-900 text-white"
+                                : "border-slate-200 bg-white text-slate-700 hover:border-teal-300 hover:bg-teal-50"
+                            }`}
+                          >
+                            {note.toLocaleString()}
+                          </button>
+                        ))}
+                      </div>
                       {cashReceived !== "" && (
-                        <div className="mt-3 flex justify-between text-sm font-bold text-teal-800"><span>{t("sales.change_due")}</span><span className="font-mono">{formatLkr(changeDue)}</span></div>
+                        Number(cashReceived) >= cashTenderPreview ? (
+                          <div className="mt-3 flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-emerald-900">
+                            <span className="text-xs font-extrabold uppercase tracking-wide">{t("sales.change_due")}</span>
+                            <span className="font-mono text-xl font-black">{formatLkr(changeDue)}</span>
+                          </div>
+                        ) : (
+                          <div className="mt-3 flex items-center justify-between rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-amber-900">
+                            <span className="text-xs font-bold">
+                              {si ? "තව අවශ්‍යයි" : locale === "ta" ? "மீதம் தேவை" : "Short by"}
+                            </span>
+                            <span className="font-mono text-base font-extrabold">
+                              {formatLkr(Math.max(0, cashTenderPreview - Number(cashReceived)))}
+                            </span>
+                          </div>
+                        )
                       )}
                     </div>
                   )}

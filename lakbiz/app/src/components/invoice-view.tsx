@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import type { Sale } from "@/lib/store/types";
 import type { BusinessInfo } from "@/lib/invoice";
 import { taxInvoiceAmounts } from "@/lib/invoice";
@@ -17,6 +18,9 @@ interface InvoiceViewProps {
   showActions?: boolean;
 }
 
+type ReceiptFormat = "standard" | "thermal-80" | "thermal-58";
+const RECEIPT_FORMAT_KEY = "lakbiz-receipt-format";
+
 export function InvoiceView({
   sale,
   business,
@@ -25,9 +29,32 @@ export function InvoiceView({
   customerVatNumber,
   showActions = true,
 }: InvoiceViewProps) {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
+  const [receiptFormat, setReceiptFormat] = useState<ReceiptFormat>("standard");
   const billNo = sale.billNo ?? sale.id.slice(0, 8).toUpperCase();
+  const dateLocale = locale === "si" ? "si-LK" : locale === "ta" ? "ta-LK" : "en-LK";
 
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(RECEIPT_FORMAT_KEY);
+      if (saved === "standard" || saved === "thermal-80" || saved === "thermal-58") {
+        setReceiptFormat(saved);
+      }
+    } catch {
+      // Ignore storage errors in restricted contexts.
+    }
+  }, []);
+
+  const chooseReceiptFormat = (next: ReceiptFormat) => {
+    setReceiptFormat(next);
+    try {
+      localStorage.setItem(RECEIPT_FORMAT_KEY, next);
+    } catch {
+      // Ignore storage errors.
+    }
+  };
+
+  const isThermal = receiptFormat !== "standard";
   const amounts = taxInvoiceAmounts(sale, business);
   const isTaxInvoice = amounts.isTaxInvoice;
   const discount = sale.discount ?? 0;
@@ -38,42 +65,69 @@ export function InvoiceView({
   return (
     <div>
       {showActions && (
-        // Two intents (receipt, quote), one WhatsApp entry point each --
-        // not the four buttons this used to render. The two raw wa.me
-        // deep links here duplicated exactly what the two MessageSendButtons
-        // below already do on their own "WhatsApp" channel, minus the
-        // templates, language toggle, and (once WasenderAPI is enabled for
-        // this sector) the real Auto WhatsApp send that only the composer
-        // can reach. See message-composer.tsx's channel picker.
-        <div className="no-print mb-6 flex flex-wrap gap-3">
-          <button
-            onClick={() => window.print()}
-            className="rounded-lg bg-teal-700 px-4 py-2 text-sm font-medium text-white hover:bg-teal-800"
-          >
-            {t("bills.print")}
-          </button>
-          <MessageSendButton
-            phone={customerPhone}
-            recipientName={sale.customerName ?? t("common.customer")}
-            context={{ type: "sale", sale, business }}
-            defaultTemplate="bill_receipt"
-            contextId={sale.id}
-            variant="compact"
-          />
-          <MessageSendButton
-            phone={customerPhone}
-            recipientName={sale.customerName ?? t("common.customer")}
-            context={{ type: "sale", sale, business }}
-            defaultTemplate="sales_quote"
-            contextId={sale.id}
-            variant="compact"
-            label={t("bills.quote_whatsapp")}
-          />
+        <div className="no-print mb-6 space-y-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-bold uppercase tracking-wide text-slate-500">
+              {locale === "si" ? "මුද්‍රණ කඩදාසි:" : locale === "ta" ? "அச்சு அளவு:" : "Receipt size:"}
+            </span>
+            {(
+              [
+                { id: "standard" as const, label: locale === "si" ? "සාමාන්‍ය (A4)" : locale === "ta" ? "சாதாரண (A4)" : "Standard (A4)" },
+                { id: "thermal-80" as const, label: "80mm Thermal" },
+                { id: "thermal-58" as const, label: "58mm Thermal" },
+              ]
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                aria-pressed={receiptFormat === opt.id}
+                onClick={() => chooseReceiptFormat(opt.id)}
+                className={`rounded-lg border px-3 py-1.5 text-xs font-bold transition ${
+                  receiptFormat === opt.id
+                    ? "border-slate-900 bg-slate-900 text-white"
+                    : "border-slate-200 bg-white text-slate-700 hover:border-teal-300"
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+          <div className="flex flex-wrap gap-3">
+            <button
+              onClick={() => window.print()}
+              className="rounded-lg bg-teal-700 px-4 py-2 text-sm font-medium text-white hover:bg-teal-800"
+            >
+              {t("bills.print")}
+            </button>
+            <MessageSendButton
+              phone={customerPhone}
+              recipientName={sale.customerName ?? t("common.customer")}
+              context={{ type: "sale", sale, business }}
+              defaultTemplate="bill_receipt"
+              contextId={sale.id}
+              variant="compact"
+            />
+            <MessageSendButton
+              phone={customerPhone}
+              recipientName={sale.customerName ?? t("common.customer")}
+              context={{ type: "sale", sale, business }}
+              defaultTemplate="sales_quote"
+              contextId={sale.id}
+              variant="compact"
+              label={t("bills.quote_whatsapp")}
+            />
+          </div>
         </div>
       )}
 
       <article
-        className={`invoice-paper mx-auto max-w-md rounded-xl border bg-white p-6 shadow-sm ${
+        className={`invoice-paper mx-auto rounded-xl border bg-white shadow-sm ${
+          receiptFormat === "thermal-80"
+            ? "thermal-receipt thermal-80 max-w-[80mm] p-3 text-xs"
+            : receiptFormat === "thermal-58"
+              ? "thermal-receipt thermal-58 max-w-[58mm] p-2.5 text-[11px]"
+              : "max-w-md p-6"
+        } ${
           isTaxInvoice ? "tax-invoice-paper border-slate-900" : "border-slate-200"
         }`}
       >
@@ -181,7 +235,7 @@ export function InvoiceView({
           )}
           <div className="flex justify-between">
             <span>{t("common.date")}</span>
-            <span>{new Date(sale.date).toLocaleString("en-LK")}</span>
+            <span>{new Date(sale.date).toLocaleString(dateLocale)}</span>
           </div>
           {sale.customerName && (
             <div className="flex justify-between">
@@ -263,9 +317,11 @@ export function InvoiceView({
             <span>{t("inv.total")}</span>
             <span className="tabular-nums">{formatLkr(sale.total)}</span>
           </div>
-          <p className="pt-1 text-xs italic text-slate-500">
-            {amountInWordsLkr(sale.total)}
-          </p>
+          {!isThermal && (
+            <p className="pt-1 text-xs italic text-slate-500">
+              {amountInWordsLkr(sale.total)}
+            </p>
+          )}
           {sale.paymentMethod === "credit" && (
             <p className="mt-2 text-center text-xs text-amber-700">
               {t("bills.credit_note")}

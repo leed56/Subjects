@@ -427,6 +427,10 @@ html[lang="ta"] :where(h1, h2, h3, h4, p, a, button, label, th, [role="tab"]) {
     display: none !important;
   }
 
+  .invoice-paper header {
+    display: block !important;
+  }
+
   body {
     background: white;
   }
@@ -435,6 +439,29 @@ html[lang="ta"] :where(h1, h2, h3, h4, p, a, button, label, th, [role="tab"]) {
     box-shadow: none !important;
     max-width: 100% !important;
     padding: 0 !important;
+  }
+
+  .invoice-paper.thermal-receipt {
+    margin: 0 !important;
+    color: #000 !important;
+    font-size: 11px !important;
+    line-height: 1.35 !important;
+  }
+
+  .invoice-paper.thermal-80 {
+    width: 72mm !important;
+    max-width: 72mm !important;
+  }
+
+  .invoice-paper.thermal-58 {
+    width: 52mm !important;
+    max-width: 52mm !important;
+    font-size: 10px !important;
+  }
+
+  .invoice-paper.thermal-receipt * {
+    color: #000 !important;
+    border-color: #000 !important;
   }
 
   .invoice-paper:not(.tax-invoice-paper) {
