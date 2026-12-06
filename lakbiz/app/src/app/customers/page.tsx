@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { BulkWhatsAppComposer } from "@/components/messaging/bulk-whatsapp-composer";
+import { NayaReceiptDialog, type NayaReceiptPayload } from "@/components/customers/naya-receipt-dialog";
 import { MessageSendButton } from "@/components/messaging/message-send-button";
 import { ContactTypeBadge } from "@/components/contact-type-badge";
 import { AppShell } from "@/components/shell/app-shell";
@@ -81,6 +82,7 @@ export default function CustomersPage() {
   const [payBankAccountId, setPayBankAccountId] = useState("");
   const [payNote, setPayNote] = useState("");
   const [savingPayment, setSavingPayment] = useState(false);
+  const [nayaReceipt, setNayaReceipt] = useState<NayaReceiptPayload | null>(null);
 
   // Wholesale pricing (company B2B — unchanged from prior implementation)
   const [pricingCustomer, setPricingCustomer] = useState<Customer | null>(null);
@@ -539,6 +541,18 @@ export default function CustomersPage() {
               setPayCustomerId(profileCustomer.id);
               setPayAmount(String(profileCustomer.creditBalance));
             }}
+            onOpenReceipt={(payment) => {
+              const latestCustomer = data.customers.find((c) => c.id === profileCustomer.id) ?? profileCustomer;
+              setNayaReceipt({
+                customerName: latestCustomer.name,
+                customerPhone: latestCustomer.phone,
+                amountPaid: payment.amount,
+                remainingBalance: latestCustomer.creditBalance,
+                method: payment.method,
+                date: payment.date,
+                note: payment.note,
+              });
+            }}
           />
         )}
 
@@ -572,6 +586,19 @@ export default function CustomersPage() {
                       toast({ tone: "error", title: t("common.save_failed"), description: t("cust.select_bank_account") });
                       return;
                     }
+                    const paidNow = payAmountNumber;
+                    const previousBalance = payCustomer.creditBalance;
+                    const remainingBalance = Math.max(0, previousBalance - paidNow);
+                    const receiptTarget = {
+                      customerName: payCustomer.name,
+                      customerPhone: payCustomer.phone,
+                      amountPaid: paidNow,
+                      previousBalance,
+                      remainingBalance,
+                      method: payMethod,
+                      date: new Date().toISOString(),
+                      note: payNote.trim() || undefined,
+                    };
                     setSavingPayment(true);
                     const result = await recordCustomerPaymentToCloud(payCustomerId, payAmountNumber, payMethod, payNote, payBankAccountId || undefined);
                     setSavingPayment(false);
@@ -582,6 +609,7 @@ export default function CustomersPage() {
                     setPayCustomerId(null);
                     setPayNote("");
                     toast({ tone: "success", title: t("cust.payment_saved") });
+                    setNayaReceipt(receiptTarget);
                   })()
                 }
                 className="rounded-lg bg-teal-600 px-3.5 py-2 text-sm font-semibold text-white hover:bg-teal-700 disabled:opacity-50"
@@ -595,6 +623,56 @@ export default function CustomersPage() {
             <FormField label={t("bills.amount")} required>
               <MoneyInput value={payAmount} onChange={setPayAmount} />
             </FormField>
+            {payCustomer && payCustomer.creditBalance > 0 && (
+              <div className="-mt-2 space-y-2">
+                <div className="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setPayAmount(String(payCustomer.creditBalance))}
+                    className={`rounded-lg border px-2.5 py-1 text-xs font-bold transition ${
+                      payAmountNumber === payCustomer.creditBalance
+                        ? "border-teal-500 bg-teal-50 text-teal-800"
+                        : "border-slate-200 bg-white text-slate-700 hover:border-teal-300"
+                    }`}
+                  >
+                    {locale === "si" ? "සම්පූර්ණ ණය" : locale === "ta" ? "முழு கடன்" : "Full Balance"} ({formatLkr(payCustomer.creditBalance)})
+                  </button>
+                  {payCustomer.creditBalance >= 200 && (
+                    <button
+                      type="button"
+                      onClick={() => setPayAmount(String(Math.round(payCustomer.creditBalance / 2)))}
+                      className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-bold text-slate-700 hover:border-teal-300"
+                    >
+                      50% ({formatLkr(Math.round(payCustomer.creditBalance / 2))})
+                    </button>
+                  )}
+                  {[500, 1000, 2000, 5000]
+                    .filter((amt) => amt < payCustomer.creditBalance)
+                    .map((amt) => (
+                      <button
+                        key={amt}
+                        type="button"
+                        onClick={() => setPayAmount(String(amt))}
+                        className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-bold text-slate-700 hover:border-teal-300"
+                      >
+                        {formatLkr(amt)}
+                      </button>
+                    ))}
+                </div>
+                {payAmountNumber > 0 && payAmountNumber <= payCustomer.creditBalance && (
+                  <p className="rounded-lg bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800">
+                    {locale === "si"
+                      ? "ගෙවීමෙන් පසු ඉතිරි ණය:"
+                      : locale === "ta"
+                        ? "செலுத்திய பின் மீதமுள்ள கடன்:"
+                        : "Remaining balance after payment:"}{" "}
+                    <span className="font-mono font-extrabold">
+                      {formatLkr(Math.max(0, payCustomer.creditBalance - payAmountNumber))}
+                    </span>
+                  </p>
+                )}
+              </div>
+            )}
             {payCustomer && payAmountNumber > payCustomer.creditBalance && (
               <p className="-mt-2 text-sm font-medium text-rose-600">{t("cust.payment_exceeds_balance")}</p>
             )}
@@ -628,6 +706,12 @@ export default function CustomersPage() {
             </FormField>
           </div>
         </Dialog>
+
+        <NayaReceiptDialog
+          receipt={nayaReceipt}
+          business={data.business}
+          onClose={() => setNayaReceipt(null)}
+        />
 
         <ConfirmDialog
           open={!!deleteTarget}
@@ -687,6 +771,7 @@ function CustomerProfileDrawer({
   onClose,
   onEdit,
   onRecordPayment,
+  onOpenReceipt,
 }: {
   customer: Customer;
   sales: NonNullable<ReturnType<typeof useAppStore>["data"]>["sales"];
@@ -697,8 +782,9 @@ function CustomerProfileDrawer({
   onClose: () => void;
   onEdit: () => void;
   onRecordPayment: () => void;
+  onOpenReceipt: (payment: NonNullable<ReturnType<typeof useAppStore>["data"]>["customerPayments"][number]) => void;
 }) {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const overLimit = customer.creditLimit != null && customer.creditBalance > customer.creditLimit;
 
   const [equipment, setEquipment] = useState<AcAsset[] | null>(null);
@@ -831,7 +917,16 @@ function CustomerProfileDrawer({
                     <p className="text-sm font-semibold text-slate-900">{paymentLabel(t, p.method)}</p>
                     <p className="text-xs text-slate-500">{new Date(p.date).toLocaleDateString("en-LK")}</p>
                   </div>
-                  <p className="font-mono text-sm font-semibold text-emerald-700">{formatLkr(p.amount)}</p>
+                  <div className="flex items-center gap-2">
+                    <p className="font-mono text-sm font-semibold text-emerald-700">{formatLkr(p.amount)}</p>
+                    <button
+                      type="button"
+                      onClick={() => onOpenReceipt(p)}
+                      className="rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-slate-700 hover:border-teal-300 hover:text-teal-700"
+                    >
+                      {locale === "si" ? "රිසිට්" : locale === "ta" ? "ரசீது" : "Receipt"}
+                    </button>
+                  </div>
                 </li>
               ))}
             </ul>

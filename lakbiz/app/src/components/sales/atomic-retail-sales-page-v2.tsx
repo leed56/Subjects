@@ -8,6 +8,7 @@ import { ProductConditionBadge } from "@/components/product-condition-badge";
 import { BarcodeCameraScanner } from "@/components/product/barcode-camera-scanner";
 import { useHardwareBarcodeScanner } from "@/hooks/use-hardware-barcode-scanner";
 import { HeldSaleDraftsDialog } from "@/components/sales/held-sale-drafts-dialog";
+import { CashShiftDrawer, readOpenCashShift, type CashShiftRecord } from "@/components/sales/cash-shift-drawer";
 import { AdvancedSaleSelector, type AdvancedSaleLineState } from "@/components/sales/advanced-sale-selector";
 import { GroceryCategoryArt, GroceryProductArt } from "@/components/sales/grocery-product-art";
 import {
@@ -271,7 +272,13 @@ export function AtomicRetailSalesPageV2() {
   const [activeDraftId, setActiveDraftId] = useState<string | null>(null);
   const [draftDialogOpen, setDraftDialogOpen] = useState(false);
   const [draftSaving, setDraftSaving] = useState(false);
+  const [cashShiftOpen, setCashShiftOpen] = useState(false);
+  const [activeShift, setActiveShift] = useState<CashShiftRecord | null>(null);
   const closeHeldBills = useCallback(() => setDraftDialogOpen(false), []);
+
+  useEffect(() => {
+    setActiveShift(readOpenCashShift(org.id ?? ""));
+  }, [org.id]);
 
   useEffect(() => {
     if (!mobileCartOpen) return;
@@ -408,7 +415,7 @@ export function AtomicRetailSalesPageV2() {
   }>({ hold: () => {}, complete: () => {} });
 
   useHardwareBarcodeScanner({
-    enabled: Boolean(ready && data && !barcodeScannerOpen && !draftDialogOpen),
+    enabled: Boolean(ready && data && !barcodeScannerOpen && !draftDialogOpen && !cashShiftOpen),
     onScan: (code) => hardwareScanHandlerRef.current(code),
   });
 
@@ -416,7 +423,7 @@ export function AtomicRetailSalesPageV2() {
   useEffect(() => {
     if (!ready || !data) return;
     const onCounterKeyDown = (event: KeyboardEvent) => {
-      if (barcodeScannerOpen || draftDialogOpen) return;
+      if (barcodeScannerOpen || draftDialogOpen || cashShiftOpen) return;
       if (event.key === "F2") {
         event.preventDefault();
         const searchEl = document.getElementById("grocery-pos-search") as HTMLInputElement | null;
@@ -1204,6 +1211,28 @@ export function AtomicRetailSalesPageV2() {
 {!testMode && (
                 <button type="button" onClick={() => void openHeldBills()} disabled={draftSaving || !canWrite} className="inline-flex h-12 items-center justify-center rounded-2xl border border-slate-200 bg-white/90 px-3 text-xs font-bold text-slate-700 transition hover:border-blue-200 hover:bg-white disabled:cursor-not-allowed disabled:opacity-50">{grocery("recallBill")}</button>
                 )}
+                <button
+                  type="button"
+                  onClick={() => setCashShiftOpen(true)}
+                  className={`inline-flex h-12 items-center justify-center gap-1.5 rounded-2xl border px-3 text-xs font-bold transition ${
+                    activeShift
+                      ? "border-emerald-300 bg-emerald-50 text-emerald-900 hover:bg-emerald-100"
+                      : "border-slate-200 bg-white/90 text-slate-700 hover:border-teal-200 hover:bg-white"
+                  }`}
+                >
+                  <span className={`h-2 w-2 rounded-full ${activeShift ? "bg-emerald-500" : "bg-slate-400"}`} />
+                  {activeShift
+                    ? locale === "si"
+                      ? "මුරය විවෘතයි"
+                      : locale === "ta"
+                        ? "ஷிப்ட் திறந்தது"
+                        : "Shift Open"
+                    : locale === "si"
+                      ? "මුදල් මුරය"
+                      : locale === "ta"
+                        ? "பண ஷிப்ட்"
+                        : "Cash Shift"}
+                </button>
                 <button type="button" onClick={() => document.getElementById("grocery-pos-search")?.focus()} className="inline-flex h-12 items-center justify-center rounded-2xl border border-violet-100 bg-violet-50/90 px-3 text-xs font-bold text-violet-700 transition hover:bg-violet-100">{grocery("priceCheck")}</button>
                 <Link href="/stock" className="col-span-2 inline-flex h-10 items-center justify-center rounded-xl border border-blue-100 bg-white/75 px-3 text-xs font-bold text-blue-700 transition hover:bg-white sm:col-span-1 sm:h-12">{grocery("inventory")}</Link>
               </div>
@@ -1213,7 +1242,7 @@ export function AtomicRetailSalesPageV2() {
           eyebrow={org.sector === "pharmacy" ? (si ? "ආරක්ෂිත Pharmacy POS" : "Protected Pharmacy POS") : t("sales.pos_eyebrow")}
           title={t("sales.title")}
           description={org.sector === "pharmacy" ? (si ? "Prescription, FEFO batch සහ ගෙවීම එකම checkout transaction එකක පාලනය කරයි." : "Prescription checks, FEFO batch allocation and payment commit in one checkout transaction.") : (si ? "ගෙවීම සහ තොගය එකම checkout transaction එකක සුරකියි." : "Payment and stock commit together in one checkout transaction.")}
-          actions={<><ProBadge tone="emerald">Atomic checkout</ProBadge><ProButton href="/stock" variant="secondary">{t("sales.add_stock_link")}</ProButton>{lastBillId && <ProButton href={`/bills/${lastBillId}`} variant="dark">{t("sales.view_bill")}</ProButton>}</>}
+          actions={<><ProBadge tone="emerald">Atomic checkout</ProBadge><button type="button" onClick={() => setCashShiftOpen(true)} className={`inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border px-3.5 text-xs font-bold transition ${activeShift ? "border-emerald-300 bg-emerald-50 text-emerald-900 hover:bg-emerald-100" : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"}`}>{activeShift ? (locale === "si" ? "මුරය විවෘතයි" : locale === "ta" ? "ஷிப்ட் திறந்தது" : "Shift Open") : (locale === "si" ? "මුදල් මුරය" : locale === "ta" ? "பண ஷிப்ட்" : "Cash Shift")}</button><ProButton href="/stock" variant="secondary">{t("sales.add_stock_link")}</ProButton>{lastBillId && <ProButton href={`/bills/${lastBillId}`} variant="dark">{t("sales.view_bill")}</ProButton>}</>}
         />}
 
         {groceryPos && lines.length > 0 && (
@@ -2380,6 +2409,18 @@ export function AtomicRetailSalesPageV2() {
           locale={locale}
           onClose={closeHeldBills}
           onResume={resumeHeldBill}
+        />
+      )}
+
+      {data && (
+        <CashShiftDrawer
+          open={cashShiftOpen}
+          orgId={org.id ?? ""}
+          business={data.business}
+          sales={data.sales}
+          customerPayments={data.customerPayments}
+          onClose={() => setCashShiftOpen(false)}
+          onShiftChange={setActiveShift}
         />
       )}
     </AppShell>
