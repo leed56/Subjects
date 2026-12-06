@@ -64,6 +64,7 @@ import {
   buildCheckoutTenders,
   type CheckoutTenderKind,
 } from "@/lib/retail-tender-checkout";
+import { computeCustomerCreditCheckout } from "@/lib/customer-credit-checkout";
 import { useAppStore } from "@/lib/store/use-app-store";
 import {
   deleteSaleDraft,
@@ -255,7 +256,7 @@ function groceryTestCopy(locale: string) {
 
 
 export function AtomicRetailSalesPageV2() {
-  const { data, ready, saveProductToCloud } = useAppStore();
+  const { data, ready, saveProductToCloud, recordCustomerPaymentToCloud } = useAppStore();
   const { t, locale } = useLocale();
   const { org, orgRole, canSeeFinancials, can } = useSubscription();
   const { canWrite, disabledHint } = useWriteAccess();
@@ -314,6 +315,9 @@ export function AtomicRetailSalesPageV2() {
   const [secondaryPayment, setSecondaryPayment] = useState<CheckoutPayment>("card");
   const [secondaryAmount, setSecondaryAmount] = useState<number | "">("");
   const [customerId, setCustomerId] = useState("");
+  const [partialCreditMode, setPartialCreditMode] = useState(false);
+  const [partialPayInput, setPartialPayInput] = useState("");
+  const [applyExtraToOldCredit, setApplyExtraToOldCredit] = useState(true);
   const [walkInName, setWalkInName] = useState("");
   const [walkInPhone, setWalkInPhone] = useState("");
   const [chequeNo, setChequeNo] = useState("");
@@ -542,6 +546,15 @@ export function AtomicRetailSalesPageV2() {
   const selectedCustomer = customerId
     ? data.customers.find((customer) => customer.id === customerId)
     : undefined;
+  const creditCheckout =
+    selectedCustomer && partialCreditMode
+      ? computeCustomerCreditCheckout({
+          previousCredit: selectedCustomer.creditBalance,
+          currentBill: netTotal,
+          amountPaidNow: partialPayInput === "" ? 0 : Math.max(0, Number(partialPayInput) || 0),
+          applyOverpaymentToOldCredit: applyExtraToOldCredit,
+        })
+      : null;
   const buyerName = selectedCustomer?.name ?? walkInName.trim();
   // WhatsApp recipient for the quote: a saved customer's phone, or (since
   // most sales here are walk-ins with no account) whatever the cashier
@@ -646,6 +659,9 @@ export function AtomicRetailSalesPageV2() {
     setSecondaryPayment("card");
     setSecondaryAmount("");
     setCustomerId("");
+    setPartialCreditMode(false);
+    setPartialPayInput("");
+    setApplyExtraToOldCredit(true);
     setWalkInName("");
     setWalkInPhone("");
     setChequeNo("");
@@ -1264,6 +1280,9 @@ export function AtomicRetailSalesPageV2() {
     const customer = data.customers.find((row) => row.id === id);
     setWalkInName(customer?.name ?? "");
     setWalkInPhone(customer?.phone ?? "");
+    setPartialCreditMode(Boolean(customer && customer.creditBalance > 0));
+    setPartialPayInput("");
+    setApplyExtraToOldCredit(true);
   };
 
   const buildAtomicLines = (): AtomicSaleLine[] => lines.map((line, index) => {
@@ -1353,13 +1372,27 @@ export function AtomicRetailSalesPageV2() {
     }
 
     const saleId = pendingSaleId ?? clientId("sale");
+    const nonCreditMethod: CheckoutPayment = payment === "credit" ? "cash" : payment;
+    const effectivePrimary: CheckoutPayment = creditCheckout
+      ? creditCheckout.paidTowardCurrentBill <= 0
+        ? "credit"
+        : nonCreditMethod
+      : payment;
+    const effectiveSplit = creditCheckout
+      ? creditCheckout.paidTowardCurrentBill > 0 && creditCheckout.addedToCreditFromCurrentBill > 0
+      : splitPayment;
+    const effectiveSecondary: CheckoutPayment = creditCheckout ? "credit" : secondaryPayment;
+    const effectiveSecondaryAmount = creditCheckout
+      ? creditCheckout.addedToCreditFromCurrentBill
+      : secondaryAmountValue;
+
     const tenderPlan = buildCheckoutTenders({
       saleTotal: netTotal,
-      primaryKind: payment,
+      primaryKind: effectivePrimary,
       primaryId: `${saleId}-tender-1`,
-      split: splitPayment,
-      secondaryKind: secondaryPayment,
-      secondaryAmount: secondaryAmountValue,
+      split: effectiveSplit,
+      secondaryKind: effectiveSecondary,
+      secondaryAmount: effectiveSecondaryAmount,
       secondaryId: `${saleId}-tender-2`,
       cheque: {
         chequeNo,
@@ -1374,6 +1407,7 @@ export function AtomicRetailSalesPageV2() {
     }
 
     if (
+      !creditCheckout &&
       tenderPlan.cashTenderAmount > 0 &&
       cashReceived !== "" &&
       Number(cashReceived) < tenderPlan.cashTenderAmount
@@ -1437,6 +1471,18 @@ export function AtomicRetailSalesPageV2() {
       setSaving(false);
       setMessage(result.error ?? t("sales.failed"));
       return;
+    }
+
+    // If customer paid more than today's bill and opted to apply the extra toward
+    // their previous Naya balance, record that credit settlement cleanly now.
+    if (creditCheckout && selectedCustomer && creditCheckout.paidTowardPreviousCredit > 0) {
+      const settlementMethod = nonCreditMethod === "cheque" ? "cash" : nonCreditMethod;
+      await recordCustomerPaymentToCloud(
+        selectedCustomer.id,
+        creditCheckout.paidTowardPreviousCredit,
+        settlementMethod,
+        `Settled at POS with Bill ${result.billNo ?? result.saleId.slice(0, 8)}`,
+      ).catch(() => {});
     }
 
     const fresh = await pullBusinessData(org.id, data.business).catch(() => null);
@@ -2259,6 +2305,187 @@ export function AtomicRetailSalesPageV2() {
                       {data.customers.map((customer) => <option key={customer.id} value={customer.id}>{customerOptionText(customer)}</option>)}
                     </select>
                   </label>
+
+                  {selectedCustomer && (
+                    <div className="rounded-2xl border border-amber-200 bg-amber-50/75 p-3.5 text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <p className="font-extrabold text-amber-950">
+                            {selectedCustomer.name}
+                          </p>
+                          <p className="text-[11px] font-semibold text-amber-800">
+                            {locale === "si"
+                              ? "පෙර ණය (Naya):"
+                              : locale === "ta"
+                                ? "முந்தைய கடன்:"
+                                : "Previous Credit (Naya):"}{" "}
+                            <span className="font-mono font-extrabold">
+                              {formatLkr(selectedCustomer.creditBalance)}
+                            </span>
+                            {" · "}
+                            {locale === "si"
+                              ? "මුළු ණය + බිල:"
+                              : locale === "ta"
+                                ? "மொத்த நிலுவை:"
+                                : "Combined Due:"}{" "}
+                            <span className="font-mono font-black text-slate-950">
+                              {formatLkr(selectedCustomer.creditBalance + netTotal)}
+                            </span>
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPartialCreditMode((prev) => !prev);
+                            setPendingSaleId(null);
+                          }}
+                          className={`rounded-xl border px-2.5 py-1.5 text-[11px] font-extrabold transition ${
+                            partialCreditMode
+                              ? "border-amber-600 bg-amber-600 text-white"
+                              : "border-amber-300 bg-white text-amber-900 hover:bg-amber-100"
+                          }`}
+                        >
+                          {partialCreditMode
+                            ? locale === "si"
+                              ? "✓ කොටස් ගෙවීම / ණය සක්‍රියයි"
+                              : locale === "ta"
+                                ? "✓ பகுதி கட்டணம் / கடன் செயலில்"
+                                : "✓ Partial Pay / Naya Active"
+                            : locale === "si"
+                              ? "කොටස් ගෙවීම / ණය ගණනය"
+                              : locale === "ta"
+                                ? "பகுதி கட்டணம் / கடன்"
+                                : "Partial Pay / Naya Mode"}
+                        </button>
+                      </div>
+
+                      {creditCheckout && (
+                        <div className="mt-3 space-y-3 border-t border-amber-200/80 pt-3">
+                          <div>
+                            <label className="mb-1 block text-[11px] font-bold text-slate-700">
+                              {locale === "si"
+                                ? "පාරිභෝගිකයා දැන් ගෙවන මුදල (රු.)"
+                                : locale === "ta"
+                                  ? "வாடிக்கையாளர் இப்போது செலுத்தும் தொகை (ரூ.)"
+                                  : "Amount Customer Pays Now (LKR)"}
+                            </label>
+                            <input
+                              type="number"
+                              min={0}
+                              step="any"
+                              value={partialPayInput}
+                              onChange={(event) => {
+                                setPartialPayInput(event.target.value);
+                                setPendingSaleId(null);
+                              }}
+                              placeholder="0"
+                              className="h-11 w-full rounded-xl border border-amber-300 bg-white px-3 font-mono text-base font-black text-slate-950 outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-100"
+                            />
+                            <div className="mt-2 flex flex-wrap gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => setPartialPayInput("0")}
+                                className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-bold text-slate-700 hover:border-amber-400"
+                              >
+                                {locale === "si" ? "රු. 0 (සම්පූර්ණ ණය)" : locale === "ta" ? "ரூ. 0 (முழு கடன்)" : "Rs. 0 (All Credit)"}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setPartialPayInput(String(netTotal))}
+                                className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-bold text-slate-700 hover:border-amber-400"
+                              >
+                                {locale === "si" ? "අද බිල" : locale === "ta" ? "இன்றைய பில்" : "Today's Bill"} ({formatLkr(netTotal)})
+                              </button>
+                              {selectedCustomer.creditBalance > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => setPartialPayInput(String(creditCheckout.combinedTotalOwed))}
+                                  className="rounded-lg border border-emerald-300 bg-emerald-50 px-2 py-1 text-[11px] font-bold text-emerald-800 hover:bg-emerald-100"
+                                >
+                                  {locale === "si" ? "මුළු ණයම පියවන්න" : locale === "ta" ? "முழுவதும் தீர்" : "Settle All"} ({formatLkr(creditCheckout.combinedTotalOwed)})
+                                </button>
+                              )}
+                              {[500, 1000, 2000, 5000].map((chip) => (
+                                <button
+                                  key={chip}
+                                  type="button"
+                                  onClick={() => setPartialPayInput(String(chip))}
+                                  className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-bold text-slate-700 hover:border-amber-400"
+                                >
+                                  {formatLkr(chip)}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+
+                          {selectedCustomer.creditBalance > 0 && creditCheckout.amountPaidNow > netTotal && (
+                            <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] font-bold text-emerald-900">
+                              <input
+                                type="checkbox"
+                                checked={applyExtraToOldCredit}
+                                onChange={(e) => setApplyExtraToOldCredit(e.target.checked)}
+                                className="h-4 w-4 accent-emerald-600"
+                              />
+                              <span>
+                                {locale === "si"
+                                  ? `අමතර ${formatLkr(Math.min(selectedCustomer.creditBalance, creditCheckout.amountPaidNow - netTotal))} පෙර ණයෙන් අඩු කරන්න`
+                                  : locale === "ta"
+                                    ? `கூடுதல் ${formatLkr(Math.min(selectedCustomer.creditBalance, creditCheckout.amountPaidNow - netTotal))}-ஐ முந்தைய கடனில் கழி`
+                                    : `Apply extra ${formatLkr(Math.min(selectedCustomer.creditBalance, creditCheckout.amountPaidNow - netTotal))} toward Previous Credit (Naya)`}
+                              </span>
+                            </label>
+                          )}
+
+                          <div className="space-y-1.5 rounded-xl border border-white bg-white/95 p-3 font-mono text-xs">
+                            <div className="flex justify-between text-slate-600">
+                              <span className="font-sans">{locale === "si" ? "පෙර ණය ශේෂය" : locale === "ta" ? "முந்தைய கடன்" : "Previous Credit"}</span>
+                              <span>{formatLkr(creditCheckout.previousCredit)}</span>
+                            </div>
+                            <div className="flex justify-between text-slate-600">
+                              <span className="font-sans">{locale === "si" ? "+ අද බිල්පත" : locale === "ta" ? "+ இன்றைய பில்" : "+ Today's Bill"}</span>
+                              <span>{formatLkr(creditCheckout.currentBill)}</span>
+                            </div>
+                            <div className="flex justify-between font-bold text-emerald-700">
+                              <span className="font-sans">{locale === "si" ? "− දැන් ගෙවන මුදල" : locale === "ta" ? "− இப்போது செலுத்துவது" : "− Paid Now"}</span>
+                              <span>−{formatLkr(creditCheckout.amountPaidNow)}</span>
+                            </div>
+                            {creditCheckout.addedToCreditFromCurrentBill > 0 && (
+                              <div className="flex justify-between text-amber-800">
+                                <span className="font-sans">{locale === "si" ? "අද බිලෙන් ණයට එකතුව" : locale === "ta" ? "இன்றைய பில் கடன்" : "Added to Credit today"}</span>
+                                <span>+{formatLkr(creditCheckout.addedToCreditFromCurrentBill)}</span>
+                              </div>
+                            )}
+                            {creditCheckout.paidTowardPreviousCredit > 0 && (
+                              <div className="flex justify-between text-teal-800">
+                                <span className="font-sans">{locale === "si" ? "පෙර ණයෙන් අඩුවීම" : locale === "ta" ? "முந்தைய கடனில் கழிவு" : "Settled off Previous Credit"}</span>
+                                <span>−{formatLkr(creditCheckout.paidTowardPreviousCredit)}</span>
+                              </div>
+                            )}
+                            {creditCheckout.changeDue > 0 && (
+                              <div className="flex justify-between font-bold text-blue-700">
+                                <span className="font-sans">{locale === "si" ? "ඉතිරි මාරු මුදල" : locale === "ta" ? "மீதி சில்லறை" : "Change to Return"}</span>
+                                <span>{formatLkr(creditCheckout.changeDue)}</span>
+                              </div>
+                            )}
+                            <div className="flex justify-between border-t border-slate-200 pt-2 text-sm font-black">
+                              <span className="font-sans text-slate-900">
+                                {locale === "si" ? "නව මුළු ණය ශේෂය" : locale === "ta" ? "புதிய மொத்த கடன்" : "New Total Credit Balance"}
+                              </span>
+                              <span className={creditCheckout.newCreditBalance === 0 ? "text-emerald-700" : "text-amber-800"}>
+                                {creditCheckout.newCreditBalance === 0
+                                  ? locale === "si"
+                                    ? "රු. 0 (සම්පූර්ණයෙන් පියවුණි ✓)"
+                                    : locale === "ta"
+                                      ? "ரூ. 0 (முழுதும் தீர்ந்தது ✓)"
+                                      : "Rs. 0 (Settled ✓)"
+                                  : formatLkr(creditCheckout.newCreditBalance)}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
 
                   {!customerId && (
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
