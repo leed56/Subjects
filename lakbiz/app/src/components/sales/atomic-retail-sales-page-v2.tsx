@@ -1774,7 +1774,7 @@ export function AtomicRetailSalesPageV2() {
 
   return (
     <AppShell>
-      <ProMain className={groceryPos ? "max-w-[1600px] py-2.5 sm:py-3 lg:px-4 lg:py-3" : ""}>
+      <ProMain className={groceryPos ? "max-w-none py-2.5 sm:py-3 lg:py-3 lg:pl-4 lg:pr-[416px]" : ""}>
         {groceryPos ? (
           <section className="relative z-20 overflow-visible rounded-2xl border border-blue-100 bg-[radial-gradient(circle_at_92%_16%,rgba(129,140,248,0.20),transparent_28%),radial-gradient(circle_at_8%_100%,rgba(16,185,129,0.14),transparent_25%),linear-gradient(115deg,#f8fbff_0%,#edf5ff_56%,#faf5ff_100%)] p-3 shadow-[0_12px_32px_rgba(59,130,246,0.08)] sm:p-3.5">
             <div className="flex flex-col gap-3 2xl:flex-row 2xl:items-center">
@@ -2326,7 +2326,7 @@ export function AtomicRetailSalesPageV2() {
             )}
           </section>
         ) : (
-          <section className={`mt-5 grid gap-5 ${groceryPos ? "lg:grid-cols-[minmax(0,1fr)_minmax(340px,390px)]" : "xl:grid-cols-[1.45fr_0.85fr]"}`}>
+          <section className={`mt-4 grid gap-5 ${groceryPos ? "grid-cols-1" : "xl:grid-cols-[1.45fr_0.85fr]"}`}>
             <div className="min-w-0 space-y-4">
               <ProCard
                 title={t("sales.products_title")}
@@ -2512,9 +2512,9 @@ export function AtomicRetailSalesPageV2() {
 
             <aside
               id={groceryPos ? "grocery-checkout" : undefined}
-              className="scroll-mt-24 lg:sticky lg:top-3 lg:self-start"
+              className={groceryPos ? "scroll-mt-24 lg:fixed lg:bottom-3 lg:right-4 lg:top-10 lg:z-10 lg:w-[392px]" : "scroll-mt-24 lg:sticky lg:top-3 lg:self-start"}
             >
-              <div className="flex flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-[0_14px_40px_rgba(15,23,42,0.08)] lg:max-h-[calc(100vh-1.5rem)]">
+              <div className={`flex flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-[0_14px_40px_rgba(15,23,42,0.08)] ${groceryPos ? "lg:h-full" : "lg:max-h-[calc(100vh-1.5rem)]"}`}>
                 {/* Pinned Checkout Header */}
                 <div className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-100 bg-white px-5 py-3.5">
                   <div>
