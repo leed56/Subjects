@@ -469,56 +469,61 @@ export default function ReportsPage() {
                 )}
               </div>
 
-              {deptReport.items.length === 0 ? (
-                <EmptyState title={t("reports.no_sales")} description={t("reports.no_sales_hint")} />
-              ) : (
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                  {deptReport.departments
-                    .filter((d) => d.revenue > 0 || d.meta.id === "chicken" || d.meta.id === "grinding")
-                    .map((dept) => {
-                      const active = selectedDept === dept.meta.id;
-                      const label =
-                        locale === "si" ? dept.meta.si : locale === "ta" ? dept.meta.ta : dept.meta.en;
-                      return (
-                        <button
-                          key={dept.meta.id}
-                          type="button"
-                          onClick={() => setSelectedDept(active ? "all" : dept.meta.id)}
-                          className={`rounded-2xl border p-4 text-left transition ${
-                            active
-                              ? "border-teal-500 bg-teal-50/70 shadow-sm ring-2 ring-teal-100"
-                              : "border-slate-200 bg-white hover:border-teal-300 hover:bg-slate-50/60"
-                          }`}
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-lg" aria-hidden="true">{dept.meta.icon}</span>
-                            <span className="rounded-full bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-bold text-slate-600">
-                              {dept.sharePct.toFixed(1)}%
-                            </span>
-                          </div>
-                          <p className="mt-2 truncate text-sm font-extrabold text-slate-900">{label}</p>
-                          <p className="mt-1 font-mono text-xl font-black text-slate-950">
-                            {formatLkr(dept.revenue)}
-                          </p>
-                          <div className="mt-2 flex items-center justify-between text-[11px] font-semibold text-slate-500">
-                            <span>
-                              {dept.items.length} {locale === "si" ? "භාණ්ඩ" : locale === "ta" ? "பொருட்கள்" : "items"} · {Math.round(dept.qty * 100) / 100} qty
-                            </span>
-                            <span className="font-mono text-emerald-700">
-                              +{formatLkr(dept.profit)}
-                            </span>
-                          </div>
-                          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
-                            <div
-                              className="h-full rounded-full bg-teal-500"
-                              style={{ width: `${Math.min(100, Math.max(dept.revenue > 0 ? 4 : 0, dept.sharePct))}%` }}
-                            />
-                          </div>
-                        </button>
-                      );
-                    })}
-                </div>
-              )}
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                {deptReport.departments
+                  .filter(
+                    (d) =>
+                      d.revenue > 0 ||
+                      d.meta.id === "chicken" ||
+                      d.meta.id === "grinding" ||
+                      d.meta.id === "spices" ||
+                      d.meta.id === "maliban" ||
+                      d.meta.id === "munchee" ||
+                      d.meta.id === "edinburgh",
+                  )
+                  .map((dept) => {
+                    const active = selectedDept === dept.meta.id;
+                    const label =
+                      locale === "si" ? dept.meta.si : locale === "ta" ? dept.meta.ta : dept.meta.en;
+                    return (
+                      <button
+                        key={dept.meta.id}
+                        type="button"
+                        onClick={() => setSelectedDept(active ? "all" : dept.meta.id)}
+                        className={`rounded-2xl border p-4 text-left transition ${
+                          active
+                            ? "border-teal-500 bg-teal-50/70 shadow-sm ring-2 ring-teal-100"
+                            : "border-slate-200 bg-white hover:border-teal-300 hover:bg-slate-50/60"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-lg" aria-hidden="true">{dept.meta.icon}</span>
+                          <span className="rounded-full bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-bold text-slate-600">
+                            {dept.sharePct.toFixed(1)}%
+                          </span>
+                        </div>
+                        <p className="mt-2 truncate text-sm font-extrabold text-slate-900">{label}</p>
+                        <p className="mt-1 font-mono text-xl font-black text-slate-950">
+                          {formatLkr(dept.revenue)}
+                        </p>
+                        <div className="mt-2 flex items-center justify-between text-[11px] font-semibold text-slate-500">
+                          <span>
+                            {dept.items.length} {locale === "si" ? "භාණ්ඩ" : locale === "ta" ? "பொருட்கள்" : "sold"} · {Math.round(dept.qty * 100) / 100} qty
+                          </span>
+                          <span className="font-mono text-emerald-700">
+                            +{formatLkr(dept.profit)}
+                          </span>
+                        </div>
+                        <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+                          <div
+                            className="h-full rounded-full bg-teal-500"
+                            style={{ width: `${Math.min(100, Math.max(dept.revenue > 0 ? 4 : 0, dept.sharePct))}%` }}
+                          />
+                        </div>
+                      </button>
+                    );
+                  })}
+              </div>
             </div>
 
             {/* Searchable Item-Wise Revenue Table */}
