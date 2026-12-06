@@ -62,7 +62,9 @@ export default function ReportsPage() {
   const { data: localData, ready: localReady } = useAppStore();
 
   const [period, setPeriod] = useState<Period>("30d");
-  const [activeView, setActiveView] = useState<ReportView>("overview");
+  const [activeView, setActiveView] = useState<ReportView>(() =>
+    org.sector === "grocery" ? "departments" : "overview",
+  );
   const [selectedDept, setSelectedDept] = useState<RevenueDepartmentId | "all">("all");
   const [itemRevenueSearch, setItemRevenueSearch] = useState("");
 

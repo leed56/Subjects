@@ -65,7 +65,7 @@ import {
   type CheckoutTenderKind,
 } from "@/lib/retail-tender-checkout";
 import { computeCustomerCreditCheckout } from "@/lib/customer-credit-checkout";
-import { classifyRevenueDepartment } from "@/lib/reports/department-revenue";
+import { isGenuinePoultryProduct } from "@/lib/reports/department-revenue";
 import { useAppStore } from "@/lib/store/use-app-store";
 import {
   deleteSaleDraft,
@@ -157,9 +157,7 @@ const GROCERY_CATEGORY_CHIPS = [
 ] as const;
 
 function isPoultryOrMeatProduct(product: Product): boolean {
-  if (classifyRevenueDepartment(product.name, product) === "chicken") return true;
-  const cat = (product.category ?? "").toLowerCase();
-  return cat.includes("meat") || cat.includes("poultry");
+  return isGenuinePoultryProduct(product.name, product);
 }
 
 function matchesGroceryCategory(product: Product, chip: string): boolean {
@@ -1008,9 +1006,6 @@ export function AtomicRetailSalesPageV2() {
         return a.name.localeCompare(b.name);
       })
     : filteredRaw;
-  const quickPoultryProducts = groceryPos
-    ? inStock.filter(isPoultryOrMeatProduct).slice(0, 12)
-    : [];
   const categoryCounts = new Map<string, number>();
   if (fastRetail) {
     for (const product of inStock) {
@@ -2013,50 +2008,6 @@ export function AtomicRetailSalesPageV2() {
                         {groceryPos ? groceryCategoryLabel(category.name, locale) : category.name} <span className="opacity-70">{category.count}</span>
                       </button>
                     ))}
-                  </div>
-                )}
-
-                {groceryPos && quickPoultryProducts.length > 0 && !query && (
-                  <div className="mt-3 rounded-2xl border border-amber-200/80 bg-amber-50/55 p-3">
-                    <div className="mb-2 flex items-center justify-between gap-2">
-                      <p className="text-[11px] font-extrabold uppercase tracking-wider text-amber-950">
-                        🍗 {locale === "si" ? "ඉක්මන් කුකුල් මස් ලැයිස්තුව" : locale === "ta" ? "விரைவு கோழி & இறைச்சி பட்டியல்" : "Quick Poultry & Chicken"}
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => { setCategoryFilter("Meat & Poultry"); setResultLimit(60); }}
-                        className="text-[11px] font-bold text-amber-800 hover:underline"
-                      >
-                        {locale === "si" ? "සියල්ල බලන්න →" : locale === "ta" ? "அனைத்தும் →" : "View all →"}
-                      </button>
-                    </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {quickPoultryProducts.map((p) => {
-                        const inCart = cart[p.id] ?? 0;
-                        return (
-                          <button
-                            key={p.id}
-                            type="button"
-                            onClick={() => addOne(p)}
-                            className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-bold transition ${
-                              inCart > 0
-                                ? "border-amber-500 bg-amber-600 text-white shadow-sm"
-                                : "border-amber-200 bg-white text-slate-900 hover:border-amber-400 hover:bg-amber-50"
-                            }`}
-                          >
-                            <span>{groceryProductLabel(p, locale)}</span>
-                            <span className={`font-mono text-[11px] ${inCart > 0 ? "text-amber-100" : "text-teal-700"}`}>
-                              {formatLkr(p.sellPrice)}
-                            </span>
-                            {inCart > 0 && (
-                              <span className="rounded-full bg-white/20 px-1.5 font-mono text-[10px]">
-                                ×{inCart}
-                              </span>
-                            )}
-                          </button>
-                        );
-                      })}
-                    </div>
                   </div>
                 )}
 

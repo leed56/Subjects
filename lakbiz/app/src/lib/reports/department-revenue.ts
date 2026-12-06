@@ -58,7 +58,23 @@ export interface DepartmentRevenueSummary {
 }
 
 const CHICKEN_RE =
-  /\b(chicken|broiler|drumstick|drumsticks|breast|wings?|thighs?|gizzard|liver|parent\s*bird|parent\s*broiler|layer\s*bird|farm\s*chicken|skinless|curry\s*cut|kukul|poultry)\b|කුකුල්|කුකුළු|බ්‍රොයිලර්|கோழி/i;
+  /\b(chicken|broiler|drumstick|drumsticks|breast|wings?|thighs?|gizzard|liver|parent\s*bird|parent\s*broiler|layer\s*bird|farm\s*chicken|skinless|curry\s*cut|kukul|poultry|bairaha)\b|කුකුල්|කුකුළු|බ්‍රොයිලර්|கோழி/i;
+
+/**
+ * Exclude chicken-flavoured instant noodles, soya meat, soup cubes, curry
+ * powders, sauces, and dried/canned fish so ONLY real chicken & poultry
+ * products appear under Chicken & Poultry.
+ */
+const NON_POULTRY_EXCLUDE_RE =
+  /\b(noodle|noodles|kottu\s*mee|raman|ramen|maggi|prima\s*stella|soya|lanka\s*soy|lankasoy|soup|cube|cubes|knorr|know\s+chicken|masala|curry\s*powder|seasoning|sauce|sause|paste|flavour|flavor|chips|cracker|biscuit|karawala|mackerel|fish|tuna|sardine|sprats|cuttlefish)\b/i;
+
+export function isGenuinePoultryProduct(productName: string, product?: Product): boolean {
+  const explicit = String(product?.customFields?.revenueGroup ?? "").trim().toLowerCase();
+  if (explicit === "chicken") return true;
+  if (explicit && explicit !== "chicken") return false;
+  if (NON_POULTRY_EXCLUDE_RE.test(productName)) return false;
+  return CHICKEN_RE.test(productName);
+}
 
 const GRINDING_RE =
   /\b(grinding|milling|mill\s*charge|grind\s*service)\b|ඇඹරුම්|ඇඹරීම|அரைவை/i;
@@ -116,8 +132,8 @@ export function classifyRevenueDepartment(
     return "grinding";
   }
 
-  // 2. Chicken & Poultry (covers Broiler, Drumsticks, Breast, Parts, Parent Birds, Farm Chicken, etc.)
-  if (CHICKEN_RE.test(combined)) {
+  // 2. Chicken & Poultry (real poultry/broiler/parts only — excludes chicken-flavoured noodles, soya, soup cubes)
+  if (isGenuinePoultryProduct(productName, product)) {
     return "chicken";
   }
 

@@ -29,6 +29,15 @@ describe("department-revenue", () => {
     expect(classifyRevenueDepartment("Chicken Breast Skinless")).toBe("chicken");
     expect(classifyRevenueDepartment("Parent Bird / Farm Chicken")).toBe("chicken");
     expect(classifyRevenueDepartment("Kukul Mas Curry Cut")).toBe("chicken");
+    expect(classifyRevenueDepartment("CHICKEN LIVER")).toBe("chicken");
+    expect(classifyRevenueDepartment("Bairaha Chicken 400g")).toBe("chicken");
+
+    // Chicken-flavoured noodles, soya meat, soup cubes, and fish must NOT be classified as poultry
+    expect(classifyRevenueDepartment("Kottu Mee raman Fiery Chicken 110g")).not.toBe("chicken");
+    expect(classifyRevenueDepartment("Maggi Chicken 73g")).not.toBe("chicken");
+    expect(classifyRevenueDepartment("LankaSoy Chicken 90g")).not.toBe("chicken");
+    expect(classifyRevenueDepartment("Maggi Chicken Soup Cubes 25 x 4g Tin")).not.toBe("chicken");
+    expect(classifyRevenueDepartment("Katta Karawala")).not.toBe("chicken");
 
     expect(classifyRevenueDepartment("Coffee Seeds Grinding")).toBe("grinding");
     expect(classifyRevenueDepartment("Red Dried Chillies Grinding")).toBe("grinding");

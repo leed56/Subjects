@@ -54,7 +54,7 @@ import { buildTextileAttentionActions } from "@/components/dashboard/sector-comm
 import { getRevenueTrend, localeTag, type Locale, type TrendPeriod } from "@/lib/revenue-trend";
 import {
   buildDepartmentRevenueReport,
-  classifyRevenueDepartment,
+  isGenuinePoultryProduct,
 } from "@/lib/reports/department-revenue";
 
 /** Same assignee-resolution convention as the Schedule page (Phase 7) —
@@ -800,13 +800,7 @@ export default function DashboardPage() {
         {/* Poultry & Meat Quick List for Grocery / Farm Shops */}
         {org.sector === "grocery" && (() => {
           const poultryProducts = data.products
-            .filter(
-              (p) =>
-                p.active &&
-                (classifyRevenueDepartment(p.name, p) === "chicken" ||
-                  (p.category ?? "").toLowerCase().includes("meat") ||
-                  (p.category ?? "").toLowerCase().includes("poultry")),
-            )
+            .filter((p) => p.active && isGenuinePoultryProduct(p.name, p))
             .sort((a, b) => b.stockQty - a.stockQty || a.name.localeCompare(b.name));
           if (poultryProducts.length === 0) return null;
           const todayIso = new Date().toISOString().slice(0, 10);
