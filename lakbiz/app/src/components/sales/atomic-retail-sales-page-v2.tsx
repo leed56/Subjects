@@ -323,6 +323,8 @@ export function AtomicRetailSalesPageV2() {
   const [syncingCatalogueId, setSyncingCatalogueId] = useState<string | null>(null);
   const [inventoryStates, setInventoryStates] = useState<Record<string, AdvancedSaleLineState>>({});
   const [search, setSearch] = useState("");
+  const [searchDropdownOpen, setSearchDropdownOpen] = useState(false);
+  const [searchFocusIndex, setSearchFocusIndex] = useState(0);
   const [barcodeScannerOpen, setBarcodeScannerOpen] = useState(false);
   const [conditionFilter, setConditionFilter] = useState<ConditionFilter>("all");
   const [categoryFilter, setCategoryFilter] = useState("all");
@@ -1774,29 +1776,133 @@ export function AtomicRetailSalesPageV2() {
     <AppShell>
       <ProMain className={groceryPos ? "max-w-[1600px] py-4 sm:py-5 lg:px-5 lg:py-5" : ""}>
         {groceryPos ? (
-          <section className="overflow-hidden rounded-[24px] border border-blue-100 bg-[radial-gradient(circle_at_92%_16%,rgba(129,140,248,0.24),transparent_28%),radial-gradient(circle_at_8%_100%,rgba(16,185,129,0.16),transparent_25%),linear-gradient(115deg,#f8fbff_0%,#edf5ff_56%,#faf5ff_100%)] p-4 shadow-[0_18px_44px_rgba(59,130,246,0.10)] sm:p-5">
+          <section className="relative z-20 overflow-visible rounded-[24px] border border-blue-100 bg-[radial-gradient(circle_at_92%_16%,rgba(129,140,248,0.24),transparent_28%),radial-gradient(circle_at_8%_100%,rgba(16,185,129,0.16),transparent_25%),linear-gradient(115deg,#f8fbff_0%,#edf5ff_56%,#faf5ff_100%)] p-4 shadow-[0_18px_44px_rgba(59,130,246,0.10)] sm:p-5">
             <div className="flex flex-col gap-3 2xl:flex-row 2xl:items-center">
               <div className="flex min-w-0 flex-1 gap-2">
-              <label className="relative block min-w-0 flex-1">
-                <span className="pointer-events-none absolute inset-y-0 left-4 flex items-center text-lg text-blue-500">⌕</span>
-                <input
-                  id="grocery-pos-search"
-                  type="search"
-                  value={search}
-                  autoFocus
-                  autoComplete="off"
-                  onChange={(event) => { setSearch(event.target.value); setResultLimit(30); }}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter" && quickAddCandidate) {
-                      event.preventDefault();
-                      addOne(quickAddCandidate);
-                    }
-                    if (event.key === "Escape") setSearch("");
-                  }}
-                  placeholder={grocery("searchPlaceholder")}
-                  className="h-12 w-full rounded-2xl border border-white/80 bg-white/90 pl-11 pr-4 text-sm font-semibold text-slate-900 shadow-[0_8px_24px_rgba(37,99,235,0.09)] outline-none transition placeholder:text-slate-400 focus:border-blue-400 focus:ring-4 focus:ring-blue-100"
-                />
-              </label>
+              <div className="relative min-w-0 flex-1">
+                <label className="relative block min-w-0 flex-1">
+                  <span className="pointer-events-none absolute inset-y-0 left-4 flex items-center text-lg text-blue-500">⌕</span>
+                  <input
+                    id="grocery-pos-search"
+                    type="search"
+                    value={search}
+                    autoFocus
+                    autoComplete="off"
+                    onFocus={() => setSearchDropdownOpen(true)}
+                    onBlur={() => window.setTimeout(() => setSearchDropdownOpen(false), 160)}
+                    onChange={(event) => {
+                      setSearch(event.target.value);
+                      setSearchFocusIndex(0);
+                      setSearchDropdownOpen(true);
+                      setResultLimit(30);
+                    }}
+                    onKeyDown={(event) => {
+                      const matches = query ? filtered.slice(0, 8) : [];
+                      if (event.key === "ArrowDown" && matches.length > 0) {
+                        event.preventDefault();
+                        setSearchDropdownOpen(true);
+                        setSearchFocusIndex((prev) => (prev + 1) % matches.length);
+                        return;
+                      }
+                      if (event.key === "ArrowUp" && matches.length > 0) {
+                        event.preventDefault();
+                        setSearchDropdownOpen(true);
+                        setSearchFocusIndex((prev) => (prev - 1 + matches.length) % matches.length);
+                        return;
+                      }
+                      if (event.key === "Enter") {
+                        const target =
+                          matches[Math.min(searchFocusIndex, Math.max(0, matches.length - 1))] ??
+                          quickAddCandidate;
+                        if (target) {
+                          event.preventDefault();
+                          addOne(target);
+                          setSearch("");
+                          setSearchFocusIndex(0);
+                          setSearchDropdownOpen(false);
+                        }
+                        return;
+                      }
+                      if (event.key === "Escape") {
+                        setSearch("");
+                        setSearchFocusIndex(0);
+                        setSearchDropdownOpen(false);
+                      }
+                    }}
+                    placeholder={grocery("searchPlaceholder")}
+                    className="h-12 w-full rounded-2xl border border-white/80 bg-white/90 pl-11 pr-4 text-sm font-semibold text-slate-900 shadow-[0_8px_24px_rgba(37,99,235,0.09)] outline-none transition placeholder:text-slate-400 focus:border-blue-400 focus:ring-4 focus:ring-blue-100"
+                  />
+                </label>
+
+                {query.length > 0 && searchDropdownOpen && (() => {
+                  const matches = filtered.slice(0, 8);
+                  const activeIdx = Math.min(searchFocusIndex, Math.max(0, matches.length - 1));
+                  return (
+                    <div
+                      role="listbox"
+                      aria-label="Instant search results"
+                      className="absolute left-0 right-0 top-[calc(100%+6px)] z-50 max-h-80 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-1.5 shadow-[0_20px_50px_rgba(15,23,42,0.18)]"
+                    >
+                      {matches.length === 0 ? (
+                        <p className="px-3 py-2.5 text-xs font-semibold text-slate-500">
+                          {grocery("noMatchingProducts")}
+                        </p>
+                      ) : (
+                        <>
+                          {matches.map((product, idx) => {
+                            const highlighted = idx === activeIdx;
+                            const unit = String(product.customFields.unit ?? product.customFields.unitVariant ?? "pcs");
+                            return (
+                              <button
+                                key={product.id}
+                                type="button"
+                                role="option"
+                                aria-selected={highlighted}
+                                onMouseEnter={() => setSearchFocusIndex(idx)}
+                                onMouseDown={(e) => {
+                                  e.preventDefault();
+                                  addOne(product);
+                                  setSearch("");
+                                  setSearchFocusIndex(0);
+                                  setSearchDropdownOpen(false);
+                                }}
+                                className={`flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-left transition ${
+                                  highlighted
+                                    ? "bg-teal-50 text-teal-950 ring-1 ring-teal-200"
+                                    : "text-slate-800 hover:bg-slate-50"
+                                }`}
+                              >
+                                <div className="min-w-0 flex-1">
+                                  <p className="truncate text-sm font-bold">
+                                    {groceryProductLabel(product, locale)}
+                                  </p>
+                                  <p className="truncate text-[11px] font-medium text-slate-500">
+                                    {product.category} · {Math.round(product.stockQty * 100) / 100} {unit} {grocery("inStock")}
+                                  </p>
+                                </div>
+                                <div className="flex shrink-0 items-center gap-2">
+                                  <span className="font-mono text-sm font-black text-slate-950">
+                                    {formatLkr(product.sellPrice)}
+                                  </span>
+                                  {highlighted && (
+                                    <span className="hidden rounded-md bg-teal-600 px-1.5 py-0.5 text-[10px] font-extrabold text-white sm:inline">
+                                      ↵ Enter
+                                    </span>
+                                  )}
+                                </div>
+                              </button>
+                            );
+                          })}
+                          <div className="flex items-center justify-between border-t border-slate-100 px-3 pt-1.5 text-[10px] font-semibold text-slate-400">
+                            <span>↑↓ {locale === "si" ? "තෝරන්න" : locale === "ta" ? "தேர்வு" : "Select"} · ↵ Enter {locale === "si" ? "බිලට එක් කරන්න" : locale === "ta" ? "பில்லில் சேர்" : "Add to bill"} · Esc {locale === "si" ? "වසන්න" : locale === "ta" ? "மூடு" : "Close"}</span>
+                            <span>{filtered.length} {locale === "si" ? "ගැලපේ" : locale === "ta" ? "பொருத்தம்" : "matches"}</span>
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  );
+                })()}
+              </div>
               <button
                 type="button"
                 onClick={() => {
