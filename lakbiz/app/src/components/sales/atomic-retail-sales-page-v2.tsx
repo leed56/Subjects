@@ -1774,9 +1774,9 @@ export function AtomicRetailSalesPageV2() {
 
   return (
     <AppShell>
-      <ProMain className={groceryPos ? "max-w-[1600px] py-4 sm:py-5 lg:px-5 lg:py-5" : ""}>
+      <ProMain className={groceryPos ? "max-w-[1600px] py-2.5 sm:py-3 lg:px-4 lg:py-3" : ""}>
         {groceryPos ? (
-          <section className="relative z-20 overflow-visible rounded-[24px] border border-blue-100 bg-[radial-gradient(circle_at_92%_16%,rgba(129,140,248,0.24),transparent_28%),radial-gradient(circle_at_8%_100%,rgba(16,185,129,0.16),transparent_25%),linear-gradient(115deg,#f8fbff_0%,#edf5ff_56%,#faf5ff_100%)] p-4 shadow-[0_18px_44px_rgba(59,130,246,0.10)] sm:p-5">
+          <section className="relative z-20 overflow-visible rounded-2xl border border-blue-100 bg-[radial-gradient(circle_at_92%_16%,rgba(129,140,248,0.20),transparent_28%),radial-gradient(circle_at_8%_100%,rgba(16,185,129,0.14),transparent_25%),linear-gradient(115deg,#f8fbff_0%,#edf5ff_56%,#faf5ff_100%)] p-3 shadow-[0_12px_32px_rgba(59,130,246,0.08)] sm:p-3.5">
             <div className="flex flex-col gap-3 2xl:flex-row 2xl:items-center">
               <div className="flex min-w-0 flex-1 gap-2">
               <div className="relative min-w-0 flex-1">
@@ -2242,66 +2242,63 @@ export function AtomicRetailSalesPageV2() {
           </div>
         )}
 
-        <section className={`mt-4 grid gap-3 ${groceryPos ? "grid-cols-2 xl:grid-cols-4" : "sm:grid-cols-3"}`}>
-          {groceryPos && groceryLiveMetrics ? (
-            <>
-              <ProStatCard
-                label={grocery("todaySales")}
-                value={formatLkr(groceryLiveMetrics.intelligence.todaySales)}
-                hint={groceryLiveMetrics.intelligence.todaySalesChangePct == null
-                  ? groceryLiveMetrics.intelligence.todayTransactions > 0 ? grocery("completedToday") : grocery("noBillsYet")
-                  : `${groceryLiveMetrics.intelligence.todaySalesChangePct >= 0 ? "▲" : "▼"} ${Math.abs(groceryLiveMetrics.intelligence.todaySalesChangePct).toFixed(0)}% ${locale === "si" ? "ඊයේට වඩා" : locale === "ta" ? "நேற்றை விட" : "vs yesterday"}`}
-                icon={<SalesIcon className="h-5 w-5" />}
-                tone="teal"
-              />
-              <ProStatCard
-                label={grocery("billsGenerated")}
-                value={String(groceryLiveMetrics.intelligence.todayTransactions)}
-                hint={grocery("completedToday")}
-                icon={<BillsIcon className="h-5 w-5" />}
-                tone="slate"
-              />
-              <ProStatCard
-                label={grocery("averageBill")}
-                value={formatLkr(groceryLiveMetrics.intelligence.averageBasket)}
-                hint={grocery("fromCheckout")}
-                icon={<CostingIcon className="h-5 w-5" />}
-                tone="emerald"
-              />
-              <ProStatCard
-                label={grocery("itemsSold")}
-                value={String(groceryLiveMetrics.itemsSold)}
-                hint={grocery("todayBills")}
-                icon={<SalesIcon className="h-5 w-5" />}
-                tone="slate"
-              />
-            </>
-          ) : (
-            <>
-              <ProStatCard
-                label={t("sales.cart_items")}
-                value={String(cartCount)}
-                hint={lines.length ? `${lines.length} ${t("sales.product_lines")}` : t("sales.no_selected")}
-                icon={<SalesIcon className="h-5 w-5" />}
-                tone="teal"
-              />
-              <ProStatCard
-                label={t("sales.gross")}
-                value={formatLkr(gross)}
-                hint={discountClamped > 0 ? `${t("sales.discount")} ${formatLkr(discountClamped)}` : t("sales.before_discount")}
-                icon={<BillsIcon className="h-5 w-5" />}
-                tone="slate"
-              />
-              <ProStatCard
-                label={t("common.total")}
-                value={formatLkr(netTotal)}
-                hint={paymentSummaryLabel}
-                icon={<CostingIcon className="h-5 w-5" />}
-                tone="emerald"
-              />
-            </>
-          )}
-        </section>
+        {groceryPos && groceryLiveMetrics ? (
+          <section className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-white/90 px-3.5 py-2 text-xs shadow-sm">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+              <span className="font-semibold text-slate-500">
+                {grocery("todaySales")}:{" "}
+                <strong className="font-mono font-extrabold text-teal-800">
+                  {formatLkr(groceryLiveMetrics.intelligence.todaySales)}
+                </strong>
+              </span>
+              <span className="font-semibold text-slate-500">
+                {grocery("billsGenerated")}:{" "}
+                <strong className="font-mono font-extrabold text-slate-900">
+                  {groceryLiveMetrics.intelligence.todayTransactions}
+                </strong>
+              </span>
+              <span className="hidden font-semibold text-slate-500 sm:inline">
+                {grocery("averageBill")}:{" "}
+                <strong className="font-mono font-extrabold text-emerald-700">
+                  {formatLkr(groceryLiveMetrics.intelligence.averageBasket)}
+                </strong>
+              </span>
+              <span className="hidden font-semibold text-slate-500 md:inline">
+                {grocery("itemsSold")}:{" "}
+                <strong className="font-mono font-extrabold text-slate-900">
+                  {groceryLiveMetrics.itemsSold}
+                </strong>
+              </span>
+            </div>
+            <span className="text-[11px] font-semibold text-slate-400">
+              F2 Search · F4 Hold · F8 Cash · F9 Complete
+            </span>
+          </section>
+        ) : (
+          <section className="mt-4 grid gap-3 sm:grid-cols-3">
+            <ProStatCard
+              label={t("sales.cart_items")}
+              value={String(cartCount)}
+              hint={lines.length ? `${lines.length} ${t("sales.product_lines")}` : t("sales.no_selected")}
+              icon={<SalesIcon className="h-5 w-5" />}
+              tone="teal"
+            />
+            <ProStatCard
+              label={t("sales.gross")}
+              value={formatLkr(gross)}
+              hint={discountClamped > 0 ? `${t("sales.discount")} ${formatLkr(discountClamped)}` : t("sales.before_discount")}
+              icon={<BillsIcon className="h-5 w-5" />}
+              tone="slate"
+            />
+            <ProStatCard
+              label={t("common.total")}
+              value={formatLkr(netTotal)}
+              hint={paymentSummaryLabel}
+              icon={<CostingIcon className="h-5 w-5" />}
+              tone="emerald"
+            />
+          </section>
+        )}
 
 
 
@@ -2685,40 +2682,38 @@ export function AtomicRetailSalesPageV2() {
                   </div>
                 )}
 
-                <div className="mt-5 space-y-3 border-t border-slate-200 pt-5 text-sm font-semibold text-slate-600">
-                  <div className="flex justify-between"><span>{t("sales.gross")}</span><span className="font-mono font-bold text-slate-950">{formatLkr(gross)}</span></div>
-                  <label className="flex items-center justify-between gap-2">
-                    <span>{t("sales.discount")}</span>
-                    <input
-                      type="number"
-                      min={0}
-                      max={gross}
-                      value={discount || ""}
-                      onChange={(event) => { setDiscount(Number(event.target.value)); setPendingSaleId(null); }}
-                      className="w-32 rounded-lg border border-slate-200 bg-white px-3 py-2 text-right text-sm font-bold text-slate-900 outline-none focus:border-teal-300"
-                    />
-                  </label>
+                <div className="mt-3 space-y-2 border-t border-slate-200 pt-3 text-xs font-semibold text-slate-600">
+                  <div className="flex items-center justify-between gap-2">
+                    <span>{t("sales.gross")}: <strong className="font-mono text-slate-950">{formatLkr(gross)}</strong></span>
+                    <label className="flex items-center gap-1.5">
+                      <span>{t("sales.discount")}</span>
+                      <input
+                        type="number"
+                        min={0}
+                        max={gross}
+                        placeholder="0"
+                        value={discount || ""}
+                        onChange={(event) => { setDiscount(Number(event.target.value)); setPendingSaleId(null); }}
+                        className="h-8 w-24 rounded-lg border border-slate-200 bg-white px-2 text-right font-mono text-xs font-bold text-slate-900 outline-none focus:border-teal-300"
+                      />
+                    </label>
+                  </div>
                   {billVat && (
-                    <div className={`rounded-lg px-3 py-2.5 text-xs ${groceryPos ? "border border-violet-100 bg-violet-50 text-slate-700" : "bg-slate-900 text-slate-200"}`}>
-                      <div className="flex justify-between"><span>{t("vat.taxable")}</span><span className="font-mono">{formatLkr(billVat.subtotal)}</span></div>
-                      <div className={`mt-1 flex justify-between ${groceryPos ? "text-violet-700" : "text-teal-300"}`}><span>{t("vat.output_vat")} (18%)</span><span className="font-mono font-bold">{formatLkr(billVat.vat)}</span></div>
+                    <div className={`flex items-center justify-between rounded-lg px-2.5 py-1.5 text-[11px] ${groceryPos ? "border border-violet-100 bg-violet-50 text-slate-700" : "bg-slate-900 text-slate-200"}`}>
+                      <span>{t("vat.taxable")}: <strong className="font-mono">{formatLkr(billVat.subtotal)}</strong></span>
+                      <span className={groceryPos ? "text-violet-700" : "text-teal-300"}>{t("vat.output_vat")} (18%): <strong className="font-mono">{formatLkr(billVat.vat)}</strong></span>
                     </div>
                   )}
                 </div>
 
-                <div className={`mt-5 rounded-xl p-4 ${groceryPos ? "border border-blue-100 bg-gradient-to-r from-sky-50 via-indigo-50 to-violet-50 text-slate-950 shadow-[0_10px_22px_rgba(59,130,246,0.08)]" : "bg-slate-950 text-white"}`}>
-                  <p className={`text-xs font-bold uppercase tracking-[0.16em] ${groceryPos ? "text-blue-700" : "text-teal-300"}`}>{t("common.total")}</p>
-                  <p className="mt-1 text-3xl font-bold tracking-tight">{formatLkr(netTotal)}</p>
-                </div>
-
                 {!testMode && (
-                  <div className="mt-5 space-y-4">
-                  <label className="block text-sm font-bold text-slate-700">
+                  <div className="mt-3 space-y-3">
+                  <label className="block text-xs font-bold text-slate-700">
                     {t("common.customer")}
                     <select
                       value={customerId}
                       onChange={(event) => resetPricingForCustomer(event.target.value)}
-                      className="mt-1.5 h-11 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-800 outline-none focus:border-teal-300"
+                      className="mt-1 h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-800 outline-none focus:border-teal-300"
                     >
                       <option value="">{t("sales.walk_in_label")}</option>
                       {data.customers.map((customer) => <option key={customer.id} value={customer.id}>{customerOptionText(customer)}</option>)}
@@ -2947,8 +2942,8 @@ export function AtomicRetailSalesPageV2() {
                   )}
 
                   <div>
-                    <p className="text-sm font-bold text-slate-700">{t("common.payment")}</p>
-                    <div className="mt-2 grid grid-cols-2 gap-2">
+                    <p className="text-xs font-bold text-slate-700">{t("common.payment")}</p>
+                    <div className="mt-1.5 grid grid-cols-3 gap-1.5">
                       {(PAYMENT_OPTIONS as CheckoutPayment[]).map((method) => (
                         <button
                           key={method}
@@ -2961,18 +2956,15 @@ export function AtomicRetailSalesPageV2() {
                             }
                             setPendingSaleId(null);
                           }}
-                          className={`rounded-lg border px-3 py-3 text-sm font-bold transition ${payment === method ? "border-teal-300 bg-teal-50 text-teal-800 ring-2 ring-teal-100" : "border-slate-200 bg-white text-slate-600 hover:border-teal-200"}`}
+                          className={`rounded-lg border px-2 py-2 text-xs font-bold transition ${payment === method ? "border-teal-400 bg-teal-50 text-teal-800 ring-1 ring-teal-200" : "border-slate-200 bg-white text-slate-600 hover:border-teal-200"}`}
                         >
                           {paymentLabel(t, method)}
                         </button>
                       ))}
                     </div>
 
-                    <label className={`mt-3 flex cursor-pointer items-center justify-between gap-4 rounded-xl border px-4 py-3 transition ${splitPayment ? "border-teal-200 bg-teal-50" : "border-slate-200 bg-slate-50"}`}>
-                      <div>
-                        <span className="block text-sm font-bold text-slate-800">{groceryPos ? grocery("splitPayment") : si ? "ගෙවීම දෙකට බෙදන්න" : "Split payment"}</span>
-                        <span className="mt-0.5 block text-xs text-slate-500">{si ? "උදා: cash + card, cash + credit" : "For example cash + card or cash + customer credit"}</span>
-                      </div>
+                    <label className={`mt-2 flex cursor-pointer items-center justify-between gap-3 rounded-xl border px-3 py-2 transition ${splitPayment ? "border-teal-200 bg-teal-50" : "border-slate-200 bg-slate-50"}`}>
+                      <span className="text-xs font-bold text-slate-800">{groceryPos ? grocery("splitPayment") : si ? "ගෙවීම දෙකට බෙදන්න" : "Split payment"}</span>
                       <input
                         type="checkbox"
                         checked={splitPayment}
