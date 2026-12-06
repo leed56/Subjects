@@ -86,6 +86,14 @@ import {
   finalizeSaleWithTenders,
   type AtomicSaleLine,
 } from "@/lib/supabase/sale-tender-client";
+import {
+  enqueueOfflineAtomicSale,
+  flushOfflineAtomicSales,
+  isLikelyOfflineOrNetworkError,
+  readOfflineAtomicSales,
+  type OfflineAtomicSaleEntry,
+} from "@/lib/offline/atomic-sale-queue";
+import { useOnlineStatus } from "@/lib/offline/connectivity";
 import { useWriteAccess } from "@/lib/subscription/use-can-write";
 import type { Product, ProductCondition } from "@/lib/types";
 import { splitInclusiveTotal } from "@/lib/vat";
@@ -351,12 +359,57 @@ export function AtomicRetailSalesPageV2() {
   const [pcScannerBannerOpen, setPcScannerBannerOpen] = useState(false);
   const [lastHardwareScan, setLastHardwareScan] = useState<string | null>(null);
   const [parkedBills, setParkedBills] = useState<ParkedBill[]>([]);
+  const isOnline = useOnlineStatus();
+  const [offlineQueue, setOfflineQueue] = useState<OfflineAtomicSaleEntry[]>([]);
+  const [syncingOfflineQueue, setSyncingOfflineQueue] = useState(false);
   const closeHeldBills = useCallback(() => setDraftDialogOpen(false), []);
 
   useEffect(() => {
     setActiveShift(readOpenCashShift(org.id ?? ""));
     setParkedBills(readParkedBills(org.id));
+    setOfflineQueue(org.id ? readOfflineAtomicSales(org.id) : []);
   }, [org.id]);
+
+  const syncOfflineQueueNow = useCallback(async () => {
+    if (!org.id || syncingOfflineQueue) return;
+    if (typeof navigator !== "undefined" && !navigator.onLine) return;
+    const queued = readOfflineAtomicSales(org.id);
+    if (queued.length === 0) return;
+    setSyncingOfflineQueue(true);
+    const res = await flushOfflineAtomicSales(
+      org.id,
+      finalizeSaleWithTenders,
+      async (settlement) =>
+        recordCustomerPaymentToCloud(
+          settlement.customerId,
+          settlement.amount,
+          settlement.method,
+          settlement.note,
+          settlement.bankAccountId,
+        ),
+    );
+    setOfflineQueue(readOfflineAtomicSales(org.id));
+    setSyncingOfflineQueue(false);
+    if (res.syncedCount > 0 && data) {
+      const fresh = await pullBusinessData(org.id, data.business).catch(() => null);
+      if (fresh) saveAppData(fresh, org.id);
+      setMessage(
+        locale === "si"
+          ? `Offline සුරැකූ බිල්පත් ${res.syncedCount}ක් cloud වෙත සාර්ථකව සමමුහුර්ත විය.`
+          : locale === "ta"
+            ? `Offline-இல் சேமித்த ${res.syncedCount} பில்கள் cloud-இல் ஒத்திசைக்கப்பட்டன.`
+            : `Synced ${res.syncedCount} offline bill${res.syncedCount === 1 ? "" : "s"} to cloud.`,
+      );
+    } else if (res.firstError) {
+      setMessage(res.firstError);
+    }
+  }, [data, locale, org.id, recordCustomerPaymentToCloud, syncingOfflineQueue]);
+
+  useEffect(() => {
+    if (isOnline && org.id && offlineQueue.length > 0 && !syncingOfflineQueue) {
+      void syncOfflineQueueNow();
+    }
+  }, [isOnline, org.id, offlineQueue.length, syncingOfflineQueue, syncOfflineQueueNow]);
 
   useEffect(() => {
     const update = () => setIsDesktopPc(isDesktopHardwareScannerPreferred());
@@ -1520,16 +1573,130 @@ export function AtomicRetailSalesPageV2() {
       }
     }
 
-    const result = await finalizeSaleWithTenders(org.id, {
+    const finalizeInput = {
       saleId,
       customerId: customerId || undefined,
       customerName: buyerName || undefined,
       discount: discountClamped,
       lines: atomicLines,
       tenders: tenderPlan.tenders,
-    });
+    };
+
+    const queueSaleOffline = () => {
+      const offlineBillNo = `OFFLINE-${saleId.slice(-6).toUpperCase()}`;
+      const needsBank = nonCreditMethod === "card" || nonCreditMethod === "bank_transfer";
+      const defaultBankId = data.bankAccounts[0]?.id;
+      const settlementMethod =
+        nonCreditMethod === "cheque" || (needsBank && !defaultBankId)
+          ? "cash"
+          : nonCreditMethod;
+      const entry: OfflineAtomicSaleEntry = {
+        saleId,
+        offlineBillNo,
+        queuedAt: new Date().toISOString(),
+        payload: finalizeInput,
+        cashTenderAmount:
+          tenderPlan.paymentMethod === "mixed" ? tenderPlan.cashTenderAmount : undefined,
+        ...(creditCheckout && selectedCustomer && creditCheckout.paidTowardPreviousCredit > 0
+          ? {
+              nayaSettlement: {
+                customerId: selectedCustomer.id,
+                amount: creditCheckout.paidTowardPreviousCredit,
+                method: settlementMethod,
+                note: `Settled at POS with Bill ${offlineBillNo}`,
+                bankAccountId: needsBank ? defaultBankId : undefined,
+              },
+            }
+          : {}),
+      };
+      const nextQueue = enqueueOfflineAtomicSale(org.id!, entry);
+      setOfflineQueue(nextQueue);
+      if (tenderPlan.paymentMethod === "mixed" && tenderPlan.cashTenderAmount > 0) {
+        recordMixedSaleCashPortion(org.id!, saleId, tenderPlan.cashTenderAmount);
+      }
+      // Update local snapshot immediately so stock & recent bills stay accurate while offline
+      const offlineSale = {
+        id: saleId,
+        billNo: offlineBillNo,
+        date: entry.queuedAt,
+        lines: lines.map((line) => ({
+          productId: line.product.id,
+          productName: nameOverrides[line.product.id]?.trim() || line.product.name,
+          qty: line.qty,
+          unitPrice: line.unitPrice,
+          buyPrice: line.product.buyPrice,
+        })),
+        discount: discountClamped,
+        total: netTotal,
+        profit: lines.reduce(
+          (sum, l) => sum + (l.unitPrice - l.product.buyPrice) * l.qty,
+          0,
+        ) - discountClamped,
+        paymentMethod: tenderPlan.paymentMethod,
+        customerId: customerId || undefined,
+        customerName: buyerName || undefined,
+        creditAmount: tenderPlan.creditTenderAmount,
+      };
+      const updatedProducts = data.products.map((p) => {
+        const soldLine = lines.find((l) => l.product.id === p.id);
+        return soldLine ? { ...p, stockQty: Math.max(0, p.stockQty - soldLine.qty) } : p;
+      });
+      const updatedCustomers = selectedCustomer
+        ? data.customers.map((c) =>
+            c.id === selectedCustomer.id
+              ? {
+                  ...c,
+                  creditBalance: creditCheckout
+                    ? creditCheckout.newCreditBalance
+                    : Math.max(0, c.creditBalance + tenderPlan.creditTenderAmount),
+                }
+              : c,
+          )
+        : data.customers;
+      saveAppData(
+        {
+          ...data,
+          products: updatedProducts,
+          customers: updatedCustomers,
+          sales: [offlineSale, ...data.sales],
+        },
+        org.id!,
+      );
+      setSaving(false);
+      resetBill();
+      setMessage(
+        locale === "si"
+          ? `Offline සුරැකුණා (${offlineBillNo}). අන්තර්ජාලය ලැබුණු විගස ස්වයංක්‍රීයව සමමුහුර්ත වේ.`
+          : locale === "ta"
+            ? `Offline-இல் சேமிக்கப்பட்டது (${offlineBillNo}). இணையம் கிடைத்தவுடன் தானாக ஒத்திசைக்கப்படும்.`
+            : `Saved offline (${offlineBillNo}). It will sync automatically as soon as internet returns.`,
+      );
+    };
+
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      queueSaleOffline();
+      return;
+    }
+
+    let result: Awaited<ReturnType<typeof finalizeSaleWithTenders>>;
+    try {
+      result = await finalizeSaleWithTenders(org.id, finalizeInput);
+    } catch (err) {
+      const errMsg = err instanceof Error ? err.message : "Network error";
+      if (isLikelyOfflineOrNetworkError(errMsg)) {
+        queueSaleOffline();
+        return;
+      }
+      setSaving(false);
+      setMessage(errMsg);
+      return;
+    }
 
     if (!result.ok || !result.saleId) {
+      if (isLikelyOfflineOrNetworkError(result.error)) {
+        queueSaleOffline();
+        return;
+      }
       setSaving(false);
       setMessage(result.error ?? t("sales.failed"));
       return;
@@ -1922,6 +2089,40 @@ export function AtomicRetailSalesPageV2() {
               </div>
             )}
           </section>
+        )}
+
+        {(!isOnline || offlineQueue.length > 0) && (
+          <div className={`mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border px-4 py-2.5 text-xs font-bold ${
+            !isOnline
+              ? "border-amber-300 bg-amber-50 text-amber-950"
+              : "border-sky-200 bg-sky-50 text-sky-950"
+          }`}>
+            <span>
+              {!isOnline
+                ? locale === "si"
+                  ? `Offline මාදිලිය · අන්තර්ජාලය නැත — විකුණුම් මෙහි සුරැකී පසුව ස්වයංක්‍රීයව සමමුහුර්ත වේ${offlineQueue.length > 0 ? ` (${offlineQueue.length} පොරොත්තුවෙන්)` : ""}.`
+                  : locale === "ta"
+                    ? `Offline நிலை · இணையம் இல்லை — பில்கள் இங்கே சேமிக்கப்பட்டு இணையம் வந்ததும் தானாக ஒத்திசைக்கப்படும்${offlineQueue.length > 0 ? ` (${offlineQueue.length} நிலுவை)` : ""}.`
+                    : `Offline Mode · No internet — bills are recorded safely offline and will auto-sync on reconnect${offlineQueue.length > 0 ? ` (${offlineQueue.length} pending)` : ""}.`
+                : locale === "si"
+                  ? `Offline සුරැකූ බිල්පත් ${offlineQueue.length}ක් සමමුහුර්ත කිරීමට සූදානම්.`
+                  : locale === "ta"
+                    ? `${offlineQueue.length} offline பில்கள் ஒத்திசைக்கத் தயார்.`
+                    : `${offlineQueue.length} offline bill${offlineQueue.length === 1 ? "" : "s"} ready to sync.`}
+            </span>
+            {isOnline && offlineQueue.length > 0 && (
+              <button
+                type="button"
+                disabled={syncingOfflineQueue}
+                onClick={() => void syncOfflineQueueNow()}
+                className="rounded-lg bg-sky-700 px-3 py-1 text-xs font-extrabold text-white hover:bg-sky-800 disabled:opacity-50"
+              >
+                {syncingOfflineQueue
+                  ? (locale === "si" ? "සමමුහුර්ත වෙමින්…" : locale === "ta" ? "ஒத்திசைக்கிறது…" : "Syncing…")
+                  : (locale === "si" ? "දැන් සමමුහුර්ත කරන්න" : locale === "ta" ? "இப்போது ஒத்திசை" : "Sync Now")}
+              </button>
+            )}
+          </div>
         )}
 
         {message && (

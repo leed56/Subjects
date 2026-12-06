@@ -7,6 +7,8 @@ import { ShopRouteGuard } from "@/components/shop-route-guard";
 import { AppStoreProvider } from "@/lib/store/app-store-provider";
 import { SubscriptionProvider } from "@/lib/subscription/subscription-provider";
 import { ToastProvider } from "@/components/ui/toast";
+import { ServiceWorkerRegister } from "@/components/service-worker-register";
+import { PwaInstallPrompt } from "@/components/pwa-install-prompt";
 import "./globals.css";
 import "./premium-ops.css";
 import "./premium-ops-final.css";
@@ -80,6 +82,8 @@ export default function RootLayout({
           <AuthProvider>
             <SubscriptionProvider>
               <ToastProvider>
+                <ServiceWorkerRegister />
+                <PwaInstallPrompt />
                 <PlatformAdminRedirect />
                 <AppStoreProvider><ShopRouteGuard>{children}</ShopRouteGuard></AppStoreProvider>
               </ToastProvider>

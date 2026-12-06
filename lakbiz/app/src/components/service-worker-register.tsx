@@ -18,13 +18,17 @@ export function registerServiceWorker(): Promise<ServiceWorkerRegistration | nul
   return registrationPromise;
 }
 
-/** Registers SW in production and activates updates safely. */
+/**
+ * Registers the LakBiz Service Worker in production, checks for new deployments
+ * on tab focus / reconnect / every 3 minutes, and activates updates instantly.
+ */
 export function ServiceWorkerRegister() {
   useEffect(() => {
     if (process.env.NODE_ENV !== "production") return;
     if (!("serviceWorker" in navigator)) return;
 
     let refreshing = false;
+    let activeReg: ServiceWorkerRegistration | null = null;
 
     const onControllerChange = () => {
       if (refreshing) return;
@@ -34,8 +38,16 @@ export function ServiceWorkerRegister() {
 
     navigator.serviceWorker.addEventListener("controllerchange", onControllerChange);
 
+    const activateWaiting = (reg: ServiceWorkerRegistration) => {
+      if (reg.waiting && navigator.serviceWorker.controller) {
+        reg.waiting.postMessage({ type: "SKIP_WAITING" });
+      }
+    };
+
     void registerServiceWorker().then((registration) => {
       if (!registration) return;
+      activeReg = registration;
+      activateWaiting(registration);
 
       registration.addEventListener("updatefound", () => {
         const worker = registration.installing;
@@ -49,11 +61,26 @@ export function ServiceWorkerRegister() {
       });
     });
 
+    const checkForUpdate = () => {
+      if (!activeReg || !navigator.onLine) return;
+      void activeReg.update().then(() => {
+        if (activeReg) activateWaiting(activeReg);
+      }).catch(() => {});
+    };
+
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") checkForUpdate();
+    };
+
+    window.addEventListener("online", checkForUpdate);
+    document.addEventListener("visibilitychange", onVisibility);
+    const interval = window.setInterval(checkForUpdate, 3 * 60 * 1000);
+
     return () => {
-      navigator.serviceWorker.removeEventListener(
-        "controllerchange",
-        onControllerChange,
-      );
+      navigator.serviceWorker.removeEventListener("controllerchange", onControllerChange);
+      window.removeEventListener("online", checkForUpdate);
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.clearInterval(interval);
     };
   }, []);
 

@@ -6,7 +6,6 @@ import { useEffect, useState } from "react";
 import { TrialBanner } from "@/components/trial-banner";
 import { CloudSyncBanner } from "@/components/cloud-sync-banner";
 import { OfflineBanner } from "@/components/offline-banner";
-import { PwaInstallPrompt } from "@/components/pwa-install-prompt";
 import { AcAlertsBell } from "@/components/ac-alerts-bell";
 import { useAuth } from "@/components/auth-provider";
 import { useAppStore } from "@/lib/store/use-app-store";
@@ -89,7 +88,6 @@ export function SiteHeader({ sticky = true }: { sticky?: boolean }) {
         }
       >
         <TrialBanner />
-        <PwaInstallPrompt />
         <OfflineBanner />
         <CloudSyncBanner />
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:py-4">
