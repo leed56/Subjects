@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { ProductForm } from "@/components/product-form";
 import { StockCommandHeader } from "@/components/stock/stock-command-header";
 import { ScanStockSheet } from "@/components/stock/scan-stock-sheet";
+import { ReceivingBasketSheet, readGrnDraftCount } from "@/components/stock/receiving-basket-sheet";
 import { useHardwareBarcodeScanner } from "@/hooks/use-hardware-barcode-scanner";
 import { GroceryProductArt } from "@/components/sales/grocery-product-art";
 import { ExportActions } from "@/components/export/export-actions";
@@ -59,6 +60,8 @@ export default function StockPage() {
   // Create/edit drawer — form only exists in the DOM while open.
   const [formOpen, setFormOpen] = useState(false);
   const [scanStockOpen, setScanStockOpen] = useState(false);
+  const [grnOpen, setGrnOpen] = useState(false);
+  const [grnDraftCount, setGrnDraftCount] = useState(0);
   const [hardwareScanCode, setHardwareScanCode] = useState<string | null>(null);
   const [editing, setEditing] = useState<Product | null>(null);
   const [saving, setSaving] = useState(false);
@@ -135,12 +138,17 @@ export default function StockPage() {
     }
   }, [data, org.sector, ready]);
 
+  useEffect(() => {
+    setGrnDraftCount(readGrnDraftCount(org.id));
+  }, [org.id]);
+
   useHardwareBarcodeScanner({
     enabled: Boolean(
       ready &&
       canWrite &&
       !formOpen &&
       !scanStockOpen &&
+      !grnOpen &&
       !stockInId &&
       !stockOutId &&
       !writeOffId &&
@@ -510,6 +518,20 @@ export default function StockPage() {
                 type="button"
                 disabled={!canWrite}
                 title={!canWrite ? disabledHint ?? undefined : undefined}
+                onClick={() => setGrnOpen(true)}
+                className="inline-flex h-11 items-center gap-2 rounded-xl border border-indigo-200 bg-white px-4 text-sm font-semibold text-indigo-800 shadow-sm transition hover:border-indigo-300 hover:bg-indigo-50 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {locale === "si" ? "තොග භාරගැනීම (GRN)" : locale === "ta" ? "சரக்கு பெறுதல் (GRN)" : "Receive delivery (GRN)"}
+                {grnDraftCount > 0 && (
+                  <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-extrabold text-amber-900">
+                    {grnDraftCount}
+                  </span>
+                )}
+              </button>
+              <button
+                type="button"
+                disabled={!canWrite}
+                title={!canWrite ? disabledHint ?? undefined : undefined}
                 onClick={() => setScanStockOpen(true)}
                 className="inline-flex h-11 items-center gap-2 rounded-xl border border-teal-200 bg-white px-4 text-sm font-semibold text-teal-800 shadow-sm transition hover:border-teal-300 hover:bg-teal-50 disabled:cursor-not-allowed disabled:opacity-50"
               >
@@ -684,6 +706,21 @@ export default function StockPage() {
             />
           ))}
         </Drawer>
+
+        {/* Multi-item supplier receiving basket (GRN) */}
+        <ReceivingBasketSheet
+          open={grnOpen}
+          onClose={() => setGrnOpen(false)}
+          organizationId={org.id}
+          products={data.products}
+          sector={org.sector}
+          canSeeFinancials={canSeeFinancials}
+          onDraftCountChange={setGrnDraftCount}
+          onSaveProduct={(input, existingId) => saveProductToCloud(input, existingId)}
+          onStockIn={(productId, qty, note) => stockInToCloud(productId, qty, note)}
+          onSuccessToast={(title, description) => toast({ tone: "success", title, description })}
+          onErrorToast={(title, description) => toast({ tone: "error", title, description })}
+        />
 
         {/* Scan-to-Stock quick receive / new product draft */}
         <ScanStockSheet
