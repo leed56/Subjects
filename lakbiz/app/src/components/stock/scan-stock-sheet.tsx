@@ -2,6 +2,10 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { BarcodeCameraScanner } from "@/components/product/barcode-camera-scanner";
+import {
+  isDesktopHardwareScannerPreferred,
+  useHardwareBarcodeScanner,
+} from "@/hooks/use-hardware-barcode-scanner";
 import { GroceryProductArt, lookupGroceryProductByBarcode } from "@/components/sales/grocery-product-art";
 import { Dialog } from "@/components/ui/overlay";
 import { formatLkr } from "@/lib/format";
@@ -55,6 +59,7 @@ export function ScanStockSheet({
 
   const [stage, setStage] = useState<Stage>("scan");
   const [cameraOpen, setCameraOpen] = useState(false);
+  const [isDesktopPc, setIsDesktopPc] = useState(false);
   const [manualCode, setManualCode] = useState("");
   const [scannedCode, setScannedCode] = useState("");
   const [matchedProduct, setMatchedProduct] = useState<Product | null>(null);
@@ -196,6 +201,17 @@ export function ScanStockSheet({
     window.setTimeout(() => manualInputRef.current?.focus(), 60);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, initialCode]);
+
+  useEffect(() => {
+    setIsDesktopPc(isDesktopHardwareScannerPreferred());
+  }, [open]);
+
+  useHardwareBarcodeScanner({
+    enabled: open && stage === "scan" && !cameraOpen,
+    onScan: (code) => {
+      void handleCodeDetected(code);
+    },
+  });
 
   const openRestockForProduct = (found: Product, code: string) => {
     setMatchedProduct(found);
@@ -490,17 +506,48 @@ export function ScanStockSheet({
       >
         {stage === "scan" && (
           <div className="space-y-4">
-            <button
-              type="button"
-              onClick={() => setCameraOpen(true)}
-              className="flex min-h-14 w-full items-center justify-center gap-2.5 rounded-2xl bg-gradient-to-r from-teal-600 to-emerald-600 px-4 py-3.5 text-base font-bold text-white shadow-[0_12px_26px_rgba(13,148,136,0.22)] transition hover:from-teal-500 hover:to-emerald-500"
-            >
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-5 w-5" aria-hidden="true">
-                <path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2" strokeLinecap="round" />
-                <path d="M7 9v6M10 9v6M13 9v6M17 9v6" strokeLinecap="round" />
-              </svg>
-              {copy.openCamera}
-            </button>
+            {isDesktopPc ? (
+              <div className="rounded-2xl border border-emerald-200 bg-emerald-50/90 p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
+                    <p className="text-sm font-extrabold text-emerald-950">
+                      {locale === "si"
+                        ? "USB / Zebra ස්කෑනරය ස්වයංක්‍රීයව සූදානම්"
+                        : locale === "ta"
+                          ? "USB / Zebra ஸ்கேனர் தானாகத் தயார்"
+                          : "USB / Zebra Scanner Connected & Ready"}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setCameraOpen(true)}
+                    className="rounded-lg border border-emerald-300 bg-white px-2.5 py-1 text-[11px] font-bold text-emerald-800 hover:bg-emerald-100"
+                  >
+                    {locale === "si" ? "Webcam" : locale === "ta" ? "Webcam" : "Use Webcam"}
+                  </button>
+                </div>
+                <p className="mt-1 text-xs text-emerald-800">
+                  {locale === "si"
+                    ? "කැමරාව විවෘත කිරීමට අවශ්‍ය නැත — භාණ්ඩය ඔබේ USB ස්කෑනරය ඉදිරියෙන් අල්ලන්න."
+                    : locale === "ta"
+                      ? "கேமரா திறக்க தேவையில்லை — பொருளை USB ஸ்கேனர் முன் காட்டவும்."
+                      : "No camera needed — simply wave the barcode in front of your Zebra / USB scanner."}
+                </p>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setCameraOpen(true)}
+                className="flex min-h-14 w-full items-center justify-center gap-2.5 rounded-2xl bg-gradient-to-r from-teal-600 to-emerald-600 px-4 py-3.5 text-base font-bold text-white shadow-[0_12px_26px_rgba(13,148,136,0.22)] transition hover:from-teal-500 hover:to-emerald-500"
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-5 w-5" aria-hidden="true">
+                  <path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2" strokeLinecap="round" />
+                  <path d="M7 9v6M10 9v6M13 9v6M17 9v6" strokeLinecap="round" />
+                </svg>
+                {copy.openCamera}
+              </button>
+            )}
 
             <form
               onSubmit={(e) => {

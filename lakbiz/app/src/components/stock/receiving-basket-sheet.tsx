@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { BarcodeCameraScanner } from "@/components/product/barcode-camera-scanner";
+import { useHardwareBarcodeScanner } from "@/hooks/use-hardware-barcode-scanner";
 import { GroceryProductArt, lookupGroceryProductByBarcode } from "@/components/sales/grocery-product-art";
 import { Drawer } from "@/components/ui/overlay";
 import { formatLkr } from "@/lib/format";
@@ -222,6 +223,13 @@ export function ReceivingBasketSheet({
       setCameraOpen(false);
     }
   }, [open]);
+
+  useHardwareBarcodeScanner({
+    enabled: open && !cameraOpen,
+    onScan: (code) => {
+      void addScannedCode(code);
+    },
+  });
 
   const addScannedCode = async (raw: string) => {
     const code = raw.trim();

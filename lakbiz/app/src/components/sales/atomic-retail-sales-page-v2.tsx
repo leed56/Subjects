@@ -6,7 +6,10 @@ import { AppShell } from "@/components/shell/app-shell";
 import { setBottomBarOccupied } from "@/components/shell/bottom-bar-overlay";
 import { ProductConditionBadge } from "@/components/product-condition-badge";
 import { BarcodeCameraScanner } from "@/components/product/barcode-camera-scanner";
-import { useHardwareBarcodeScanner } from "@/hooks/use-hardware-barcode-scanner";
+import {
+  isDesktopHardwareScannerPreferred,
+  useHardwareBarcodeScanner,
+} from "@/hooks/use-hardware-barcode-scanner";
 import { HeldSaleDraftsDialog } from "@/components/sales/held-sale-drafts-dialog";
 import { CashShiftDrawer, readOpenCashShift, type CashShiftRecord } from "@/components/sales/cash-shift-drawer";
 import { AdvancedSaleSelector, type AdvancedSaleLineState } from "@/components/sales/advanced-sale-selector";
@@ -81,6 +84,57 @@ import { splitInclusiveTotal } from "@/lib/vat";
 
 type CheckoutPayment = CheckoutTenderKind;
 type ConditionFilter = "all" | ProductCondition;
+
+interface ParkedBill {
+  id: string;
+  slotNo: number;
+  label: string;
+  parkedAt: string;
+  itemCount: number;
+  total: number;
+  cart: Record<string, number>;
+  cartOrder: string[];
+  priceOverrides: Record<string, number>;
+  nameOverrides: Record<string, string>;
+  discount: number;
+  cashReceived: number | "";
+  payment: CheckoutPayment;
+  splitPayment: boolean;
+  secondaryPayment: CheckoutPayment;
+  secondaryAmount: number | "";
+  customerId: string;
+  walkInName: string;
+  walkInPhone: string;
+  chequeNo: string;
+  chequeBank: string;
+  chequeDate: string;
+  postDated: boolean;
+}
+
+function parkedBillsKey(orgId: string | null) {
+  return `lakbiz-parked-bills:${orgId || "default"}`;
+}
+
+function readParkedBills(orgId: string | null): ParkedBill[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(parkedBillsKey(orgId));
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as ParkedBill[];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeParkedBills(orgId: string | null, bills: ParkedBill[]): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(parkedBillsKey(orgId), JSON.stringify(bills.slice(0, 12)));
+  } catch {
+    // ignore storage quota errors
+  }
+}
 
 const ADVANCED_RETAIL_SECTORS = new Set(["pharmacy", "mobile_shop", "electronics", "footwear"]);
 const FAST_RETAIL_SECTORS = new Set(["pharmacy", "grocery"]);
@@ -274,11 +328,23 @@ export function AtomicRetailSalesPageV2() {
   const [draftSaving, setDraftSaving] = useState(false);
   const [cashShiftOpen, setCashShiftOpen] = useState(false);
   const [activeShift, setActiveShift] = useState<CashShiftRecord | null>(null);
+  const [isDesktopPc, setIsDesktopPc] = useState(false);
+  const [pcScannerBannerOpen, setPcScannerBannerOpen] = useState(false);
+  const [lastHardwareScan, setLastHardwareScan] = useState<string | null>(null);
+  const [parkedBills, setParkedBills] = useState<ParkedBill[]>([]);
   const closeHeldBills = useCallback(() => setDraftDialogOpen(false), []);
 
   useEffect(() => {
     setActiveShift(readOpenCashShift(org.id ?? ""));
+    setParkedBills(readParkedBills(org.id));
   }, [org.id]);
+
+  useEffect(() => {
+    const update = () => setIsDesktopPc(isDesktopHardwareScannerPreferred());
+    update();
+    window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
+  }, []);
 
   useEffect(() => {
     if (!mobileCartOpen) return;
@@ -416,7 +482,15 @@ export function AtomicRetailSalesPageV2() {
 
   useHardwareBarcodeScanner({
     enabled: Boolean(ready && data && !barcodeScannerOpen && !draftDialogOpen && !cashShiftOpen),
-    onScan: (code) => hardwareScanHandlerRef.current(code),
+    allowInsideInputIds: ["grocery-pos-search"],
+    onScan: (code) => {
+      setSearch("");
+      setLastHardwareScan(code);
+      window.setTimeout(() => {
+        setLastHardwareScan((current) => (current === code ? null : current));
+      }, 2400);
+      hardwareScanHandlerRef.current(code);
+    },
   });
 
   // PC counter hotkeys: F2 Search · F4 Hold Bill · F8 Cash Tender · F9 Complete Sale
@@ -577,6 +651,170 @@ export function AtomicRetailSalesPageV2() {
     setPendingSaleId(null);
     setActiveDraftId(null);
     setMessage("");
+  };
+
+  const persistParked = (next: ParkedBill[]) => {
+    setParkedBills(next);
+    writeParkedBills(org.id, next);
+  };
+
+  const parkCurrentBillLocally = (): ParkedBill | null => {
+    if (lines.length === 0) return null;
+    const nextSlot =
+      parkedBills.reduce((max, bill) => Math.max(max, bill.slotNo), 0) + 1;
+    const label =
+      buyerName ||
+      (locale === "si"
+        ? `පාරිභෝගික #${nextSlot}`
+        : locale === "ta"
+          ? `வாடிக்கையாளர் #${nextSlot}`
+          : `Customer #${nextSlot}`);
+    const entry: ParkedBill = {
+      id: clientId("parked"),
+      slotNo: nextSlot,
+      label: label.slice(0, 40),
+      parkedAt: new Date().toISOString(),
+      itemCount: cartCount,
+      total: netTotal,
+      cart: { ...cart },
+      cartOrder: [...cartOrder],
+      priceOverrides: { ...priceOverrides },
+      nameOverrides: { ...nameOverrides },
+      discount: discountClamped,
+      cashReceived,
+      payment,
+      splitPayment,
+      secondaryPayment,
+      secondaryAmount,
+      customerId,
+      walkInName,
+      walkInPhone,
+      chequeNo,
+      chequeBank,
+      chequeDate,
+      postDated,
+    };
+    persistParked([entry, ...parkedBills]);
+    return entry;
+  };
+
+  const holdAndServeNextCustomer = () => {
+    if (lines.length === 0) return;
+    const parked = parkCurrentBillLocally();
+    if (!parked) return;
+    // Mirror to cloud held drafts in the background so another device can also pick it up
+    if (org.id) {
+      const payload: SaleDraftPayload = {
+        cart: parked.cart,
+        priceOverrides: parked.priceOverrides,
+        inventoryStates,
+        discount: parked.discount,
+        cashReceived: parked.cashReceived,
+        payment: parked.payment,
+        splitPayment: parked.splitPayment,
+        secondaryPayment: parked.secondaryPayment,
+        secondaryAmount: parked.secondaryAmount,
+        customerId: parked.customerId,
+        walkInName: parked.walkInName,
+        walkInPhone: parked.walkInPhone,
+        chequeNo: parked.chequeNo,
+        chequeBank: parked.chequeBank,
+        chequeDate: parked.chequeDate,
+        postDated: parked.postDated,
+        pendingSaleId,
+        snapshotTotal: parked.total,
+      };
+      void saveSaleDraft(org.id, activeDraftId, parked.label, payload).catch(() => {});
+    }
+    resetBill();
+    setMessage(
+      locale === "si"
+        ? `${parked.label} (${formatLkr(parked.total)}) රඳවා තැබුවා — දැන් ඊළඟ පාරිභෝගිකයා ස්කෑන් කරන්න.`
+        : locale === "ta"
+          ? `${parked.label} (${formatLkr(parked.total)}) நிறுத்தி வைக்கப்பட்டது — அடுத்த வாடிக்கையாளரை ஸ்கேன் செய்யவும்.`
+          : `Held ${parked.label} (${formatLkr(parked.total)}) — register is clear for the next customer.`,
+    );
+    window.setTimeout(() => document.getElementById("grocery-pos-search")?.focus(), 40);
+  };
+
+  const resumeParkedBill = (target: ParkedBill) => {
+    const remaining = parkedBills.filter((b) => b.id !== target.id);
+    if (lines.length > 0) {
+      const nextSlot =
+        parkedBills.reduce((max, bill) => Math.max(max, bill.slotNo), 0) + 1;
+      const currentParked: ParkedBill = {
+        id: clientId("parked"),
+        slotNo: nextSlot,
+        label: (
+          buyerName ||
+          (locale === "si"
+            ? `පාරිභෝගික #${nextSlot}`
+            : locale === "ta"
+              ? `வாடிக்கையாளர் #${nextSlot}`
+              : `Customer #${nextSlot}`)
+        ).slice(0, 40),
+        parkedAt: new Date().toISOString(),
+        itemCount: cartCount,
+        total: netTotal,
+        cart: { ...cart },
+        cartOrder: [...cartOrder],
+        priceOverrides: { ...priceOverrides },
+        nameOverrides: { ...nameOverrides },
+        discount: discountClamped,
+        cashReceived,
+        payment,
+        splitPayment,
+        secondaryPayment,
+        secondaryAmount,
+        customerId,
+        walkInName,
+        walkInPhone,
+        chequeNo,
+        chequeBank,
+        chequeDate,
+        postDated,
+      };
+      persistParked([currentParked, ...remaining]);
+    } else {
+      persistParked(remaining);
+    }
+
+    const restoredCart: Record<string, number> = {};
+    for (const [productId, qty] of Object.entries(target.cart)) {
+      if (data.products.some((p) => p.id === productId)) {
+        restoredCart[productId] = qty;
+      }
+    }
+    setCart(restoredCart);
+    setCartOrder(target.cartOrder.filter((id) => id in restoredCart));
+    setPriceOverrides(target.priceOverrides);
+    setNameOverrides(target.nameOverrides);
+    setDiscount(target.discount);
+    setCashReceived(target.cashReceived);
+    setPayment(target.payment);
+    setSplitPayment(target.splitPayment);
+    setSecondaryPayment(target.secondaryPayment);
+    setSecondaryAmount(target.secondaryAmount);
+    setCustomerId(data.customers.some((c) => c.id === target.customerId) ? target.customerId : "");
+    setWalkInName(target.walkInName);
+    setWalkInPhone(target.walkInPhone);
+    setChequeNo(target.chequeNo);
+    setChequeBank(target.chequeBank || LK_BANKS[0]);
+    setChequeDate(target.chequeDate || new Date().toISOString().slice(0, 10));
+    setPostDated(target.postDated);
+    setPendingSaleId(null);
+    setActiveDraftId(null);
+    setMessage(
+      locale === "si"
+        ? `${target.label} නැවත විවෘත කළා.`
+        : locale === "ta"
+          ? `${target.label} மீண்டும் திறக்கப்பட்டது.`
+          : `Resumed ${target.label}.`,
+    );
+  };
+
+  const discardParkedBill = (id: string) => {
+    persistParked(parkedBills.filter((b) => b.id !== id));
   };
 
   const startNewBill = async () => {
@@ -875,8 +1113,8 @@ export function AtomicRetailSalesPageV2() {
   hardwareScanHandlerRef.current = handlePosBarcodeDetected;
   hotkeyActionsRef.current = {
     hold: () => {
-      if (lines.length > 0 && !testMode && !draftSaving && canWrite) {
-        void saveCurrentDraft();
+      if (lines.length > 0 && !testMode && canWrite) {
+        holdAndServeNextCustomer();
       }
     },
     complete: () => {
@@ -1191,14 +1429,51 @@ export function AtomicRetailSalesPageV2() {
               </label>
               <button
                 type="button"
-                onClick={() => setBarcodeScannerOpen(true)}
-                className="inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-3 text-xs font-bold text-emerald-800 transition hover:border-emerald-300 hover:bg-emerald-100 focus:outline-none focus:ring-4 focus:ring-emerald-100"
-                aria-label={locale === "si" ? "Barcode ස්කෑන් කරන්න" : locale === "ta" ? "பார்கோடை ஸ்கேன் செய்" : "Scan barcode with camera"}
+                onClick={() => {
+                  if (isDesktopPc) {
+                    setPcScannerBannerOpen((prev) => !prev);
+                  } else {
+                    setBarcodeScannerOpen(true);
+                  }
+                }}
+                className={`inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-2xl border px-3 text-xs font-bold transition focus:outline-none focus:ring-4 focus:ring-emerald-100 ${
+                  lastHardwareScan
+                    ? "border-emerald-500 bg-emerald-600 text-white shadow-sm"
+                    : "border-emerald-200 bg-emerald-50 text-emerald-800 hover:border-emerald-300 hover:bg-emerald-100"
+                }`}
+                aria-label={
+                  isDesktopPc
+                    ? locale === "si"
+                      ? "USB ස්කෑනරය සූදානම්"
+                      : locale === "ta"
+                        ? "USB ஸ்கேனர் தயார்"
+                        : "USB barcode scanner ready"
+                    : locale === "si"
+                      ? "Barcode ස්කෑන් කරන්න"
+                      : locale === "ta"
+                        ? "பார்கோடை ஸ்கேன் செய்"
+                        : "Scan barcode with camera"
+                }
               >
-                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" className="h-4 w-4" stroke="currentColor" strokeWidth="1.8">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M4 7V5a1 1 0 0 1 1-1h2m10 0h2a1 1 0 0 1 1 1v2M4 17v2a1 1 0 0 0 1 1h2m10 0h2a1 1 0 0 0 1-1v-2M8 8v8m3-8v8m3-8v8m3-8v8" />
-                </svg>
-                {locale === "si" ? "ස්කෑන්" : locale === "ta" ? "ஸ்கேன்" : "Scan"}
+                {isDesktopPc ? (
+                  <>
+                    <span className={`h-2 w-2 rounded-full ${lastHardwareScan ? "bg-white" : "bg-emerald-500"}`} />
+                    {lastHardwareScan
+                      ? `✓ ${lastHardwareScan}`
+                      : locale === "si"
+                        ? "USB ස්කෑනරය සූදානම්"
+                        : locale === "ta"
+                          ? "USB ஸ்கேனர் தயார்"
+                          : "USB Scanner Ready"}
+                  </>
+                ) : (
+                  <>
+                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" className="h-4 w-4" stroke="currentColor" strokeWidth="1.8">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M4 7V5a1 1 0 0 1 1-1h2m10 0h2a1 1 0 0 1 1 1v2M4 17v2a1 1 0 0 0 1 1h2m10 0h2a1 1 0 0 0 1-1v-2M8 8v8m3-8v8m3-8v8m3-8v8" />
+                    </svg>
+                    {locale === "si" ? "ස්කෑන්" : locale === "ta" ? "ஸ்கேன்" : "Scan"}
+                  </>
+                )}
               </button>
               </div>
               <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
@@ -1206,7 +1481,16 @@ export function AtomicRetailSalesPageV2() {
                 <button type="button" onClick={toggleGroceryTestMode} disabled={!canWrite || !testModeReady} aria-pressed={testMode} className={`inline-flex h-12 items-center justify-center rounded-2xl border px-3 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-50 ${testMode ? "border-amber-300 bg-amber-100 text-amber-900 hover:bg-amber-200" : "border-amber-200 bg-white/75 text-amber-800 hover:bg-amber-50"}`}>{testMode ? testCopy.toggleOff : testCopy.toggleOn}</button>
                 {testMode && <button type="button" onClick={() => setShowTestBills((current) => !current)} className="inline-flex h-12 items-center justify-center rounded-2xl border border-amber-200 bg-white/85 px-3 text-xs font-bold text-amber-900 transition hover:bg-amber-50">{testCopy.history} · {testBills.length}</button>}
                 {!testMode && (
-                <button type="button" onClick={() => void saveCurrentDraft()} disabled={draftSaving || lines.length === 0 || !canWrite} title={lines.length === 0 ? (locale === "si" ? "සුරැකීමට පෙර බිල්පතට භාණ්ඩ එක් කරන්න" : locale === "ta" ? "சேமிப்பதற்கு முன் பொருட்களை சேர்க்கவும்" : "Add products before holding a bill") : undefined} className="inline-flex h-12 items-center justify-center rounded-2xl border border-slate-200 bg-white/90 px-3 text-xs font-bold text-slate-700 transition hover:border-teal-200 hover:bg-white disabled:cursor-not-allowed disabled:opacity-50">{draftSaving ? (locale === "si" ? "සුරකිමින්…" : locale === "ta" ? "சேமிக்கிறது…" : "Saving…") : grocery("holdBill")}</button>
+                <button
+                  type="button"
+                  onClick={() => holdAndServeNextCustomer()}
+                  disabled={lines.length === 0 || !canWrite}
+                  title={lines.length === 0 ? (locale === "si" ? "සුරැකීමට පෙර බිල්පතට භාණ්ඩ එක් කරන්න" : locale === "ta" ? "சேமிப்பதற்கு முன் பொருட்களை சேர்க்கவும்" : "Add products before holding a bill") : "F4"}
+                  className="inline-flex h-12 items-center justify-center gap-1 rounded-2xl border border-amber-200 bg-amber-50/90 px-3 text-xs font-bold text-amber-900 transition hover:border-amber-300 hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <span>⏸</span>
+                  {locale === "si" ? "රඳවා ඊළඟට" : locale === "ta" ? "நிறுத்தி அடுத்து" : "Hold & Next"}
+                </button>
                 )}
 {!testMode && (
                 <button type="button" onClick={() => void openHeldBills()} disabled={draftSaving || !canWrite} className="inline-flex h-12 items-center justify-center rounded-2xl border border-slate-200 bg-white/90 px-3 text-xs font-bold text-slate-700 transition hover:border-blue-200 hover:bg-white disabled:cursor-not-allowed disabled:opacity-50">{grocery("recallBill")}</button>
@@ -1237,6 +1521,74 @@ export function AtomicRetailSalesPageV2() {
                 <Link href="/stock" className="col-span-2 inline-flex h-10 items-center justify-center rounded-xl border border-blue-100 bg-white/75 px-3 text-xs font-bold text-blue-700 transition hover:bg-white sm:col-span-1 sm:h-12">{grocery("inventory")}</Link>
               </div>
             </div>
+
+            {isDesktopPc && pcScannerBannerOpen && (
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-200 bg-emerald-50/95 px-4 py-2.5 text-xs text-emerald-950">
+                <div className="flex items-center gap-2">
+                  <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
+                  <span className="font-bold">
+                    {locale === "si"
+                      ? "Zebra / USB ස්කෑනරය ස්වයංක්‍රීයව සම්බන්ධයි — ඕනෑම භාණ්ඩයක් ස්කෑනරය ඉදිරියෙන් අල්ලන්න."
+                      : locale === "ta"
+                        ? "Zebra / USB ஸ்கேனர் தானாக இணைக்கப்பட்டுள்ளது — எந்தப் பொருளையும் ஸ்கேனர் முன் காட்டவும்."
+                        : "Zebra / USB Barcode Scanner is connected automatically — just wave any item in front of your scanner."}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPcScannerBannerOpen(false);
+                      setBarcodeScannerOpen(true);
+                    }}
+                    className="rounded-lg border border-emerald-300 bg-white px-2.5 py-1 text-[11px] font-bold text-emerald-800 hover:bg-emerald-100"
+                  >
+                    {locale === "si" ? "Webcam භාවිතා කරන්න" : locale === "ta" ? "Webcam பயன்படுத்து" : "Use Webcam Instead"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPcScannerBannerOpen(false)}
+                    className="rounded-lg px-2 py-1 text-[11px] font-bold text-emerald-700 hover:bg-emerald-100"
+                  >
+                    ✕
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {!testMode && parkedBills.length > 0 && (
+              <div className="mt-3 flex flex-wrap items-center gap-2 rounded-2xl border border-amber-200 bg-amber-50/90 px-3.5 py-2.5">
+                <span className="text-[11px] font-extrabold uppercase tracking-wider text-amber-900">
+                  ⏸ {locale === "si" ? "රඳවාගත් පාරිභෝගිකයන්" : locale === "ta" ? "நிறுத்திய வாடிக்கையாளர்கள்" : "Held Customers"} ({parkedBills.length}):
+                </span>
+                {parkedBills.map((pb) => (
+                  <div
+                    key={pb.id}
+                    className="inline-flex items-center overflow-hidden rounded-xl border border-amber-300 bg-white shadow-sm"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => resumeParkedBill(pb)}
+                      className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-slate-900 transition hover:bg-amber-100"
+                    >
+                      <span>{pb.label}</span>
+                      <span className="rounded-md bg-amber-100 px-1.5 py-0.5 font-mono text-[11px] font-extrabold text-amber-900">
+                        {formatLkr(pb.total)}
+                      </span>
+                      <span className="text-[10px] text-slate-500">({pb.itemCount})</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => discardParkedBill(pb.id)}
+                      aria-label={`Remove ${pb.label}`}
+                      className="border-l border-amber-200 px-2 py-1.5 text-xs font-bold text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
           </section>
         ) : <ProPageHeader
           eyebrow={org.sector === "pharmacy" ? (si ? "ආරක්ෂිත Pharmacy POS" : "Protected Pharmacy POS") : t("sales.pos_eyebrow")}
