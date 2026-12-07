@@ -2423,7 +2423,7 @@ export function AtomicRetailSalesPageV2() {
               </span>
             </div>
             <span className="text-[11px] font-semibold text-slate-400">
-              F2 Search · F3 Weight · F4 Hold · Del / Ctrl+⌫ Remove · F8 Cash · F9 Complete
+              F2 Search · F3 Weight · F4 Hold · Del / Ctrl+Bksp Remove · F8 Cash · F9 Complete
             </span>
           </section>
         ) : (
@@ -2478,14 +2478,68 @@ export function AtomicRetailSalesPageV2() {
             )}
           </section>
         ) : (
-          <section className={`mt-4 grid gap-5 ${groceryPos ? "grid-cols-1" : "xl:grid-cols-[1.45fr_0.85fr]"}`}>
-            <div className="min-w-0 space-y-4">
+          <section className={`mt-3 grid gap-5 ${groceryPos ? "grid-cols-1" : "xl:grid-cols-[1.45fr_0.85fr]"}`}>
+            <div className="min-w-0 space-y-3">
+              {groceryPos ? (
+                <div className="flex min-w-0 items-center gap-2">
+                  {categoryScrollState.canScrollLeft && (
+                    <button
+                      type="button"
+                      aria-label={locale === "si" ? "පෙර කාණ්ඩ" : locale === "ta" ? "முந்தைய வகைகள்" : "Previous categories"}
+                      title={locale === "si" ? "පෙර කාණ්ඩ" : locale === "ta" ? "முந்தைய வகைகள்" : "Previous categories"}
+                      aria-controls="grocery-pos-category-strip"
+                      onClick={() => categoryScrollerRef.current?.scrollBy({ left: -240, behavior: "smooth" })}
+                      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-blue-100 bg-white text-sm font-bold text-blue-700 shadow-sm transition hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-blue-200"
+                    >
+                      <span aria-hidden="true">←</span>
+                    </button>
+                  )}
+                  <div
+                    id="grocery-pos-category-strip"
+                    ref={categoryScrollerRef}
+                    onScroll={updateCategoryScrollState}
+                    tabIndex={categoryScrollState.canScrollLeft || categoryScrollState.canScrollRight ? 0 : undefined}
+                    className="flex min-w-0 flex-1 gap-2 overflow-x-auto overscroll-x-contain py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => { setCategoryFilter("all"); setResultLimit(30); }}
+                      className={`shrink-0 rounded-xl px-3 py-1.5 text-xs font-bold transition ${categoryFilter === "all" ? "bg-gradient-to-r from-blue-600 to-violet-600 text-white shadow-sm shadow-blue-200" : "border border-slate-200 bg-white text-slate-600 hover:border-blue-200"}`}
+                    >
+                      {grocery("allProducts")} <span className="opacity-70">{inStock.length}</span>
+                    </button>
+                    {categories.map((category) => (
+                      <button
+                        key={category.name}
+                        type="button"
+                        onClick={() => { setCategoryFilter(category.name); setResultLimit(30); }}
+                        className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition ${categoryFilter === category.name ? "bg-gradient-to-r from-blue-600 to-violet-600 text-white shadow-sm shadow-blue-200" : "border border-slate-200 bg-white text-slate-600 hover:border-blue-200"}`}
+                      >
+                        <GroceryCategoryArt label={category.name} className="h-4 w-4" />
+                        {groceryCategoryLabel(category.name, locale)} <span className="opacity-70">{category.count}</span>
+                      </button>
+                    ))}
+                  </div>
+                  {categoryScrollState.canScrollRight && (
+                    <button
+                      type="button"
+                      aria-label={locale === "si" ? "තවත් කාණ්ඩ" : locale === "ta" ? "மேலும் வகைகள்" : "More categories"}
+                      title={locale === "si" ? "තවත් කාණ්ඩ" : locale === "ta" ? "மேலும் வகைகள்" : "More categories"}
+                      aria-controls="grocery-pos-category-strip"
+                      onClick={() => categoryScrollerRef.current?.scrollBy({ left: 240, behavior: "smooth" })}
+                      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-blue-100 bg-white text-sm font-bold text-blue-700 shadow-sm transition hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-blue-200"
+                    >
+                      <span aria-hidden="true">→</span>
+                    </button>
+                  )}
+                </div>
+              ) : (
               <ProCard
                 title={t("sales.products_title")}
                 eyebrow={t("sales.fast_checkout_eyebrow")}
-                action={<ProBadge tone="emerald">{inStock.length} {groceryPos ? grocery("available") : "available"}</ProBadge>}
+                action={<ProBadge tone="emerald">{inStock.length} available</ProBadge>}
               >
-                {!groceryPos && <div className="relative">
+                <div className="relative">
                   <input
                     type="search"
                     value={search}
@@ -2510,64 +2564,31 @@ export function AtomicRetailSalesPageV2() {
                           ? (si ? "Barcode scan කරන්න හෝ භාණ්ඩය, brand හෝ code සොයන්න…" : "Scan barcode or search product, brand or code…")
                           : t("sales.search_placeholder")
                     }
-                    className={`h-12 w-full rounded-xl border px-4 text-sm font-semibold text-slate-900 outline-none transition placeholder:text-slate-400 focus:bg-white ${groceryPos ? "border-blue-100 bg-blue-50/55 focus:border-blue-400 focus:ring-4 focus:ring-blue-100" : "border-slate-200 bg-slate-50 focus:border-teal-300 focus:ring-4 focus:ring-teal-100"}`}
+                    className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 text-sm font-semibold text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-teal-300 focus:bg-white focus:ring-4 focus:ring-teal-100"
                   />
-                </div>}
+                </div>
 
                 {fastRetail && (
-                  <div className={`flex min-w-0 items-center gap-2 ${groceryPos ? "" : "mt-3"}`}>
-                    {groceryPos && categoryScrollState.canScrollLeft && (
-                      <button
-                        type="button"
-                        aria-label={locale === "si" ? "පෙර කාණ්ඩ" : locale === "ta" ? "முந்தைய வகைகள்" : "Previous categories"}
-                        title={locale === "si" ? "පෙර කාණ්ඩ" : locale === "ta" ? "முந்தைய வகைகள்" : "Previous categories"}
-                        aria-controls="grocery-pos-category-strip"
-                        onClick={() => categoryScrollerRef.current?.scrollBy({ left: -240, behavior: "smooth" })}
-                        className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-blue-100 bg-white text-sm font-bold text-blue-700 shadow-sm transition hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-blue-200"
-                      >
-                        <span aria-hidden="true">←</span>
-                      </button>
-                    )}
-                    <div
-                      id={groceryPos ? "grocery-pos-category-strip" : undefined}
-                      ref={groceryPos ? categoryScrollerRef : undefined}
-                      onScroll={groceryPos ? updateCategoryScrollState : undefined}
-                      tabIndex={groceryPos && (categoryScrollState.canScrollLeft || categoryScrollState.canScrollRight) ? 0 : undefined}
-                      className={groceryPos
-                        ? "flex min-w-0 flex-1 gap-2 overflow-x-auto overscroll-x-contain pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-                        : "flex min-w-0 flex-1 gap-2 overflow-x-auto overscroll-x-contain pb-2 [scrollbar-width:thin] [scrollbar-color:#94a3b8_#e2e8f0] [&::-webkit-scrollbar]:h-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-slate-400 [&::-webkit-scrollbar-track]:rounded-full [&::-webkit-scrollbar-track]:bg-slate-200"}
-                    >
+                  <div className="mt-3 flex min-w-0 items-center gap-2">
+                    <div className="flex min-w-0 flex-1 gap-2 overflow-x-auto overscroll-x-contain pb-2 [scrollbar-width:thin] [scrollbar-color:#94a3b8_#e2e8f0] [&::-webkit-scrollbar]:h-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-slate-400 [&::-webkit-scrollbar-track]:rounded-full [&::-webkit-scrollbar-track]:bg-slate-200">
                       <button
                         type="button"
                         onClick={() => { setCategoryFilter("all"); setResultLimit(30); }}
-                        className={`shrink-0 rounded-xl px-3 py-2 text-xs font-bold ${categoryFilter === "all" ? groceryPos ? "bg-gradient-to-r from-blue-600 to-violet-600 text-white shadow-md shadow-blue-200" : "bg-teal-600 text-white" : "border border-slate-200 bg-white text-slate-600"}`}
+                        className={`shrink-0 rounded-xl px-3 py-2 text-xs font-bold ${categoryFilter === "all" ? "bg-teal-600 text-white" : "border border-slate-200 bg-white text-slate-600"}`}
                       >
-                        {groceryPos ? grocery("allProducts") : si ? "සියල්ල" : "All"} <span className="opacity-70">{inStock.length}</span>
+                        {si ? "සියල්ල" : "All"} <span className="opacity-70">{inStock.length}</span>
                       </button>
                       {categories.map((category) => (
                         <button
                           key={category.name}
                           type="button"
                           onClick={() => { setCategoryFilter(category.name); setResultLimit(30); }}
-                          className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold ${categoryFilter === category.name ? groceryPos ? "bg-gradient-to-r from-blue-600 to-violet-600 text-white shadow-md shadow-blue-200" : "bg-teal-600 text-white" : "border border-slate-200 bg-white text-slate-600"}`}
+                          className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold ${categoryFilter === category.name ? "bg-teal-600 text-white" : "border border-slate-200 bg-white text-slate-600"}`}
                         >
-                          {groceryPos && <GroceryCategoryArt label={category.name} className="h-5 w-5" />}
-                          {groceryPos ? groceryCategoryLabel(category.name, locale) : category.name} <span className="opacity-70">{category.count}</span>
+                          {category.name} <span className="opacity-70">{category.count}</span>
                         </button>
                       ))}
                     </div>
-                    {groceryPos && categoryScrollState.canScrollRight && (
-                      <button
-                        type="button"
-                        aria-label={locale === "si" ? "තවත් කාණ්ඩ" : locale === "ta" ? "மேலும் வகைகள்" : "More categories"}
-                        title={locale === "si" ? "තවත් කාණ්ඩ" : locale === "ta" ? "மேலும் வகைகள்" : "More categories"}
-                        aria-controls="grocery-pos-category-strip"
-                        onClick={() => categoryScrollerRef.current?.scrollBy({ left: 240, behavior: "smooth" })}
-                        className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-blue-100 bg-white text-sm font-bold text-blue-700 shadow-sm transition hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-blue-200"
-                      >
-                        <span aria-hidden="true">→</span>
-                      </button>
-                    )}
                   </div>
                 )}
 
@@ -2586,11 +2607,12 @@ export function AtomicRetailSalesPageV2() {
                   </div>
                 )}
               </ProCard>
+              )}
 
                 {filtered.length === 0 ? (
                   <ProCard><ProEmptyState title={groceryPos ? categoryFilter === "all" ? grocery("noMatchingProducts") : grocery("emptyCategory") : t("sales.no_match")} description={groceryPos ? grocery("emptyCategoryHint") : t("sales.search_no_match_desc")} /></ProCard>
               ) : (
-                <div className={fastRetail ? groceryPos ? "grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3" : "grid gap-2 md:grid-cols-2 2xl:grid-cols-3" : "grid gap-3 md:grid-cols-2"}>
+                <div className={fastRetail ? groceryPos ? "grid gap-3 sm:grid-cols-2 2xl:grid-cols-3" : "grid gap-2 md:grid-cols-2 2xl:grid-cols-3" : "grid gap-3 md:grid-cols-2"}>
                   {visibleProducts.map((product) => {
                     const qty = cart[product.id] ?? 0;
                     const selected = qty > 0;
@@ -2602,35 +2624,32 @@ export function AtomicRetailSalesPageV2() {
                     return (
                       <article
                         key={product.id}
-                        className={`min-w-0 overflow-hidden rounded-2xl border bg-white transition ${groceryPos ? "shadow-[0_6px_18px_rgba(15,23,42,0.05)] hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-[0_12px_22px_rgba(37,99,235,0.11)]" : "p-4"} ${selected ? "border-teal-300 ring-2 ring-teal-100" : "border-slate-200 hover:border-teal-200"}`}
+                        className={`flex min-w-0 flex-col justify-between overflow-hidden rounded-2xl border bg-white transition ${groceryPos ? "shadow-[0_4px_14px_rgba(15,23,42,0.04)] hover:-translate-y-0.5 hover:border-teal-300 hover:shadow-[0_10px_22px_rgba(15,23,42,0.08)]" : "p-4"} ${selected ? "border-teal-400 ring-2 ring-teal-100" : "border-slate-200/90"}`}
                       >
+                        <div>
                         {groceryPos && hasPhoto && (
-                          <div className="relative h-20 overflow-hidden border-b border-slate-100 bg-[radial-gradient(circle_at_50%_30%,#ffffff_0%,#eff6ff_62%,#eef2ff_100%)]">
+                          <div className="relative h-20 overflow-hidden border-b border-slate-100 bg-slate-50">
                             <GroceryProductArt name={product.name} sku={product.sku} barcode={typeof product.customFields.barcode === "string" ? product.customFields.barcode : undefined} category={product.category} imageUrl={typeof product.customFields.imageUrl === "string" ? product.customFields.imageUrl : undefined} className="h-full w-full" />
-                            <span className="absolute left-2 top-1.5 max-w-[calc(100%-1rem)] truncate rounded-full bg-white/90 px-2 py-0.5 text-[9px] font-bold text-slate-600 shadow-sm" title={groceryCategoryLabel(product.category, locale) || "Grocery"}>{groceryCategoryLabel(product.category, locale) || "Grocery"}</span>
                           </div>
                         )}
-                        <div className={`${groceryPos ? "space-y-1.5 p-2.5" : "flex items-start justify-between gap-3"}`}>
-                          {groceryPos && !hasPhoto && (
-                            <div className="flex items-center justify-between gap-1.5">
-                              <span className="max-w-[70%] truncate rounded-full bg-slate-100 px-2 py-0.5 text-[9px] font-bold text-slate-600" title={groceryCategoryLabel(product.category, locale) || "Grocery"}>
-                                {groceryCategoryLabel(product.category, locale) || "Grocery"}
-                              </span>
-                              <span className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-bold ${product.stockQty <= (product.reorderLevel ?? 0) ? "bg-amber-100 text-amber-800" : "bg-emerald-50 text-emerald-700"}`}>
-                                {product.stockQty} {grocery("inStock")}
-                              </span>
-                            </div>
-                          )}
+                        <div className={`${groceryPos ? "p-3" : "flex items-start justify-between gap-3"}`}>
                           <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-1.5">
                               <h2 className={`text-sm font-bold text-slate-950 ${groceryPos ? "line-clamp-2 break-normal leading-5 [overflow-wrap:normal]" : "truncate"}`}>{groceryPos ? groceryProductLabel(product, locale) : product.name}</h2>
                               {conditionRelevant && <ProductConditionBadge condition={product.condition} />}
                               {rx && <ProBadge tone="amber">Rx</ProBadge>}
                             </div>
-                            <p className={`mt-0.5 text-[11px] font-semibold text-slate-500 ${groceryPos ? "break-normal leading-4 [overflow-wrap:normal]" : ""}`}>
-                              {groceryPos
-                                ? groceryUnitLabel(product.customFields.unitVariant ?? product.customFields.unit ?? "1 unit", locale)
-                                : <>{product.sku ? `${product.sku} · ` : ""}{product.category || "General"}</>}
+                            <p className={`mt-1 text-xs font-medium text-slate-500 ${groceryPos ? "flex items-center justify-between gap-2" : ""}`}>
+                              {groceryPos ? (
+                                <>
+                                  <span className="truncate">{groceryUnitLabel(product.customFields.unitVariant ?? product.customFields.unit ?? "1 unit", locale)}</span>
+                                  <span className={`shrink-0 text-[11px] font-bold ${product.stockQty <= (product.reorderLevel ?? 0) ? "text-amber-700" : "text-emerald-700"}`}>
+                                    {product.stockQty} {grocery("inStock")}
+                                  </span>
+                                </>
+                              ) : (
+                                <>{product.sku ? `${product.sku} · ` : ""}{product.category || "General"}</>
+                              )}
                             </p>
                             {org.sector === "pharmacy" && (
                               <p className="mt-1 line-clamp-2 text-[11px] leading-4 text-slate-500">
@@ -2639,20 +2658,15 @@ export function AtomicRetailSalesPageV2() {
                               </p>
                             )}
                           </div>
-                          {(!groceryPos || hasPhoto) && (
-                            <div className={groceryPos ? "" : "shrink-0 text-right"}>
-                              {groceryPos ? (
-                                <p className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold leading-4 [overflow-wrap:normal] ${product.stockQty <= (product.reorderLevel ?? 0) ? "bg-amber-100 text-amber-800" : "bg-emerald-50 text-emerald-700"}`}>{product.stockQty} {grocery("inStock")}</p>
-                              ) : (
-                                <>
-                                  <p className="text-sm font-bold text-slate-950">{formatLkr(unitPrice)}</p>
-                                  <p className="mt-1 text-[10px] font-semibold text-slate-400">{product.stockQty} in stock</p>
-                                </>
-                              )}
+                          {!groceryPos && (
+                            <div className="shrink-0 text-right">
+                              <p className="text-sm font-bold text-slate-950">{formatLkr(unitPrice)}</p>
+                              <p className="mt-1 text-[10px] font-semibold text-slate-400">{product.stockQty} in stock</p>
                             </div>
                           )}
                         </div>
-                        <div className={`flex items-center justify-between gap-2 ${groceryPos ? "border-t border-slate-100 px-2.5 py-2" : "mt-4"}`}>
+                        </div>
+                        <div className={`flex items-center justify-between gap-2 ${groceryPos ? "border-t border-slate-100 px-3 py-2" : "mt-4"}`}>
                           {groceryPos ? (
                             <>
                               <span className="font-mono text-sm font-extrabold text-slate-950">{formatLkr(unitPrice)}</span>
@@ -3195,7 +3209,9 @@ export function AtomicRetailSalesPageV2() {
                           className={`truncate rounded-lg border px-1 py-1.5 text-[11px] font-bold transition ${payment === method ? "border-teal-400 bg-teal-50 text-teal-800 ring-1 ring-teal-200" : "border-slate-200 bg-white text-slate-600 hover:border-teal-200"}`}
                           title={paymentLabel(t, method)}
                         >
-                          {paymentLabel(t, method)}
+                          {method === "bank_transfer"
+                            ? (locale === "si" ? "බැංකු" : locale === "ta" ? "வங்கி" : "Bank")
+                            : paymentLabel(t, method)}
                         </button>
                       ))}
                     </div>
@@ -3256,41 +3272,40 @@ export function AtomicRetailSalesPageV2() {
                   )}
 
                   {cashTenderPreview > 0 && netTotal > 0 && (
-                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-                      <div className="mb-3 flex items-center justify-between text-xs font-bold text-slate-500">
-                        <span>{si ? "Cash කොටස" : locale === "ta" ? "பணப் பகுதி" : "Cash portion"}</span>
-                        <span className="font-mono text-slate-800">{formatLkr(cashTenderPreview)}</span>
-                      </div>
-                      <label className="flex items-center justify-between gap-3 text-sm font-bold text-slate-700">
-                        <span>{t("sales.cash_received")}</span>
+                    <div className="rounded-xl border border-slate-200 bg-slate-50/90 px-3 py-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <label htmlFor="pos-cash-received" className="text-xs font-bold text-slate-700">
+                          {t("sales.cash_received")}
+                        </label>
                         <input
                           id="pos-cash-received"
                           type="number"
                           min={0}
                           step="any"
+                          placeholder={String(cashTenderPreview)}
                           value={cashReceived}
                           onChange={(event) => setCashReceived(event.target.value === "" ? "" : Number(event.target.value))}
-                          className="w-36 rounded-lg border border-slate-200 bg-white px-3 py-2 text-right font-mono text-base font-extrabold text-slate-950 outline-none focus:border-teal-400 focus:ring-2 focus:ring-teal-100"
+                          className="h-8 w-28 rounded-lg border border-slate-200 bg-white px-2.5 text-right font-mono text-sm font-extrabold text-slate-950 outline-none [appearance:textfield] focus:border-teal-400 focus:ring-2 focus:ring-teal-100 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                         />
-                      </label>
-                      <div className="mt-3 flex flex-wrap gap-1.5">
+                      </div>
+                      <div className="mt-1.5 flex flex-wrap gap-1">
                         <button
                           type="button"
                           onClick={() => setCashReceived(cashTenderPreview)}
-                          className={`rounded-lg border px-2.5 py-1.5 text-xs font-extrabold transition ${
+                          className={`rounded-md border px-2 py-1 text-[11px] font-extrabold transition ${
                             cashReceived === cashTenderPreview
                               ? "border-teal-600 bg-teal-600 text-white"
                               : "border-teal-200 bg-teal-50 text-teal-800 hover:bg-teal-100"
                           }`}
                         >
-                          {si ? "නිවැරදි මුදල" : locale === "ta" ? "சரியான தொகை" : "Exact"}
+                          {si ? "නිවැරදි" : locale === "ta" ? "சரி" : "Exact"}
                         </button>
-                        {[100, 500, 1000, 2000, 5000].map((note) => (
+                        {[500, 1000, 2000, 5000].map((note) => (
                           <button
                             key={note}
                             type="button"
                             onClick={() => setCashReceived(note)}
-                            className={`rounded-lg border px-2.5 py-1.5 font-mono text-xs font-bold transition ${
+                            className={`rounded-md border px-2 py-1 font-mono text-[11px] font-bold transition ${
                               cashReceived === note
                                 ? "border-slate-900 bg-slate-900 text-white"
                                 : "border-slate-200 bg-white text-slate-700 hover:border-teal-300 hover:bg-teal-50"
@@ -3302,16 +3317,16 @@ export function AtomicRetailSalesPageV2() {
                       </div>
                       {cashReceived !== "" && (
                         Number(cashReceived) >= cashTenderPreview ? (
-                          <div className="mt-3 flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-emerald-900">
-                            <span className="text-xs font-extrabold uppercase tracking-wide">{t("sales.change_due")}</span>
-                            <span className="font-mono text-xl font-black">{formatLkr(changeDue)}</span>
+                          <div className="mt-2 flex items-center justify-between rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-emerald-900">
+                            <span className="text-[11px] font-extrabold uppercase tracking-wide">{t("sales.change_due")}</span>
+                            <span className="font-mono text-base font-black">{formatLkr(changeDue)}</span>
                           </div>
                         ) : (
-                          <div className="mt-3 flex items-center justify-between rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-amber-900">
-                            <span className="text-xs font-bold">
+                          <div className="mt-2 flex items-center justify-between rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-amber-900">
+                            <span className="text-[11px] font-bold">
                               {si ? "තව අවශ්‍යයි" : locale === "ta" ? "மீதம் தேவை" : "Short by"}
                             </span>
-                            <span className="font-mono text-base font-extrabold">
+                            <span className="font-mono text-sm font-extrabold">
                               {formatLkr(Math.max(0, cashTenderPreview - Number(cashReceived)))}
                             </span>
                           </div>
