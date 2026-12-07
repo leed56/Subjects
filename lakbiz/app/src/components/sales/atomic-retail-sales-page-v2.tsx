@@ -1971,39 +1971,43 @@ export function AtomicRetailSalesPageV2() {
 {!testMode && (
                 <button type="button" onClick={() => void openHeldBills()} disabled={draftSaving || !canWrite} className="inline-flex h-12 items-center justify-center rounded-2xl border border-slate-200 bg-white/90 px-3 text-xs font-bold text-slate-700 transition hover:border-blue-200 hover:bg-white disabled:cursor-not-allowed disabled:opacity-50">{grocery("recallBill")}</button>
                 )}
-                <button
-                  type="button"
-                  onClick={() => setGrindingOpen(true)}
-                  disabled={!canWrite}
-                  className="inline-flex h-12 items-center justify-center gap-1.5 rounded-2xl border border-amber-200 bg-amber-50/90 px-3 text-xs font-bold text-amber-900 transition hover:border-amber-300 hover:bg-amber-100 disabled:opacity-50"
-                >
-                  <span aria-hidden="true">⚙️</span>
-                  {locale === "si" ? "ඇඹරුම්" : locale === "ta" ? "அரைவை" : "Grinding"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setCashShiftOpen(true)}
-                  className={`inline-flex h-12 items-center justify-center gap-1.5 rounded-2xl border px-3 text-xs font-bold transition ${
-                    activeShift
-                      ? "border-emerald-300 bg-emerald-50 text-emerald-900 hover:bg-emerald-100"
-                      : "border-slate-200 bg-white/90 text-slate-700 hover:border-teal-200 hover:bg-white"
-                  }`}
-                >
-                  <span className={`h-2 w-2 rounded-full ${activeShift ? "bg-emerald-500" : "bg-slate-400"}`} />
-                  {activeShift
-                    ? locale === "si"
-                      ? "මුරය විවෘතයි"
-                      : locale === "ta"
-                        ? "ஷிப்ட் திறந்தது"
-                        : "Shift Open"
-                    : locale === "si"
-                      ? "මුදල් මුරය"
-                      : locale === "ta"
-                        ? "பண ஷிப்ட்"
-                        : "Cash Shift"}
-                </button>
-                <button type="button" onClick={() => document.getElementById("grocery-pos-search")?.focus()} className="inline-flex h-12 items-center justify-center rounded-2xl border border-violet-100 bg-violet-50/90 px-3 text-xs font-bold text-violet-700 transition hover:bg-violet-100">{grocery("priceCheck")}</button>
-                <Link href="/stock" className="col-span-2 inline-flex h-10 items-center justify-center rounded-xl border border-blue-100 bg-white/75 px-3 text-xs font-bold text-blue-700 transition hover:bg-white sm:col-span-1 sm:h-12">{grocery("inventory")}</Link>
+                <details className="relative min-w-0">
+                  <summary className="flex h-12 w-full cursor-pointer list-none items-center justify-center gap-1.5 rounded-2xl border border-slate-200 bg-white/90 px-3 text-xs font-bold text-slate-700 transition hover:border-teal-200 hover:bg-white [&::-webkit-details-marker]:hidden sm:w-auto">
+                    <span aria-hidden="true" className="text-base leading-none">⋯</span>
+                    {locale === "si" ? "තවත්" : locale === "ta" ? "மேலும்" : "More"}
+                  </summary>
+                  <div className="absolute right-0 top-full z-40 mt-2 flex w-56 flex-col gap-1 rounded-2xl border border-slate-200 bg-white p-2 shadow-xl">
+                    <button
+                      type="button"
+                      onClick={(event) => {
+                        setGrindingOpen(true);
+                        event.currentTarget.closest("details")?.removeAttribute("open");
+                      }}
+                      disabled={!canWrite}
+                      className="inline-flex min-h-11 items-center gap-2 rounded-xl px-3 text-left text-xs font-bold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
+                    >
+                      <span aria-hidden="true">⚙️</span>
+                      {locale === "si" ? "ඇඹරුම්" : locale === "ta" ? "அரைவை" : "Grinding"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(event) => {
+                        document.getElementById("grocery-pos-search")?.focus();
+                        event.currentTarget.closest("details")?.removeAttribute("open");
+                      }}
+                      className="inline-flex min-h-11 items-center rounded-xl px-3 text-left text-xs font-bold text-slate-700 transition hover:bg-slate-50"
+                    >
+                      {grocery("priceCheck")}
+                    </button>
+                    <Link
+                      href="/stock"
+                      onClick={(event) => event.currentTarget.closest("details")?.removeAttribute("open")}
+                      className="inline-flex min-h-11 items-center rounded-xl px-3 text-xs font-bold text-slate-700 transition hover:bg-slate-50"
+                    >
+                      {grocery("inventory")}
+                    </Link>
+                  </div>
+                </details>
               </div>
             </div>
 
