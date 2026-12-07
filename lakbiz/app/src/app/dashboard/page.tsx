@@ -262,6 +262,13 @@ export default function DashboardPage() {
   // combined totals equal the plain sales totals for every non-Jobs org.
   const combinedTodayRevenue = stats.todaySales + todayJobsRevenue;
   const combinedTodayProfit = stats.todayProfit + todayJobsProfit;
+  const todaySalesList = data.sales.filter((s) => s.date.startsWith(todayKey));
+  const todayCashTotal = todaySalesList
+    .filter((s) => s.paymentMethod === "cash")
+    .reduce((sum, s) => sum + s.total, 0);
+  const todayDigitalTotal = todaySalesList
+    .filter((s) => s.paymentMethod === "card" || s.paymentMethod === "bank_transfer" || s.paymentMethod === "mixed")
+    .reduce((sum, s) => sum + s.total, 0);
 
   const handleReset = async () => {
     if (resetting || isReadOnly) return;
@@ -763,20 +770,86 @@ export default function DashboardPage() {
               <MetricCard
                 label={t("dash.kpi_payments_received")}
                 value={formatLkr(stats.paymentsReceivedToday)}
-                hint={t("dash.kpi_payments_count").replace("{count}", String(stats.paymentsReceivedCount))}
+                hint={
+                  todayCashTotal > 0 || todayDigitalTotal > 0
+                    ? `${tt(locale, "මුදල්", "Cash", "பணம்")} ${formatLkr(todayCashTotal)} · ${tt(locale, "බැංකු/කාඩ්", "Bank/Card", "வங்கி/அட்டை")} ${formatLkr(todayDigitalTotal)}`
+                    : t("dash.kpi_payments_count").replace("{count}", String(stats.paymentsReceivedCount))
+                }
               />
-              {canSeeJobs && (
+              {canSeeJobs ? (
                 <MetricCard
                   label={t("dash.kpi_jobs_today")}
                   value={String(stats.todayJobsCount)}
                   hint={t("dash.kpi_jobs_breakdown").replace("{completed}", String(stats.todayJobsCompletedCount)).replace("{remaining}", String(stats.todayJobsRemainingCount))}
                   tone={stats.todayJobsUnassignedCount > 0 ? "warning" : "default"}
                 />
+              ) : canSeeFinancials ? (
+                <MetricCard
+                  label={tt(locale, "අයවිය යුතු (ණය)", "To Collect (Naya)", "வசூலிக்க (கடன்)")}
+                  value={formatLkr(stats.creditOutstanding)}
+                  hint={`${tt(locale, "සැපයුම්කරු ණය", "To Pay", "செலுத்த")}: ${formatLkr(stats.payableOutstanding)}`}
+                  tone={stats.creditOutstanding > 0 ? "warning" : "positive"}
+                />
+              ) : (
+                <MetricCard
+                  label={t("dash.low_stock")}
+                  value={String(stats.lowStockCount)}
+                  hint={t("nav.stock")}
+                  tone={stats.lowStockCount > 0 ? "warning" : "default"}
+                />
               )}
             </div>
             )
           }
         />
+
+        {/* Indian-style 1-Tap Owner Quick Action Bar */}
+        {!textileNoTransactions && (
+          <div className="mb-4 flex flex-wrap items-center gap-2">
+            <Link
+              href="/sales"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-teal-600 px-3.5 py-2 text-xs font-extrabold text-white shadow-sm transition hover:bg-teal-700"
+            >
+              <span>+ {tt(locale, "නව බිල (POS)", "New Bill (POS)", "புதிய பில் (POS)")}</span>
+            </Link>
+            <Link
+              href="/stock"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-800 shadow-sm transition hover:border-teal-300 hover:bg-teal-50/40"
+            >
+              <span>+ {tt(locale, "තොග ලබාගන්න", "Receive Stock", "சரக்கு பெறு")}</span>
+              {stats.lowStockCount > 0 && (
+                <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-black text-amber-800">
+                  {stats.lowStockCount}
+                </span>
+              )}
+            </Link>
+            <Link
+              href="/customers"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-800 shadow-sm transition hover:border-amber-300 hover:bg-amber-50/40"
+            >
+              <span>+ {tt(locale, "ණය එකතු කරන්න", "Collect Naya", "கடன் வசூலி")}</span>
+              {canSeeFinancials && stats.creditOutstanding > 0 && (
+                <span className="rounded-full bg-amber-100 px-1.5 py-0.5 font-mono text-[10px] font-black text-amber-900">
+                  {formatLkr(stats.creditOutstanding)}
+                </span>
+              )}
+            </Link>
+            {canSeeFinancials && (
+              <Link
+                href="/expenses"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-800 shadow-sm transition hover:border-slate-300 hover:bg-slate-50"
+              >
+                <span>+ {tt(locale, "වියදමක් එක් කරන්න", "Add Expense", "செலவு சேர்")}</span>
+              </Link>
+            )}
+            <Link
+              href="/reports"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-800 shadow-sm transition hover:border-teal-300 hover:bg-teal-50/40"
+            >
+              <span>{tt(locale, "වාර්තා සහ අංශ", "Reports & Departments", "அறிக்கைகள்")}</span>
+            </Link>
+          </div>
+        )}
 
         <OfflineSyncNotice />
 

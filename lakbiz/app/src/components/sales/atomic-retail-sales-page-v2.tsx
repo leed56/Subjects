@@ -311,6 +311,7 @@ export function AtomicRetailSalesPageV2() {
 
   const [cart, setCart] = useState<Record<string, number>>({});
   const [cartOrder, setCartOrder] = useState<string[]>([]);
+  const [selectedCartProductId, setSelectedCartProductId] = useState<string | null>(null);
   const [mobileCartOpen, setMobileCartOpen] = useState(false);
   const [testMode, setTestMode] = useState(false);
   const [testModeReady, setTestModeReady] = useState(false);
@@ -570,7 +571,18 @@ export function AtomicRetailSalesPageV2() {
   const hotkeyActionsRef = useRef<{
     hold: () => void;
     complete: () => void;
-  }>({ hold: () => {}, complete: () => {} });
+    removeSelected: () => void;
+    selectCartStep: (delta: -1 | 1) => void;
+    adjustSelectedQty: (delta: -1 | 1) => void;
+    openWeightForSelected: () => void;
+  }>({
+    hold: () => {},
+    complete: () => {},
+    removeSelected: () => {},
+    selectCartStep: () => {},
+    adjustSelectedQty: () => {},
+    openWeightForSelected: () => {},
+  });
 
   useHardwareBarcodeScanner({
     enabled: Boolean(ready && data && !barcodeScannerOpen && !draftDialogOpen && !cashShiftOpen && !grindingOpen && !weightDialogProduct),
@@ -605,16 +617,28 @@ export function AtomicRetailSalesPageV2() {
     return () => window.removeEventListener("resize", updateCategoryScrollState);
   }, [ready, data, productCountForCategoryScroll, groceryPos, updateCategoryScrollState]);
 
-  // PC counter hotkeys: F2 Search · F4 Hold Bill · F8 Cash Tender · F9 Complete Sale
+  // PC counter hotkeys: F2 Search · F3 Weight · F4 Hold · Del/Ctrl+Backspace Remove · ↑↓ Select · +/- Qty · F8 Cash · F9 Complete
   useEffect(() => {
     if (!ready || !data) return;
     const onCounterKeyDown = (event: KeyboardEvent) => {
       if (barcodeScannerOpen || draftDialogOpen || cashShiftOpen || grindingOpen || weightDialogProduct) return;
+      const target = event.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase() ?? "";
+      const isTextField = tag === "input" || tag === "textarea" || tag === "select" || Boolean(target?.isContentEditable);
+      const isEmptySearchBox =
+        target?.id === "grocery-pos-search" &&
+        ((target as HTMLInputElement).value ?? "").trim() === "";
+
       if (event.key === "F2") {
         event.preventDefault();
         const searchEl = document.getElementById("grocery-pos-search") as HTMLInputElement | null;
         searchEl?.focus();
         searchEl?.select();
+        return;
+      }
+      if (event.key === "F3") {
+        event.preventDefault();
+        hotkeyActionsRef.current.openWeightForSelected();
         return;
       }
       if (event.key === "F4") {
@@ -633,6 +657,40 @@ export function AtomicRetailSalesPageV2() {
       if (event.key === "F9") {
         event.preventDefault();
         hotkeyActionsRef.current.complete();
+        return;
+      }
+      if ((event.ctrlKey || event.metaKey) && event.key === "Backspace") {
+        event.preventDefault();
+        hotkeyActionsRef.current.removeSelected();
+        return;
+      }
+      if (event.key === "Delete" && (!isTextField || isEmptySearchBox)) {
+        event.preventDefault();
+        hotkeyActionsRef.current.removeSelected();
+        return;
+      }
+      if (!isTextField || isEmptySearchBox) {
+        if (event.key === "ArrowUp") {
+          event.preventDefault();
+          hotkeyActionsRef.current.selectCartStep(-1);
+          return;
+        }
+        if (event.key === "ArrowDown") {
+          event.preventDefault();
+          hotkeyActionsRef.current.selectCartStep(1);
+          return;
+        }
+      }
+      if (!isTextField) {
+        if (event.key === "+" || event.key === "=") {
+          event.preventDefault();
+          hotkeyActionsRef.current.adjustSelectedQty(1);
+          return;
+        }
+        if (event.key === "-" || event.key === "_") {
+          event.preventDefault();
+          hotkeyActionsRef.current.adjustSelectedQty(-1);
+        }
       }
     };
     window.addEventListener("keydown", onCounterKeyDown);
@@ -1138,6 +1196,9 @@ export function AtomicRetailSalesPageV2() {
     setCartOrder((current) => clamped <= 0
       ? current.filter((id) => id !== productId)
       : current.includes(productId) ? current : [...current, productId]);
+    if (clamped > 0) {
+      setSelectedCartProductId(productId);
+    }
     setPendingSaleId(null);
     if (clamped <= 0) {
       setInventoryStates((current) => {
@@ -1318,6 +1379,11 @@ export function AtomicRetailSalesPageV2() {
         : `Scanned ${barcode}, but no active product matches it. Add this code to the product in Stock.`);
   };
 
+  const activeCartLine =
+    lines.find((line) => line.product.id === selectedCartProductId) ??
+    lines[0] ??
+    null;
+
   hardwareScanHandlerRef.current = handlePosBarcodeDetected;
   hotkeyActionsRef.current = {
     hold: () => {
@@ -1329,6 +1395,41 @@ export function AtomicRetailSalesPageV2() {
       if (lines.length > 0 && !saving && !identityBlocked && canWrite) {
         void handleSale();
       }
+    },
+    removeSelected: () => {
+      if (!activeCartLine) return;
+      const idx = lines.findIndex((line) => line.product.id === activeCartLine.product.id);
+      const nextLine = lines[idx - 1] ?? lines[idx + 1] ?? null;
+      setQty(activeCartLine.product.id, 0, activeCartLine.product.stockQty);
+      setSelectedCartProductId(nextLine?.product.id ?? null);
+      setMessage(
+        locale === "si"
+          ? `${activeCartLine.product.name} බිල්පතෙන් ඉවත් කළා.`
+          : locale === "ta"
+            ? `${activeCartLine.product.name} பில்லிலிருந்து நீக்கப்பட்டது.`
+            : `Removed ${activeCartLine.product.name} from bill.`,
+      );
+    },
+    selectCartStep: (delta) => {
+      if (lines.length === 0) return;
+      const currentIdx = activeCartLine
+        ? lines.findIndex((line) => line.product.id === activeCartLine.product.id)
+        : lines.length - 1;
+      const nextIdx = Math.max(0, Math.min(lines.length - 1, currentIdx + delta));
+      setSelectedCartProductId(lines[nextIdx]?.product.id ?? null);
+    },
+    adjustSelectedQty: (delta) => {
+      if (!activeCartLine) return;
+      const nextQty = Math.max(0, Math.round((activeCartLine.qty + delta) * 1000) / 1000);
+      setQty(
+        activeCartLine.product.id,
+        nextQty,
+        testMode ? Number.MAX_SAFE_INTEGER : activeCartLine.product.stockQty,
+      );
+    },
+    openWeightForSelected: () => {
+      if (!activeCartLine || !groceryPos) return;
+      setWeightDialogProduct(activeCartLine.product);
     },
   };
 
@@ -2322,7 +2423,7 @@ export function AtomicRetailSalesPageV2() {
               </span>
             </div>
             <span className="text-[11px] font-semibold text-slate-400">
-              F2 Search · F4 Hold · F8 Cash · F9 Complete
+              F2 Search · F3 Weight · F4 Hold · Del / Ctrl+⌫ Remove · F8 Cash · F9 Complete
             </span>
           </section>
         ) : (
@@ -2489,7 +2590,7 @@ export function AtomicRetailSalesPageV2() {
                 {filtered.length === 0 ? (
                   <ProCard><ProEmptyState title={groceryPos ? categoryFilter === "all" ? grocery("noMatchingProducts") : grocery("emptyCategory") : t("sales.no_match")} description={groceryPos ? grocery("emptyCategoryHint") : t("sales.search_no_match_desc")} /></ProCard>
               ) : (
-                <div className={fastRetail ? groceryPos ? "grid gap-3 sm:grid-cols-2 2xl:grid-cols-3" : "grid gap-2 md:grid-cols-2 2xl:grid-cols-3" : "grid gap-3 md:grid-cols-2"}>
+                <div className={fastRetail ? groceryPos ? "grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3" : "grid gap-2 md:grid-cols-2 2xl:grid-cols-3" : "grid gap-3 md:grid-cols-2"}>
                   {visibleProducts.map((product) => {
                     const qty = cart[product.id] ?? 0;
                     const selected = qty > 0;
@@ -2497,25 +2598,36 @@ export function AtomicRetailSalesPageV2() {
                       groceryPos && orgRole !== "owner" && orgRole !== "manager" ? undefined : priceOverrides[product.id]);
                     const unitPrice = groceryPos && selectedPrice <= 0 ? product.sellPrice : selectedPrice;
                     const rx = org.sector === "pharmacy" && boolField(product.customFields.requiresPrescription);
+                    const hasPhoto = typeof product.customFields.imageUrl === "string" && product.customFields.imageUrl.trim().length > 0;
                     return (
                       <article
                         key={product.id}
-                        className={`min-w-0 overflow-hidden rounded-2xl border bg-white transition ${groceryPos ? "shadow-[0_10px_26px_rgba(15,23,42,0.07)] hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-[0_18px_30px_rgba(37,99,235,0.13)]" : "p-4"} ${selected ? "border-teal-300 ring-2 ring-teal-100" : "border-slate-200 hover:border-teal-200"}`}
+                        className={`min-w-0 overflow-hidden rounded-2xl border bg-white transition ${groceryPos ? "shadow-[0_6px_18px_rgba(15,23,42,0.05)] hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-[0_12px_22px_rgba(37,99,235,0.11)]" : "p-4"} ${selected ? "border-teal-300 ring-2 ring-teal-100" : "border-slate-200 hover:border-teal-200"}`}
                       >
-                        {groceryPos && (
-                          <div className="relative h-24 overflow-hidden border-b border-slate-100 bg-[radial-gradient(circle_at_50%_30%,#ffffff_0%,#eff6ff_62%,#eef2ff_100%)]">
+                        {groceryPos && hasPhoto && (
+                          <div className="relative h-20 overflow-hidden border-b border-slate-100 bg-[radial-gradient(circle_at_50%_30%,#ffffff_0%,#eff6ff_62%,#eef2ff_100%)]">
                             <GroceryProductArt name={product.name} sku={product.sku} barcode={typeof product.customFields.barcode === "string" ? product.customFields.barcode : undefined} category={product.category} imageUrl={typeof product.customFields.imageUrl === "string" ? product.customFields.imageUrl : undefined} className="h-full w-full" />
-                            <span className="absolute left-2 top-2 max-w-[calc(100%-1rem)] truncate rounded-full bg-white/90 px-2 py-1 text-[9px] font-bold text-slate-600 shadow-sm" title={groceryCategoryLabel(product.category, locale) || "Grocery"}>{groceryCategoryLabel(product.category, locale) || "Grocery"}</span>
+                            <span className="absolute left-2 top-1.5 max-w-[calc(100%-1rem)] truncate rounded-full bg-white/90 px-2 py-0.5 text-[9px] font-bold text-slate-600 shadow-sm" title={groceryCategoryLabel(product.category, locale) || "Grocery"}>{groceryCategoryLabel(product.category, locale) || "Grocery"}</span>
                           </div>
                         )}
-                        <div className={`${groceryPos ? "space-y-2 p-3" : "flex items-start justify-between gap-3"}`}>
+                        <div className={`${groceryPos ? "space-y-1.5 p-2.5" : "flex items-start justify-between gap-3"}`}>
+                          {groceryPos && !hasPhoto && (
+                            <div className="flex items-center justify-between gap-1.5">
+                              <span className="max-w-[70%] truncate rounded-full bg-slate-100 px-2 py-0.5 text-[9px] font-bold text-slate-600" title={groceryCategoryLabel(product.category, locale) || "Grocery"}>
+                                {groceryCategoryLabel(product.category, locale) || "Grocery"}
+                              </span>
+                              <span className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-bold ${product.stockQty <= (product.reorderLevel ?? 0) ? "bg-amber-100 text-amber-800" : "bg-emerald-50 text-emerald-700"}`}>
+                                {product.stockQty} {grocery("inStock")}
+                              </span>
+                            </div>
+                          )}
                           <div className="min-w-0">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <h2 className={`text-sm font-bold text-slate-950 ${groceryPos ? "break-normal leading-6 [overflow-wrap:normal]" : "truncate"}`}>{groceryPos ? groceryProductLabel(product, locale) : product.name}</h2>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <h2 className={`text-sm font-bold text-slate-950 ${groceryPos ? "line-clamp-2 break-normal leading-5 [overflow-wrap:normal]" : "truncate"}`}>{groceryPos ? groceryProductLabel(product, locale) : product.name}</h2>
                               {conditionRelevant && <ProductConditionBadge condition={product.condition} />}
                               {rx && <ProBadge tone="amber">Rx</ProBadge>}
                             </div>
-                            <p className={`mt-1 text-xs font-semibold text-slate-500 ${groceryPos ? "break-normal leading-5 [overflow-wrap:normal]" : ""}`}>
+                            <p className={`mt-0.5 text-[11px] font-semibold text-slate-500 ${groceryPos ? "break-normal leading-4 [overflow-wrap:normal]" : ""}`}>
                               {groceryPos
                                 ? groceryUnitLabel(product.customFields.unitVariant ?? product.customFields.unit ?? "1 unit", locale)
                                 : <>{product.sku ? `${product.sku} · ` : ""}{product.category || "General"}</>}
@@ -2527,26 +2639,28 @@ export function AtomicRetailSalesPageV2() {
                               </p>
                             )}
                           </div>
-                          <div className={groceryPos ? "" : "shrink-0 text-right"}>
-                            {groceryPos ? (
-                              <p className={`inline-flex rounded-full px-2 py-1 text-[10px] font-bold leading-5 [overflow-wrap:normal] ${product.stockQty <= (product.reorderLevel ?? 0) ? "bg-amber-100 text-amber-800" : "bg-emerald-50 text-emerald-700"}`}>{product.stockQty} {grocery("inStock")}</p>
-                            ) : (
-                              <>
-                                <p className="text-sm font-bold text-slate-950">{formatLkr(unitPrice)}</p>
-                                <p className="mt-1 text-[10px] font-semibold text-slate-400">{product.stockQty} in stock</p>
-                              </>
-                            )}
-                          </div>
+                          {(!groceryPos || hasPhoto) && (
+                            <div className={groceryPos ? "" : "shrink-0 text-right"}>
+                              {groceryPos ? (
+                                <p className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold leading-4 [overflow-wrap:normal] ${product.stockQty <= (product.reorderLevel ?? 0) ? "bg-amber-100 text-amber-800" : "bg-emerald-50 text-emerald-700"}`}>{product.stockQty} {grocery("inStock")}</p>
+                              ) : (
+                                <>
+                                  <p className="text-sm font-bold text-slate-950">{formatLkr(unitPrice)}</p>
+                                  <p className="mt-1 text-[10px] font-semibold text-slate-400">{product.stockQty} in stock</p>
+                                </>
+                              )}
+                            </div>
+                          )}
                         </div>
-                        <div className={`flex items-center justify-between gap-3 ${groceryPos ? "border-t border-slate-100 px-3 pb-3 pt-2.5" : "mt-4"}`}>
+                        <div className={`flex items-center justify-between gap-2 ${groceryPos ? "border-t border-slate-100 px-2.5 py-2" : "mt-4"}`}>
                           {groceryPos ? (
                             <>
-                              <span className="font-mono text-base font-extrabold text-slate-950">{formatLkr(unitPrice)}</span>
+                              <span className="font-mono text-sm font-extrabold text-slate-950">{formatLkr(unitPrice)}</span>
                               <button
                                 type="button"
                                 aria-label={`${grocery("add")} ${groceryProductLabel(product, locale)}`}
                                 onClick={() => addOne(product)}
-                                className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-blue-500 to-violet-600 text-xl font-semibold text-white shadow-[0_8px_16px_rgba(59,130,246,0.26)] transition hover:brightness-110 active:scale-95"
+                                className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-blue-500 to-violet-600 text-lg font-semibold text-white shadow-[0_6px_14px_rgba(59,130,246,0.24)] transition hover:brightness-110 active:scale-95"
                               >+
                               </button>
                             </>
@@ -2601,12 +2715,12 @@ export function AtomicRetailSalesPageV2() {
             >
               <div className={`flex flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-[0_14px_40px_rgba(15,23,42,0.08)] ${groceryPos ? "lg:h-full" : "lg:max-h-[calc(100vh-1.5rem)]"}`}>
                 {/* Pinned Checkout Header */}
-                <div className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-100 bg-white px-5 py-3.5">
+                <div className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-100 bg-white px-4 py-2.5">
                   <div>
                     <p className="text-[10px] font-black uppercase tracking-[0.18em] text-teal-700">
                       {groceryPos ? grocery("checkout") : t("sales.checkout_eyebrow")}
                     </p>
-                    <h2 className="text-base font-extrabold text-slate-950">
+                    <h2 className="text-sm font-extrabold text-slate-950">
                       {groceryPos ? grocery("cart") : t("sales.cart_title")}
                       {cartCount > 0 && (
                         <span className="ml-2 rounded-full bg-teal-50 px-2 py-0.5 font-mono text-xs font-bold text-teal-800">
@@ -2617,18 +2731,24 @@ export function AtomicRetailSalesPageV2() {
                   </div>
                   <div className="text-right">
                     <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{t("common.total")}</p>
-                    <p className="font-mono text-xl font-black text-slate-950">{formatLkr(netTotal)}</p>
+                    <p className="font-mono text-lg font-black text-slate-950">{formatLkr(netTotal)}</p>
                   </div>
                 </div>
 
                 {/* Independently Scrollable Checkout Body */}
-                <div className="flex-1 overflow-y-auto px-4 py-3">
+                <div className="flex-1 overflow-y-auto px-3.5 py-2.5">
                 {lines.length === 0 ? (
                   <ProEmptyState title={groceryPos ? grocery("noItemsSelected") : t("sales.no_selected")} description={groceryPos ? grocery("chooseProducts") : t("sales.choose_products_desc")} />
                 ) : (
                   <div className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">
-                    {lines.map((line) => (
-                      <div key={line.product.id} className="px-2.5 py-2 transition hover:bg-slate-50/70">
+                    {lines.map((line) => {
+                      const isLineActive = activeCartLine?.product.id === line.product.id;
+                      return (
+                      <div
+                        key={line.product.id}
+                        onClick={() => setSelectedCartProductId(line.product.id)}
+                        className={`px-2.5 py-1.5 transition ${isLineActive ? "border-l-2 border-l-teal-500 bg-teal-50/40" : "hover:bg-slate-50/70"}`}
+                      >
                         {/* Row 1: Editable Item Name + Line Total + Remove */}
                         <div className="flex items-center gap-1.5">
                           <div className="min-w-0 flex-1">
@@ -2648,8 +2768,12 @@ export function AtomicRetailSalesPageV2() {
                           {groceryPos && (
                             <button
                               type="button"
+                              title="Remove (Del / Ctrl+Backspace)"
                               aria-label={`${grocery("removeItem")} ${groceryProductLabel(line.product, locale)}`}
-                              onClick={() => setQty(line.product.id, 0, line.product.stockQty)}
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                setQty(line.product.id, 0, line.product.stockQty);
+                              }}
                               className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-sm font-bold text-slate-400 transition hover:bg-rose-50 hover:text-rose-600"
                             >
                               ×
@@ -2765,11 +2889,12 @@ export function AtomicRetailSalesPageV2() {
                           />
                         )}
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
 
-                <div className="mt-3 space-y-2 border-t border-slate-200 pt-3 text-xs font-semibold text-slate-600">
+                <div className="mt-2 space-y-1.5 border-t border-slate-200 pt-2 text-xs font-semibold text-slate-600">
                   <div className="flex items-center justify-between gap-2">
                     <span>{t("sales.gross")}: <strong className="font-mono text-slate-950">{formatLkr(gross)}</strong></span>
                     <label className="flex items-center gap-1.5">
@@ -2781,7 +2906,7 @@ export function AtomicRetailSalesPageV2() {
                         placeholder="0"
                         value={discount || ""}
                         onChange={(event) => { setDiscount(Number(event.target.value)); setPendingSaleId(null); }}
-                        className="h-8 w-24 rounded-lg border border-slate-200 bg-white px-2 text-right font-mono text-xs font-bold text-slate-900 outline-none focus:border-teal-300"
+                        className="h-7 w-20 rounded-lg border border-slate-200 bg-white px-2 text-right font-mono text-xs font-bold text-slate-900 outline-none [appearance:textfield] focus:border-teal-300 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                       />
                     </label>
                   </div>
@@ -3029,8 +3154,32 @@ export function AtomicRetailSalesPageV2() {
                   )}
 
                   <div>
-                    <p className="text-xs font-bold text-slate-700">{t("common.payment")}</p>
-                    <div className="mt-1.5 grid grid-cols-3 gap-1.5">
+                    <div className="flex items-center justify-between">
+                      <p className="text-[11px] font-bold text-slate-700">{t("common.payment")}</p>
+                      <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-bold text-slate-600">
+                        <input
+                          type="checkbox"
+                          checked={splitPayment}
+                          onChange={(event) => {
+                            const enabled = event.target.checked;
+                            setSplitPayment(enabled);
+                            if (enabled) {
+                              if (secondaryPayment === payment) {
+                                const alternate = (PAYMENT_OPTIONS as CheckoutPayment[]).find((item) => item !== payment) ?? "card";
+                                setSecondaryPayment(alternate);
+                              }
+                              if (secondaryAmount === "" || Number(secondaryAmount) <= 0 || Number(secondaryAmount) >= netTotal) {
+                                setSecondaryAmount(netTotal > 0 ? Math.round((netTotal / 2) * 100) / 100 : "");
+                              }
+                            }
+                            setPendingSaleId(null);
+                          }}
+                          className="h-3.5 w-3.5 accent-teal-600"
+                        />
+                        <span>{groceryPos ? grocery("splitPayment") : si ? "බෙදා ගෙවීම" : "Split"}</span>
+                      </label>
+                    </div>
+                    <div className="mt-1 grid grid-cols-5 gap-1">
                       {(PAYMENT_OPTIONS as CheckoutPayment[]).map((method) => (
                         <button
                           key={method}
@@ -3043,35 +3192,13 @@ export function AtomicRetailSalesPageV2() {
                             }
                             setPendingSaleId(null);
                           }}
-                          className={`rounded-lg border px-2 py-2 text-xs font-bold transition ${payment === method ? "border-teal-400 bg-teal-50 text-teal-800 ring-1 ring-teal-200" : "border-slate-200 bg-white text-slate-600 hover:border-teal-200"}`}
+                          className={`truncate rounded-lg border px-1 py-1.5 text-[11px] font-bold transition ${payment === method ? "border-teal-400 bg-teal-50 text-teal-800 ring-1 ring-teal-200" : "border-slate-200 bg-white text-slate-600 hover:border-teal-200"}`}
+                          title={paymentLabel(t, method)}
                         >
                           {paymentLabel(t, method)}
                         </button>
                       ))}
                     </div>
-
-                    <label className={`mt-2 flex cursor-pointer items-center justify-between gap-3 rounded-xl border px-3 py-2 transition ${splitPayment ? "border-teal-200 bg-teal-50" : "border-slate-200 bg-slate-50"}`}>
-                      <span className="text-xs font-bold text-slate-800">{groceryPos ? grocery("splitPayment") : si ? "ගෙවීම දෙකට බෙදන්න" : "Split payment"}</span>
-                      <input
-                        type="checkbox"
-                        checked={splitPayment}
-                        onChange={(event) => {
-                          const enabled = event.target.checked;
-                          setSplitPayment(enabled);
-                          if (enabled) {
-                            if (secondaryPayment === payment) {
-                              const alternate = (PAYMENT_OPTIONS as CheckoutPayment[]).find((item) => item !== payment) ?? "card";
-                              setSecondaryPayment(alternate);
-                            }
-                            if (secondaryAmount === "" || Number(secondaryAmount) <= 0 || Number(secondaryAmount) >= netTotal) {
-                              setSecondaryAmount(netTotal > 0 ? Math.round((netTotal / 2) * 100) / 100 : "");
-                            }
-                          }
-                          setPendingSaleId(null);
-                        }}
-                        className="h-5 w-5 accent-teal-600"
-                      />
-                    </label>
                   </div>
 
                   {splitPayment && (
