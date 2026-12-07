@@ -3,7 +3,6 @@
 import { useEffect } from "react";
 import Link from "next/link";
 import { useLocale } from "@/lib/i18n/locale-provider";
-import { createBrowserClient } from "@/lib/supabase/client";
 import { isStaleSupabaseRefreshError } from "@/lib/supabase/session-error";
 
 export default function ErrorPage({
@@ -20,27 +19,15 @@ export default function ErrorPage({
     if (!isStaleSupabaseRefreshError(error)) return;
     if (window.location.pathname === "/login") return;
 
-    let active = true;
-    void (async () => {
-      const supabase = createBrowserClient();
-      try {
-        await supabase?.auth.signOut({ scope: "local" });
-      } catch {
-        // Always offer a clean sign-in route even when Auth is unreachable.
-      }
-      if (!active) return;
-
-      const loginUrl = new URL("/login", window.location.origin);
-      loginUrl.searchParams.set(
-        "next",
-        window.location.pathname + window.location.search,
-      );
-      window.location.replace(loginUrl.toString());
-    })();
-
-    return () => {
-      active = false;
-    };
+    // Do not call Supabase Auth from the error boundary: it can wait on the
+    // same stalled auth lock that caused this route failure. The navigation
+    // passes through middleware, which clears stale Supabase auth cookies.
+    const loginUrl = new URL("/login", window.location.origin);
+    loginUrl.searchParams.set(
+      "next",
+      window.location.pathname + window.location.search,
+    );
+    window.location.replace(loginUrl.toString());
   }, [error]);
 
   return (
