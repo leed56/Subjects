@@ -1972,9 +1972,13 @@ export function AtomicRetailSalesPageV2() {
                 <button type="button" onClick={() => void openHeldBills()} disabled={draftSaving || !canWrite} className="inline-flex h-12 items-center justify-center rounded-2xl border border-slate-200 bg-white/90 px-3 text-xs font-bold text-slate-700 transition hover:border-blue-200 hover:bg-white disabled:cursor-not-allowed disabled:opacity-50">{grocery("recallBill")}</button>
                 )}
                 <details className="relative min-w-0">
-                  <summary className="flex h-12 w-full cursor-pointer list-none items-center justify-center gap-1.5 rounded-2xl border border-slate-200 bg-white/90 px-3 text-xs font-bold text-slate-700 transition hover:border-teal-200 hover:bg-white [&::-webkit-details-marker]:hidden sm:w-auto">
-                    <span aria-hidden="true" className="text-base leading-none">⋯</span>
-                    {locale === "si" ? "තවත්" : locale === "ta" ? "மேலும்" : "More"}
+                  <summary
+                    aria-label={locale === "si" ? "තවත් මෙවලම්" : locale === "ta" ? "மேலும் கருவிகள்" : "More tools"}
+                    title={locale === "si" ? "තවත් මෙවලම්" : locale === "ta" ? "மேலும் கருவிகள்" : "More tools"}
+                    className="flex h-12 w-full cursor-pointer list-none items-center justify-center gap-1.5 rounded-2xl border border-slate-200 bg-white/90 px-3 text-xs font-bold text-slate-700 transition hover:border-teal-200 hover:bg-white [&::-webkit-details-marker]:hidden sm:w-10 sm:px-2"
+                  >
+                    <span aria-hidden="true" className="text-xl leading-none">⋯</span>
+                    <span className="sm:hidden">{locale === "si" ? "තවත්" : locale === "ta" ? "மேலும்" : "More"}</span>
                   </summary>
                   <div className="absolute right-0 top-full z-40 mt-2 flex w-56 flex-col gap-1 rounded-2xl border border-slate-200 bg-white p-2 shadow-xl">
                     <button
