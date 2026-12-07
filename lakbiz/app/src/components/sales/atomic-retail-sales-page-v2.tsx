@@ -583,6 +583,26 @@ export function AtomicRetailSalesPageV2() {
     },
   });
 
+  const updateCategoryScrollState = useCallback(() => {
+    const element = categoryScrollerRef.current;
+    if (!element) return;
+    const canScrollLeft = element.scrollLeft > 2;
+    const canScrollRight = element.scrollWidth - element.clientWidth - element.scrollLeft > 2;
+    setCategoryScrollState((current) =>
+      current.canScrollLeft === canScrollLeft && current.canScrollRight === canScrollRight
+        ? current
+        : { canScrollLeft, canScrollRight },
+    );
+  }, []);
+
+  const productCountForCategoryScroll = data?.products.length ?? 0;
+  useEffect(() => {
+    if (!ready || !data) return;
+    updateCategoryScrollState();
+    window.addEventListener("resize", updateCategoryScrollState);
+    return () => window.removeEventListener("resize", updateCategoryScrollState);
+  }, [ready, data, productCountForCategoryScroll, groceryPos, updateCategoryScrollState]);
+
   // PC counter hotkeys: F2 Search · F4 Hold Bill · F8 Cash Tender · F9 Complete Sale
   useEffect(() => {
     if (!ready || !data) return;
@@ -1097,22 +1117,6 @@ export function AtomicRetailSalesPageV2() {
       .map(([name, count]) => ({ name, count }))
       .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
       .slice(0, 12);
-  const updateCategoryScrollState = useCallback(() => {
-    const element = categoryScrollerRef.current;
-    if (!element) return;
-    const canScrollLeft = element.scrollLeft > 2;
-    const canScrollRight = element.scrollWidth - element.clientWidth - element.scrollLeft > 2;
-    setCategoryScrollState((current) =>
-      current.canScrollLeft === canScrollLeft && current.canScrollRight === canScrollRight
-        ? current
-        : { canScrollLeft, canScrollRight },
-    );
-  }, []);
-  useEffect(() => {
-    updateCategoryScrollState();
-    window.addEventListener("resize", updateCategoryScrollState);
-    return () => window.removeEventListener("resize", updateCategoryScrollState);
-  }, [categories.length, inStock.length, updateCategoryScrollState]);
 
   const visibleProducts = fastRetail ? filtered.slice(0, resultLimit) : filtered;
   const exactMatch = query
