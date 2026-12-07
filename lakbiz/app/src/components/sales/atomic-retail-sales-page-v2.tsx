@@ -328,6 +328,8 @@ export function AtomicRetailSalesPageV2() {
   const [barcodeScannerOpen, setBarcodeScannerOpen] = useState(false);
   const [conditionFilter, setConditionFilter] = useState<ConditionFilter>("all");
   const [categoryFilter, setCategoryFilter] = useState("all");
+  const categoryScrollerRef = useRef<HTMLDivElement>(null);
+  const [categoryScrollState, setCategoryScrollState] = useState({ canScrollLeft: false, canScrollRight: false });
   const [resultLimit, setResultLimit] = useState(30);
   const [discount, setDiscount] = useState(0);
   const [cashReceived, setCashReceived] = useState<number | "">("");
@@ -1095,6 +1097,23 @@ export function AtomicRetailSalesPageV2() {
       .map(([name, count]) => ({ name, count }))
       .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
       .slice(0, 12);
+  const updateCategoryScrollState = useCallback(() => {
+    const element = categoryScrollerRef.current;
+    if (!element) return;
+    const canScrollLeft = element.scrollLeft > 2;
+    const canScrollRight = element.scrollWidth - element.clientWidth - element.scrollLeft > 2;
+    setCategoryScrollState((current) =>
+      current.canScrollLeft === canScrollLeft && current.canScrollRight === canScrollRight
+        ? current
+        : { canScrollLeft, canScrollRight },
+    );
+  }, []);
+  useEffect(() => {
+    updateCategoryScrollState();
+    window.addEventListener("resize", updateCategoryScrollState);
+    return () => window.removeEventListener("resize", updateCategoryScrollState);
+  }, [categories.length, inStock.length, updateCategoryScrollState]);
+
   const visibleProducts = fastRetail ? filtered.slice(0, resultLimit) : filtered;
   const exactMatch = query
     ? filtered.find((product) =>
@@ -2371,25 +2390,59 @@ export function AtomicRetailSalesPageV2() {
                 </div>}
 
                 {fastRetail && (
-                  <div className={`flex gap-2 overflow-x-auto overscroll-x-contain pb-2 [scrollbar-width:thin] [scrollbar-color:#94a3b8_#e2e8f0] [&::-webkit-scrollbar]:h-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-slate-400 [&::-webkit-scrollbar-track]:rounded-full [&::-webkit-scrollbar-track]:bg-slate-200 ${groceryPos ? "" : "mt-3"}`}>
-                    <button
-                      type="button"
-                      onClick={() => { setCategoryFilter("all"); setResultLimit(30); }}
-                      className={`shrink-0 rounded-xl px-3 py-2 text-xs font-bold ${categoryFilter === "all" ? groceryPos ? "bg-gradient-to-r from-blue-600 to-violet-600 text-white shadow-md shadow-blue-200" : "bg-teal-600 text-white" : "border border-slate-200 bg-white text-slate-600"}`}
-                    >
-                      {groceryPos ? grocery("allProducts") : si ? "සියල්ල" : "All"} <span className="opacity-70">{inStock.length}</span>
-                    </button>
-                    {categories.map((category) => (
+                  <div className={`flex min-w-0 items-center gap-2 ${groceryPos ? "" : "mt-3"}`}>
+                    {groceryPos && categoryScrollState.canScrollLeft && (
                       <button
-                        key={category.name}
                         type="button"
-                        onClick={() => { setCategoryFilter(category.name); setResultLimit(30); }}
-                        className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold ${categoryFilter === category.name ? groceryPos ? "bg-gradient-to-r from-blue-600 to-violet-600 text-white shadow-md shadow-blue-200" : "bg-teal-600 text-white" : "border border-slate-200 bg-white text-slate-600"}`}
+                        aria-label={locale === "si" ? "පෙර කාණ්ඩ" : locale === "ta" ? "முந்தைய வகைகள்" : "Previous categories"}
+                        title={locale === "si" ? "පෙර කාණ්ඩ" : locale === "ta" ? "முந்தைய வகைகள்" : "Previous categories"}
+                        aria-controls="grocery-pos-category-strip"
+                        onClick={() => categoryScrollerRef.current?.scrollBy({ left: -240, behavior: "smooth" })}
+                        className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-blue-100 bg-white text-sm font-bold text-blue-700 shadow-sm transition hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-blue-200"
                       >
-                        {groceryPos && <GroceryCategoryArt label={category.name} className="h-5 w-5" />}
-                        {groceryPos ? groceryCategoryLabel(category.name, locale) : category.name} <span className="opacity-70">{category.count}</span>
+                        <span aria-hidden="true">←</span>
                       </button>
-                    ))}
+                    )}
+                    <div
+                      id={groceryPos ? "grocery-pos-category-strip" : undefined}
+                      ref={groceryPos ? categoryScrollerRef : undefined}
+                      onScroll={groceryPos ? updateCategoryScrollState : undefined}
+                      tabIndex={groceryPos && (categoryScrollState.canScrollLeft || categoryScrollState.canScrollRight) ? 0 : undefined}
+                      className={groceryPos
+                        ? "flex min-w-0 flex-1 gap-2 overflow-x-auto overscroll-x-contain pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                        : "flex min-w-0 flex-1 gap-2 overflow-x-auto overscroll-x-contain pb-2 [scrollbar-width:thin] [scrollbar-color:#94a3b8_#e2e8f0] [&::-webkit-scrollbar]:h-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-slate-400 [&::-webkit-scrollbar-track]:rounded-full [&::-webkit-scrollbar-track]:bg-slate-200"}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => { setCategoryFilter("all"); setResultLimit(30); }}
+                        className={`shrink-0 rounded-xl px-3 py-2 text-xs font-bold ${categoryFilter === "all" ? groceryPos ? "bg-gradient-to-r from-blue-600 to-violet-600 text-white shadow-md shadow-blue-200" : "bg-teal-600 text-white" : "border border-slate-200 bg-white text-slate-600"}`}
+                      >
+                        {groceryPos ? grocery("allProducts") : si ? "සියල්ල" : "All"} <span className="opacity-70">{inStock.length}</span>
+                      </button>
+                      {categories.map((category) => (
+                        <button
+                          key={category.name}
+                          type="button"
+                          onClick={() => { setCategoryFilter(category.name); setResultLimit(30); }}
+                          className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold ${categoryFilter === category.name ? groceryPos ? "bg-gradient-to-r from-blue-600 to-violet-600 text-white shadow-md shadow-blue-200" : "bg-teal-600 text-white" : "border border-slate-200 bg-white text-slate-600"}`}
+                        >
+                          {groceryPos && <GroceryCategoryArt label={category.name} className="h-5 w-5" />}
+                          {groceryPos ? groceryCategoryLabel(category.name, locale) : category.name} <span className="opacity-70">{category.count}</span>
+                        </button>
+                      ))}
+                    </div>
+                    {groceryPos && categoryScrollState.canScrollRight && (
+                      <button
+                        type="button"
+                        aria-label={locale === "si" ? "තවත් කාණ්ඩ" : locale === "ta" ? "மேலும் வகைகள்" : "More categories"}
+                        title={locale === "si" ? "තවත් කාණ්ඩ" : locale === "ta" ? "மேலும் வகைகள்" : "More categories"}
+                        aria-controls="grocery-pos-category-strip"
+                        onClick={() => categoryScrollerRef.current?.scrollBy({ left: 240, behavior: "smooth" })}
+                        className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-blue-100 bg-white text-sm font-bold text-blue-700 shadow-sm transition hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-blue-200"
+                      >
+                        <span aria-hidden="true">→</span>
+                      </button>
+                    )}
                   </div>
                 )}
 
