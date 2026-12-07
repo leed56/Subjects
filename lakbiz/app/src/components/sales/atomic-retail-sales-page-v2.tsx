@@ -1971,35 +1971,46 @@ export function AtomicRetailSalesPageV2() {
                 )}
               </button>
               </div>
-              <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
-                <button type="button" onClick={() => void startNewGroceryBill()} disabled={draftSaving} className="inline-flex h-12 items-center justify-center gap-1.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 px-3 text-xs font-bold text-white shadow-[0_10px_20px_rgba(16,185,129,0.22)] transition hover:brightness-105 disabled:cursor-wait disabled:opacity-60"><span className="text-base">＋</span>{grocery("newBill")}</button>
-                <button type="button" onClick={toggleGroceryTestMode} disabled={!canWrite || !testModeReady} aria-pressed={testMode} className={`inline-flex h-12 items-center justify-center rounded-2xl border px-3 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-50 ${testMode ? "border-amber-300 bg-amber-100 text-amber-900 hover:bg-amber-200" : "border-amber-200 bg-white/75 text-amber-800 hover:bg-amber-50"}`}>{testMode ? testCopy.toggleOff : testCopy.toggleOn}</button>
-                {testMode && <button type="button" onClick={() => setShowTestBills((current) => !current)} className="inline-flex h-12 items-center justify-center rounded-2xl border border-amber-200 bg-white/85 px-3 text-xs font-bold text-amber-900 transition hover:bg-amber-50">{testCopy.history} · {testBills.length}</button>}
+              <div className="grid grid-cols-2 gap-2 lg:grid-cols-5">
+                <button type="button" onClick={() => void startNewGroceryBill()} disabled={draftSaving} className="inline-flex min-h-12 min-w-0 items-center justify-center gap-1 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 px-2 py-2 text-center text-[11px] font-bold leading-tight text-white shadow-[0_10px_20px_rgba(16,185,129,0.22)] transition hover:brightness-105 disabled:cursor-wait disabled:opacity-60"><span aria-hidden="true" className="shrink-0 text-base">＋</span><span>{grocery("newBill")}</span></button>
+                <button type="button" onClick={toggleGroceryTestMode} disabled={!canWrite || !testModeReady} aria-pressed={testMode} className={`inline-flex min-h-12 min-w-0 items-center justify-center rounded-2xl border px-2 py-2 text-center text-[11px] font-bold leading-tight transition disabled:cursor-not-allowed disabled:opacity-50 ${testMode ? "border-amber-300 bg-amber-100 text-amber-900 hover:bg-amber-200" : "border-amber-200 bg-white/75 text-amber-800 hover:bg-amber-50"}`}>{testMode ? testCopy.toggleOff : testCopy.toggleOn}</button>
                 {!testMode && (
-                <button
-                  type="button"
-                  onClick={() => holdAndServeNextCustomer()}
-                  disabled={lines.length === 0 || !canWrite}
-                  title={lines.length === 0 ? (locale === "si" ? "සුරැකීමට පෙර බිල්පතට භාණ්ඩ එක් කරන්න" : locale === "ta" ? "சேமிப்பதற்கு முன் பொருட்களை சேர்க்கவும்" : "Add products before holding a bill") : "F4"}
-                  className="inline-flex h-12 items-center justify-center gap-1 rounded-2xl border border-amber-200 bg-amber-50/90 px-3 text-xs font-bold text-amber-900 transition hover:border-amber-300 hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  <span>⏸</span>
-                  {locale === "si" ? "රඳවා ඊළඟට" : locale === "ta" ? "நிறுத்தி அடுத்து" : "Hold & Next"}
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => holdAndServeNextCustomer()}
+                    disabled={lines.length === 0 || !canWrite}
+                    title={lines.length === 0 ? (locale === "si" ? "සුරැකීමට පෙර බිල්පතට භාණ්ඩ එක් කරන්න" : locale === "ta" ? "சேமிப்பதற்கு முன் பொருட்களை சேர்க்கவும்" : "Add products before holding a bill") : "F4"}
+                    className="inline-flex min-h-12 min-w-0 items-center justify-center gap-1 rounded-2xl border border-amber-200 bg-amber-50/90 px-2 py-2 text-center text-[11px] font-bold leading-tight text-amber-900 transition hover:border-amber-300 hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <span aria-hidden="true" className="shrink-0">⏸</span>
+                    <span>{locale === "si" ? "රඳවා ඊළඟට" : locale === "ta" ? "நிறுத்தி அடுத்து" : "Hold & Next"}</span>
+                  </button>
                 )}
-{!testMode && (
-                <button type="button" onClick={() => void openHeldBills()} disabled={draftSaving || !canWrite} className="inline-flex h-12 items-center justify-center rounded-2xl border border-slate-200 bg-white/90 px-3 text-xs font-bold text-slate-700 transition hover:border-blue-200 hover:bg-white disabled:cursor-not-allowed disabled:opacity-50">{grocery("recallBill")}</button>
+                {!testMode && (
+                  <button type="button" onClick={() => void openHeldBills()} disabled={draftSaving || !canWrite} className="inline-flex min-h-12 min-w-0 items-center justify-center rounded-2xl border border-slate-200 bg-white/90 px-2 py-2 text-center text-[11px] font-bold leading-tight text-slate-700 transition hover:border-blue-200 hover:bg-white disabled:cursor-not-allowed disabled:opacity-50">{grocery("recallBill")}</button>
                 )}
                 <details className="relative min-w-0">
                   <summary
                     aria-label={locale === "si" ? "තවත් මෙවලම්" : locale === "ta" ? "மேலும் கருவிகள்" : "More tools"}
                     title={locale === "si" ? "තවත් මෙවලම්" : locale === "ta" ? "மேலும் கருவிகள்" : "More tools"}
-                    className="flex h-12 w-full cursor-pointer list-none items-center justify-center gap-1.5 rounded-2xl border border-slate-200 bg-white/90 px-3 text-xs font-bold text-slate-700 transition hover:border-teal-200 hover:bg-white [&::-webkit-details-marker]:hidden sm:w-10 sm:px-2"
+                    className="flex min-h-12 w-full cursor-pointer list-none items-center justify-center gap-1 rounded-2xl border border-slate-200 bg-white/90 px-2 py-2 text-center text-[11px] font-bold leading-tight text-slate-700 transition hover:border-teal-200 hover:bg-white [&::-webkit-details-marker]:hidden"
                   >
-                    <span aria-hidden="true" className="text-xl leading-none">⋯</span>
-                    <span className="sm:hidden">{locale === "si" ? "තවත්" : locale === "ta" ? "மேலும்" : "More"}</span>
+                    <span aria-hidden="true" className="shrink-0 text-lg leading-none">⋯</span>
+                    <span>{locale === "si" ? "තවත්" : locale === "ta" ? "மேலும்" : "More"}</span>
                   </summary>
                   <div className="absolute right-0 top-full z-40 mt-2 flex w-56 flex-col gap-1 rounded-2xl border border-slate-200 bg-white p-2 shadow-xl">
+                    {testMode && (
+                      <button
+                        type="button"
+                        onClick={(event) => {
+                          setShowTestBills((current) => !current);
+                          event.currentTarget.closest("details")?.removeAttribute("open");
+                        }}
+                        className="inline-flex min-h-11 items-center rounded-xl px-3 text-left text-xs font-bold text-amber-900 transition hover:bg-amber-50"
+                      >
+                        {testCopy.history} · {testBills.length}
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={(event) => {
