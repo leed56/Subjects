@@ -6,8 +6,39 @@ import {
   parseOrgRole,
 } from "@/lib/org-role/permissions";
 import type { OrgRole } from "@/lib/subscription/types";
+import { isStaleSupabaseRefreshError } from "@/lib/supabase/session-error";
 
 const DEMO_MODE_COOKIE = "lakbiz-demo-mode";
+const SUPABASE_AUTH_COOKIE_PATTERN = /^sb-.+-auth-token(?:\.\d+)?$/i;
+
+function isSupabaseAuthCookie(name: string): boolean {
+  return SUPABASE_AUTH_COOKIE_PATTERN.test(name);
+}
+
+function clearStaleSupabaseSessionCookies(
+  response: NextResponse,
+  request: NextRequest,
+): void {
+  const names = new Set([
+    ...request.cookies.getAll().map((cookie) => cookie.name),
+    ...response.cookies.getAll().map((cookie) => cookie.name),
+  ].filter(isSupabaseAuthCookie));
+
+  names.forEach((name) => {
+    request.cookies.delete(name);
+    response.cookies.set(name, "", {
+      path: "/",
+      sameSite: "lax",
+      secure: request.nextUrl.protocol === "https:",
+      maxAge: 0,
+      expires: new Date(0),
+    });
+  });
+}
+
+function copyResponseCookies(source: NextResponse, target: NextResponse): void {
+  source.cookies.getAll().forEach((cookie) => target.cookies.set(cookie));
+}
 const GUARDED_SHOP_PREFIXES = [
   "/dashboard",
   "/sales",
@@ -101,9 +132,17 @@ export async function updateSession(request: NextRequest) {
     try {
       const {
         data: { user },
+        error,
       } = await supabase.auth.getUser();
 
-      userId = user?.id ?? null;
+      if (error) {
+        if (isStaleSupabaseRefreshError(error)) {
+          clearStaleSupabaseSessionCookies(supabaseResponse, request);
+        }
+      } else {
+        userId = user?.id ?? null;
+      }
+
       if (userId && isRoleGuardedPath(pathname)) {
         const role = await fetchOrgRole(supabase, userId);
         if (role) {
@@ -114,16 +153,17 @@ export async function updateSession(request: NextRequest) {
             const redirect = NextResponse.redirect(
               new URL("/dashboard", request.url),
             );
-            supabaseResponse.cookies.getAll().forEach((cookie) => {
-              redirect.cookies.set(cookie.name, cookie.value);
-            });
+            copyResponseCookies(supabaseResponse, redirect);
             if (demoModeEnabled) clearDemoModeCookie(redirect, request);
             return redirect;
           }
         }
       }
-    } catch {
-      // A protected route must fail closed; demo access is an explicit choice.
+    } catch (error) {
+      if (isStaleSupabaseRefreshError(error)) {
+        clearStaleSupabaseSessionCookies(supabaseResponse, request);
+      }
+      // Protected routes fail closed; demo access remains an explicit choice.
     }
   }
 
@@ -139,9 +179,7 @@ export async function updateSession(request: NextRequest) {
       `${pathname}${request.nextUrl.search}`,
     );
     const redirect = NextResponse.redirect(loginUrl);
-    supabaseResponse.cookies.getAll().forEach((cookie) => {
-      redirect.cookies.set(cookie.name, cookie.value);
-    });
+    copyResponseCookies(supabaseResponse, redirect);
     return redirect;
   }
 

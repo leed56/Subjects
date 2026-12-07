@@ -3,6 +3,8 @@
 import { useEffect } from "react";
 import Link from "next/link";
 import { useLocale } from "@/lib/i18n/locale-provider";
+import { createBrowserClient } from "@/lib/supabase/client";
+import { isStaleSupabaseRefreshError } from "@/lib/supabase/session-error";
 
 export default function ErrorPage({
   error,
@@ -15,6 +17,30 @@ export default function ErrorPage({
 
   useEffect(() => {
     console.error("LakBiz route error", error);
+    if (!isStaleSupabaseRefreshError(error)) return;
+    if (window.location.pathname === "/login") return;
+
+    let active = true;
+    void (async () => {
+      const supabase = createBrowserClient();
+      try {
+        await supabase?.auth.signOut({ scope: "local" });
+      } catch {
+        // Always offer a clean sign-in route even when Auth is unreachable.
+      }
+      if (!active) return;
+
+      const loginUrl = new URL("/login", window.location.origin);
+      loginUrl.searchParams.set(
+        "next",
+        window.location.pathname + window.location.search,
+      );
+      window.location.replace(loginUrl.toString());
+    })();
+
+    return () => {
+      active = false;
+    };
   }, [error]);
 
   return (

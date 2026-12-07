@@ -10,6 +10,7 @@ import {
 import type { User } from "@supabase/supabase-js";
 import type { SectorId } from "@/lib/types";
 import { createBrowserClient } from "@/lib/supabase/client";
+import { isStaleSupabaseRefreshError } from "@/lib/supabase/session-error";
 import {
   signInWithEmail,
   signOut,
@@ -44,14 +45,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setLoading(false);
       return;
     }
+
+    const recoverStaleSession = async (error: unknown): Promise<boolean> => {
+      if (!isStaleSupabaseRefreshError(error)) return false;
+      try {
+        // Clear only this browser session; other devices and shop data stay untouched.
+        await supabase.auth.signOut({ scope: "local" });
+      } catch {
+        // The browser state is reset below even if Auth cannot be reached.
+      }
+      setUser(null);
+      return true;
+    };
+
     try {
       const {
         data: { user: u },
+        error,
       } = await supabase.auth.getUser();
+      if (error && (await recoverStaleSession(error))) return;
       setUser(u);
-    } catch {
-      // Network/CORS blocks to Supabase should not break local demo mode.
-      setUser(null);
+    } catch (error) {
+      if (!(await recoverStaleSession(error))) {
+        // Network/CORS blocks to Supabase should not break local demo mode.
+        setUser(null);
+      }
     } finally {
       setLoading(false);
     }
