@@ -3205,7 +3205,7 @@ export function AtomicRetailSalesPageV2() {
                       type="button"
                       disabled={lines.length === 0 || !canWrite || saving || netTotal <= 0}
                       onClick={() => void handleSale()}
-                      className="w-full rounded-xl bg-amber-700 py-3.5 text-sm font-extrabold text-white transition hover:bg-amber-800 disabled:cursor-not-allowed disabled:opacity-50"
+                      className="w-full rounded-xl bg-amber-700 py-3.5 text-sm font-extrabold text-white transition hover:bg-amber-800 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-600 disabled:opacity-100 disabled:shadow-none disabled:hover:bg-slate-100"
                     >
                       {saving ? t("common.saving") : editingTestBillId ? testCopy.update : testCopy.save}
                     </button>
@@ -3215,7 +3215,7 @@ export function AtomicRetailSalesPageV2() {
                       disabled={lines.length === 0 || !canWrite || saving || identityBlocked || netTotal <= 0}
                       title={!canWrite ? (disabledHint ?? undefined) : identityBlocked ? (si ? "Prescription / batch / variant / IMEI අවශ්‍යතා සම්පූර්ණ කරන්න" : "Complete prescription / inventory requirements") : "F9"}
                       onClick={() => void handleSale()}
-                      className="w-full rounded-xl bg-teal-600 py-3.5 text-sm font-extrabold text-white shadow-[0_8px_20px_rgba(13,148,136,0.22)] transition hover:bg-teal-700 disabled:cursor-not-allowed disabled:opacity-40"
+                      className="w-full rounded-xl bg-teal-600 py-3.5 text-sm font-extrabold text-white shadow-[0_8px_20px_rgba(13,148,136,0.22)] transition hover:bg-teal-700 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-600 disabled:opacity-100 disabled:shadow-none disabled:hover:bg-slate-100"
                     >
                       {saving ? t("common.saving") : identityBlocked ? (si ? "Checkout අවශ්‍යතා සම්පූර්ණ කරන්න" : "Complete checkout requirements") : groceryPos ? grocery("completed") : splitPayment ? (si ? "බෙදා ගෙවීමෙන් විකිණීම සම්පූර්ණ කරන්න" : "Complete split-payment sale") : t("sales.complete")}
                     </button>
