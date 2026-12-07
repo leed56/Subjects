@@ -2048,7 +2048,7 @@ export function AtomicRetailSalesPageV2() {
             {!testMode && parkedBills.length > 0 && (
               <div className="mt-3 flex flex-wrap items-center gap-2 rounded-2xl border border-amber-200 bg-amber-50/90 px-3.5 py-2.5">
                 <span className="text-[11px] font-extrabold uppercase tracking-wider text-amber-900">
-                  ⏸ {locale === "si" ? "රඳවාගත් පාරිභෝගිකයන්" : locale === "ta" ? "நிறுத்திய வாடிக்கையாளர்கள்" : "Held Customers"} ({parkedBills.length}):
+                  ⏸ {locale === "si" ? "රඳවාගත් බිල්පත්" : locale === "ta" ? "நிறுத்தி வைத்த பில்கள்" : "Held bills"} ({parkedBills.length}):
                 </span>
                 {parkedBills.map((pb) => (
                   <div
