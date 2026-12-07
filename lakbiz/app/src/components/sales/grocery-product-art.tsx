@@ -509,10 +509,11 @@ function ProductArt({ source, className = "" }: { source?: string; className?: s
 
   if (!source || failedSource === source) {
     return (
-      <span aria-hidden="true" className={`flex items-center justify-center rounded-xl bg-slate-100 text-slate-400 ${className}`}>
-        <svg viewBox="0 0 48 48" fill="none" className="h-9 w-9" aria-hidden="true">
-          <path d="M10 16.5h28v21H10zM17 16.5l2.5-5h9l2.5 5M10 22h28" stroke="currentColor" strokeWidth="2.4" strokeLinejoin="round" />
-          <circle cx="24" cy="29.5" r="5.5" stroke="currentColor" strokeWidth="2.4" />
+      <span aria-hidden="true" className={`flex items-center justify-center text-slate-300 ${className}`}>
+        <svg viewBox="0 0 48 48" fill="none" className="h-10 w-10" aria-hidden="true">
+          <path d="m24 6 17 9v18l-17 9-17-9V15l17-9Z" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round" />
+          <path d="m7.5 15.5 16.5 9 16.5-9M24 24.5V42" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round" />
+          <path d="m16 10.3 16 9" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
         </svg>
       </span>
     );
