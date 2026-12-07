@@ -2367,7 +2367,7 @@ export function AtomicRetailSalesPageV2() {
                 </div>}
 
                 {fastRetail && (
-                  <div className={`flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${groceryPos ? "" : "mt-3"}`}>
+                  <div className={`flex gap-2 overflow-x-auto overscroll-x-contain pb-2 [scrollbar-width:thin] [scrollbar-color:#94a3b8_#e2e8f0] [&::-webkit-scrollbar]:h-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-slate-400 [&::-webkit-scrollbar-track]:rounded-full [&::-webkit-scrollbar-track]:bg-slate-200 ${groceryPos ? "" : "mt-3"}`}>
                     <button
                       type="button"
                       onClick={() => { setCategoryFilter("all"); setResultLimit(30); }}
