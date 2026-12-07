@@ -18,6 +18,7 @@ import {
   type CashShiftRecord,
 } from "@/components/sales/cash-shift-drawer";
 import { GrindingServiceDrawer, type GrindingAddPayload } from "@/components/sales/grinding-service-drawer";
+import { WeightEntryDialog } from "@/components/sales/weight-entry-dialog";
 import { AdvancedSaleSelector, type AdvancedSaleLineState } from "@/components/sales/advanced-sale-selector";
 import { GroceryCategoryArt, GroceryProductArt } from "@/components/sales/grocery-product-art";
 import {
@@ -357,6 +358,7 @@ export function AtomicRetailSalesPageV2() {
   const [draftSaving, setDraftSaving] = useState(false);
   const [cashShiftOpen, setCashShiftOpen] = useState(false);
   const [grindingOpen, setGrindingOpen] = useState(false);
+  const [weightDialogProduct, setWeightDialogProduct] = useState<Product | null>(null);
   const [addingGrinding, setAddingGrinding] = useState(false);
   const [activeShift, setActiveShift] = useState<CashShiftRecord | null>(null);
   const [isDesktopPc, setIsDesktopPc] = useState(false);
@@ -571,7 +573,7 @@ export function AtomicRetailSalesPageV2() {
   }>({ hold: () => {}, complete: () => {} });
 
   useHardwareBarcodeScanner({
-    enabled: Boolean(ready && data && !barcodeScannerOpen && !draftDialogOpen && !cashShiftOpen && !grindingOpen),
+    enabled: Boolean(ready && data && !barcodeScannerOpen && !draftDialogOpen && !cashShiftOpen && !grindingOpen && !weightDialogProduct),
     allowInsideInputIds: ["grocery-pos-search"],
     onScan: (code) => {
       setSearch("");
@@ -607,7 +609,7 @@ export function AtomicRetailSalesPageV2() {
   useEffect(() => {
     if (!ready || !data) return;
     const onCounterKeyDown = (event: KeyboardEvent) => {
-      if (barcodeScannerOpen || draftDialogOpen || cashShiftOpen || grindingOpen) return;
+      if (barcodeScannerOpen || draftDialogOpen || cashShiftOpen || grindingOpen || weightDialogProduct) return;
       if (event.key === "F2") {
         event.preventDefault();
         const searchEl = document.getElementById("grocery-pos-search") as HTMLInputElement | null;
@@ -635,7 +637,7 @@ export function AtomicRetailSalesPageV2() {
     };
     window.addEventListener("keydown", onCounterKeyDown);
     return () => window.removeEventListener("keydown", onCounterKeyDown);
-  }, [ready, data, barcodeScannerOpen, draftDialogOpen, cashShiftOpen, grindingOpen]);
+  }, [ready, data, barcodeScannerOpen, draftDialogOpen, cashShiftOpen, grindingOpen, weightDialogProduct]);
 
   if (!ready || !data) {
     return (
@@ -1148,6 +1150,13 @@ export function AtomicRetailSalesPageV2() {
   };
 
   const addOne = (product: Product) => {
+    const unitRaw = String(product.customFields.unit ?? product.customFields.unitVariant ?? "").trim().toLowerCase();
+    const isLooseWeight = unitRaw === "kg" || unitRaw === "g";
+    if (groceryPos && isLooseWeight && !(cart[product.id] > 0)) {
+      setWeightDialogProduct(product);
+      setSearch("");
+      return;
+    }
     setQty(product.id, (cart[product.id] ?? 0) + 1, testMode ? Number.MAX_SAFE_INTEGER : product.stockQty);
     setCartOrder((current) => [product.id, ...current.filter((id) => id !== product.id)]);
     if (fastRetail) {
@@ -2661,7 +2670,7 @@ export function AtomicRetailSalesPageV2() {
                                 aria-label={`${t("common.qty")} ${line.product.name}`}
                                 value={line.qty}
                                 onChange={(event) => setQty(line.product.id, Number(event.target.value), testMode ? Number.MAX_SAFE_INTEGER : line.product.stockQty)}
-                                className="h-6 w-12 border-x border-slate-200 bg-white px-1 text-center font-mono text-[11px] font-bold text-slate-900 outline-none focus:bg-teal-50/40"
+                                className="h-6 w-14 border-x border-slate-200 bg-white px-1 text-center font-mono text-xs font-bold text-slate-900 outline-none [appearance:textfield] focus:bg-teal-50/40 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                               />
                               <button type="button" aria-label={`${grocery("increase")} ${groceryProductLabel(line.product, locale)}`} onClick={() => setQty(line.product.id, Math.round((line.qty + 1) * 1000) / 1000, testMode ? Number.MAX_SAFE_INTEGER : line.product.stockQty)} className="flex h-6 w-6 items-center justify-center text-xs font-bold text-teal-700 hover:bg-teal-50">+</button>
                             </div>
@@ -2682,7 +2691,7 @@ export function AtomicRetailSalesPageV2() {
                                   setPriceOverrides((current) => ({ ...current, [line.product.id]: Math.max(groceryPos ? 0.01 : 0, Number(event.target.value)) }));
                                   setPendingSaleId(null);
                                 }}
-                                className="h-6 w-20 rounded-md border border-slate-200 bg-white px-1.5 text-right font-mono text-[11px] font-bold text-slate-800 outline-none focus:border-teal-400"
+                                className="h-6 w-20 rounded-md border border-slate-200 bg-white px-1.5 text-right font-mono text-xs font-bold text-slate-800 outline-none [appearance:textfield] focus:border-teal-400 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                               />
                             </label>
                           ) : (
@@ -2692,10 +2701,10 @@ export function AtomicRetailSalesPageV2() {
                           {groceryPos && (
                             <button
                               type="button"
-                              onClick={() => setWeightHelperOpen((current) => ({ ...current, [line.product.id]: !(current[line.product.id] ?? isWeightUnit(line.product)) }))}
-                              className="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-bold text-slate-600 hover:border-teal-300 hover:text-teal-700"
+                              onClick={() => setWeightDialogProduct(line.product)}
+                              className="rounded-md border border-teal-200 bg-teal-50 px-2 py-0.5 text-[10px] font-extrabold text-teal-800 hover:bg-teal-100"
                             >
-                              {locale === "si" ? "බර/රු." : locale === "ta" ? "எடை/ரூ." : "kg/Rs"}
+                              {locale === "si" ? "ග්‍රෑම් / රු." : locale === "ta" ? "கிராம் / ரூ." : "g / kg / Rs"}
                             </button>
                           )}
 
@@ -3617,6 +3626,29 @@ export function AtomicRetailSalesPageV2() {
           saving={addingGrinding}
           onClose={() => setGrindingOpen(false)}
           onAddToBill={handleAddGrindingToBill}
+        />
+      )}
+
+      {data && weightDialogProduct && (
+        <WeightEntryDialog
+          open={Boolean(weightDialogProduct)}
+          productName={groceryPos ? groceryProductLabel(weightDialogProduct, locale) : weightDialogProduct.name}
+          pricePerKg={
+            priceOverrides[weightDialogProduct.id] ??
+            effectiveUnitPrice(weightDialogProduct, customerId, data)
+          }
+          maxStockKg={testMode ? Number.MAX_SAFE_INTEGER : weightDialogProduct.stockQty}
+          currentQtyKg={cart[weightDialogProduct.id]}
+          onClose={() => setWeightDialogProduct(null)}
+          onConfirm={(qtyKg) => {
+            setQty(weightDialogProduct.id, qtyKg, testMode ? Number.MAX_SAFE_INTEGER : weightDialogProduct.stockQty);
+            setCartOrder((current) => [
+              weightDialogProduct.id,
+              ...current.filter((id) => id !== weightDialogProduct.id),
+            ]);
+            setWeightDialogProduct(null);
+            window.setTimeout(() => document.getElementById("grocery-pos-search")?.focus(), 40);
+          }}
         />
       )}
     </AppShell>
