@@ -208,9 +208,158 @@ export function isStarterGroceryProduct(product: Pick<GroceryProductLike, "sku">
   return Boolean(product.sku && productLabels[product.sku]);
 }
 
+const SINHALA_CHAR_RE = /[\u0D80-\u0DFF]/;
+
+/**
+ * Phrase-first Sri Lankan grocery / Singlish / brand dictionary for automatic
+ * Sinhala display when an owner has not yet entered a custom `nameSi`.
+ * Ordered longest-first so multi-word phrases win over single words.
+ */
+const SINHALA_PHRASE_MAP: readonly [RegExp, string][] = [
+  [/\bchicken\s+liver\b/gi, "කුකුල් පීකුදු"],
+  [/\bchicken\s+sausagess?\b/gi, "චිකන් සොසේජස්"],
+  [/\bchicken\s+breast\b/gi, "කුකුල් මස් ළය"],
+  [/\bchicken\s+drumsticks?\b/gi, "කුකුල් කකුල්"],
+  [/\bchicken\s+wings?\b/gi, "කුකුල් පියාපත්"],
+  [/\bchicken\s+neck\b/gi, "කුකුල් බෙලි"],
+  [/\bchicken\s+feet\b/gi, "කුකුල් පාද"],
+  [/\bchicken\s+gizzard\b/gi, "කුකුල් ගිසාඩ්"],
+  [/\bchicken\s+meatballs?\b/gi, "චිකන් මීට්බෝල්ස්"],
+  [/\bwhole\s+chicken\b/gi, "සම්පූර්ණ කුකුළා"],
+  [/\bbroiler\s+chicken\b/gi, "බ්‍රොයිලර් කුකුල් මස්"],
+  [/\baba\s+ata\b/gi, "අබ ඇට"],
+  [/\baba\s+kudu\b/gi, "අබ කුඩු"],
+  [/\bmiris\s+kudu\b/gi, "මිරිස් කුඩු"],
+  [/\bchill?i\s+powder\b/gi, "මිරිස් කුඩු"],
+  [/\bchill?i\s+pieces?\b/gi, "මිරිස් කෑලි"],
+  [/\bchill?i\s+flakes?\b/gi, "මිරිස් කෑලි"],
+  [/\bkaha\s+kudu\b/gi, "කහ කුඩු"],
+  [/\bturmeric\s+powder\b/gi, "කහ කුඩු"],
+  [/\bgammiris\s+kudu\b/gi, "ගම්මිරිස් කුඩු"],
+  [/\bblack\s+pepper\s+powder\b/gi, "ගම්මිරිස් කුඩු"],
+  [/\bpepper\s+powder\b/gi, "ගම්මිරිස් කුඩු"],
+  [/\bcurry\s+powder\b/gi, "තුනපහ කුඩු"],
+  [/\bthunapaha\b/gi, "තුනපහ"],
+  [/\bgram\s+flour\b/gi, "කඩල පිටි"],
+  [/\bwheat\s+flour\b/gi, "තිරිඟු පිටි"],
+  [/\brice\s+flour\b/gi, "හාල් පිටි"],
+  [/\bkurakkan\s+flour\b/gi, "කුරක්කන් පිටි"],
+  [/\bthosai\s+mixture\b/gi, "තෝසේ මිශ්‍රණය"],
+  [/\bthosai\s+mix\b/gi, "තෝසේ මිශ්‍රණය"],
+  [/\bhopper\s+mix(?:ture)?\b/gi, "ආප්ප මිශ්‍රණය"],
+  [/\bfresh\s+mi?lk\b/gi, "නැවුම් කිරි"],
+  [/\bmilk\s+powder\b/gi, "කිරිපිටි"],
+  [/\bcondensed\s+milk\b/gi, "ටින් කිරි"],
+  [/\bcoconut\s+milk\s+powder\b/gi, "පොල් කිරිපිටි"],
+  [/\bcoconut\s+oil\b/gi, "පොල් තෙල්"],
+  [/\bpol\s+thel\b/gi, "පොල් තෙල්"],
+  [/\bincense\s+sticks?\b/gi, "හඳුන්කූරු"],
+  [/\binsence\s+sticks?\b/gi, "හඳුන්කූරු"],
+  [/\bhadunkuru\b/gi, "හඳුන්කූරු"],
+  [/\bblack\s+henn?a\b/gi, "කළු හෙනා"],
+  [/\bherbal\s+black\s+henn?a\b/gi, "ඖෂධීය කළු හෙනා"],
+  [/\bcolour\s+liquid\b/gi, "වර්ණ දියර"],
+  [/\bcola\s+drink\b/gi, "කෝලා බීම"],
+  [/\bmango\s+drink\b/gi, "අඹ බීම"],
+  [/\borange\s+drink\b/gi, "දොඩම් බීම"],
+  [/\bred\s+rice\b/gi, "රතු සහල්"],
+  [/\bwhite\s+rice\b/gi, "සුදු සහල්"],
+  [/\bsamba\s+rice\b/gi, "සම්බා සහල්"],
+  [/\bnadu\s+rice\b/gi, "නාඩු සහල්"],
+  [/\bkeeri\s+samba\b/gi, "කීරි සම්බා"],
+  [/\bkuruluthuda\b/gi, "කුරුළුතුඩ"],
+  [/\bred\s+onion\b/gi, "රතු ලූනු"],
+  [/\bbig\s+onion\b/gi, "ලොකු ලූනු"],
+  [/\bsoya\s+meat\b/gi, "සෝයා මීට්"],
+  [/\btooth\s*paste\b/gi, "දත් බෙහෙත්"],
+  [/\bwashing\s+powder\b/gi, "රෙදි සෝදන කුඩු"],
+  [/\bdish\s*wash\b/gi, "පිඟන් සෝදන දියර"],
+  // Brands
+  [/\bbairaha\b/gi, "බයිරහා"],
+  [/\banchor\b/gi, "ඇන්කර්"],
+  [/\bmaliban\b/gi, "මැලිබන්"],
+  [/\bmunchee\b/gi, "මන්චී"],
+  [/\bsunlight\b/gi, "සන්ලයිට්"],
+  [/\bkotmale\b/gi, "කොත්මලේ"],
+  [/\bambewela\b/gi, "අඹේවෙල"],
+  [/\balli\b/gi, "ඇලී"],
+  [/\bamritha\b/gi, "අම්රිතා"],
+  [/\bharischandra\b/gi, "හරිශ්චන්ද්‍ර"],
+  [/\bprima\b/gi, "ප්‍රීමා"],
+  [/\bmaggi\b/gi, "මැගී"],
+  [/\bmilo\b/gi, "මයිලෝ"],
+  [/\bnestomalt\b/gi, "නෙස්ටමෝල්ට්"],
+  [/\blifebuoy\b/gi, "ලයිෆ්බෝයි"],
+  [/\bsignal\b/gi, "සිග්නල්"],
+  [/\blux\b/gi, "ලක්ස්"],
+  [/\bdettol\b/gi, "ඩෙටෝල්"],
+  [/\bastra\b/gi, "ඇස්ට්‍රා"],
+  [/\bhighland\b/gi, "හයිලන්ඩ්"],
+  [/\bratthi\b/gi, "රත්තී"],
+  [/\blankasoy\b/gi, "ලංකාසෝයි"],
+  [/\bkist\b/gi, "කිස්ට්"],
+  [/\bedinburgh\b/gi, "එඩින්බරෝ"],
+  [/\bakshata\b/gi, "අක්ෂතා"],
+  [/\baltunsa\b/gi, "අල්තුන්සා"],
+  [/\babha\b/gi, "ආභා"],
+  // Common single grocery words
+  [/\bajin[ao]moto\b/gi, "අජිනොමොටෝ"],
+  [/\bchicken\b/gi, "කුකුල් මස්"],
+  [/\bparippu\b/gi, "පරිප්පු"],
+  [/\bdh?al\b/gi, "පරිප්පු"],
+  [/\bsugar\b/gi, "සීනි"],
+  [/\bseeni\b/gi, "සීනි"],
+  [/\bsalt\b/gi, "ලුණු"],
+  [/\blunu\b/gi, "ලුණු"],
+  [/\brice\b/gi, "සහල්"],
+  [/\bflour\b/gi, "පිටි"],
+  [/\btoffee\b/gi, "ටොපි"],
+  [/\bbiscuits?\b/gi, "බිස්කට්"],
+  [/\bsoap\b/gi, "සබන්"],
+  [/\bnoodles?\b/gi, "නූඩ්ල්ස්"],
+  [/\bgarlic\b/gi, "සුදු ලූනු"],
+  [/\bginger\b/gi, "ඉඟුරු"],
+  [/\bpotato(?:es)?\b/gi, "අර්තාපල්"],
+  [/\bonion\b/gi, "ලූනු"],
+  [/\beggs?\b/gi, "බිත්තර"],
+  [/\btea\b/gi, "තේ"],
+  [/\bcoffee\b/gi, "කෝපි"],
+  [/\byogh?urt\b/gi, "යෝගට්"],
+  [/\bbutter\b/gi, "බටර්"],
+  [/\bcheese\b/gi, "චීස්"],
+  [/\bjam\b/gi, "ජෑම්"],
+  [/\bsauce\b/gi, "සෝස්"],
+  [/\bperfume\b/gi, "සුවඳ විලවුන්"],
+  [/\balmonds?\b/gi, "ආමන්ඩ්"],
+  [/\bamond\b/gi, "ආමන්ඩ්"],
+  [/\brose\b/gi, "රෝස"],
+];
+
+export function translateGroceryNameToSinhala(rawName: string): string {
+  const trimmed = rawName.trim();
+  if (!trimmed || SINHALA_CHAR_RE.test(trimmed)) return trimmed;
+  let result = trimmed;
+  for (const [pattern, replacement] of SINHALA_PHRASE_MAP) {
+    result = result.replace(pattern, replacement);
+  }
+  return result.replace(/\s{2,}/g, " ").trim();
+}
+
 export function groceryProductLabel(product: GroceryProductLike, locale: Locale): string {
+  if (locale === "si") {
+    const customSi = typeof product.customFields?.nameSi === "string" ? product.customFields.nameSi.trim() : "";
+    if (customSi) return customSi;
+  }
+  if (locale === "ta") {
+    const customTa = typeof product.customFields?.nameTa === "string" ? product.customFields.nameTa.trim() : "";
+    if (customTa) return customTa;
+  }
   const canonical = product.sku ? productLabels[product.sku] : undefined;
-  return canonical && product.name === canonical.en ? canonical[locale] : product.name;
+  if (canonical && product.name === canonical.en) return canonical[locale];
+  if (locale === "si") {
+    return translateGroceryNameToSinhala(product.name);
+  }
+  return product.name;
 }
 
 export function groceryCategoryLabel(category: string | null | undefined, locale: Locale): string {
@@ -285,8 +434,12 @@ export function groceryProductSearchText(product: GroceryProductLike): string {
   const categoryAliases = categoryLabels[product.category?.trim() ?? ""];
   const unit = product.customFields?.unitVariant ?? product.customFields?.unit;
   const unitAliases = typeof unit === "string" ? unitLabels[unit] : undefined;
+  const autoSi = translateGroceryNameToSinhala(product.name);
   const baseText = [
     product.name,
+    product.customFields?.nameSi,
+    product.customFields?.nameTa,
+    autoSi !== product.name ? autoSi : undefined,
     product.sku,
     product.category,
     product.customFields?.barcode,

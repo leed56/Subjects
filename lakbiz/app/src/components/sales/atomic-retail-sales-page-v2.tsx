@@ -1809,16 +1809,19 @@ export function AtomicRetailSalesPageV2() {
         org.id!,
       );
       const retailPriceByProductId: Record<string, number> = {};
+      const sinhalaNameByProductId: Record<string, string> = {};
       for (const line of lines) {
         const mrp = Number(line.product.customFields.mrp);
         retailPriceByProductId[line.product.id] =
           Number.isFinite(mrp) && mrp > 0 ? mrp : line.product.sellPrice;
+        sinhalaNameByProductId[line.product.id] = groceryProductLabel(line.product, "si");
       }
       setCompletedReceipt({
         sale: offlineSale,
         cashReceived: cashReceived === "" ? null : Number(cashReceived),
         changeDue: cashReceived === "" ? null : changeDue,
         retailPriceByProductId,
+        sinhalaNameByProductId,
         customerPhone: selectedCustomer?.phone || walkInPhone.trim() || undefined,
       });
       setSaving(false);
@@ -1917,10 +1920,12 @@ export function AtomicRetailSalesPageV2() {
       }
     }
     const retailPriceByProductId: Record<string, number> = {};
+    const sinhalaNameByProductId: Record<string, string> = {};
     for (const line of lines) {
       const mrp = Number(line.product.customFields.mrp);
       retailPriceByProductId[line.product.id] =
         Number.isFinite(mrp) && mrp > 0 ? mrp : line.product.sellPrice;
+      sinhalaNameByProductId[line.product.id] = groceryProductLabel(line.product, "si");
     }
     const receiptSaleSnapshot = {
       id: result.saleId,
@@ -1946,6 +1951,7 @@ export function AtomicRetailSalesPageV2() {
       cashReceived: cashReceived === "" ? null : Number(cashReceived),
       changeDue: cashReceived === "" ? null : changeDue,
       retailPriceByProductId,
+      sinhalaNameByProductId,
       customerPhone: selectedCustomer?.phone || walkInPhone.trim() || undefined,
     };
     sessionStorage.setItem(
@@ -3549,10 +3555,12 @@ export function AtomicRetailSalesPageV2() {
                       disabled={lines.length === 0 && data.sales.length === 0}
                       onClick={() => {
                         const retailPriceByProductId: Record<string, number> = {};
+                        const sinhalaNameByProductId: Record<string, string> = {};
                         for (const product of data.products) {
                           const mrp = Number(product.customFields.mrp);
                           retailPriceByProductId[product.id] =
                             Number.isFinite(mrp) && mrp > 0 ? mrp : product.sellPrice;
+                          sinhalaNameByProductId[product.id] = groceryProductLabel(product, "si");
                         }
                         if (lines.length > 0) {
                           setCompletedReceipt({
@@ -3586,6 +3594,7 @@ export function AtomicRetailSalesPageV2() {
                             cashReceived: cashReceived === "" ? null : Number(cashReceived),
                             changeDue: cashReceived === "" ? null : changeDue,
                             retailPriceByProductId,
+                            sinhalaNameByProductId,
                             customerPhone: selectedCustomer?.phone || walkInPhone.trim() || undefined,
                             isDraftPreview: true,
                           });
@@ -3599,6 +3608,7 @@ export function AtomicRetailSalesPageV2() {
                             cashReceived: null,
                             changeDue: null,
                             retailPriceByProductId,
+                            sinhalaNameByProductId,
                             customerPhone: latestCust?.phone,
                             isDraftPreview: false,
                           });

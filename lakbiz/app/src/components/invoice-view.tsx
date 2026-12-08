@@ -20,6 +20,7 @@ interface InvoiceViewProps {
   customerAddress?: string;
   customerVatNumber?: string;
   retailPriceByProductId?: Record<string, number>;
+  sinhalaNameByProductId?: Record<string, string>;
   cashReceived?: number | null;
   changeDue?: number | null;
   defaultFormat?: ReceiptFormat;
@@ -37,6 +38,7 @@ export function InvoiceView({
   customerAddress,
   customerVatNumber,
   retailPriceByProductId,
+  sinhalaNameByProductId,
   cashReceived,
   changeDue,
   defaultFormat = "standard",
@@ -178,6 +180,7 @@ export function InvoiceView({
           width={receiptFormat === "thermal-58" ? "58mm" : "80mm"}
           receiptLang={receiptLang}
           retailPriceByProductId={retailPriceByProductId}
+          sinhalaNameByProductId={sinhalaNameByProductId}
           cashReceived={cashReceived}
           changeDue={changeDue}
         />

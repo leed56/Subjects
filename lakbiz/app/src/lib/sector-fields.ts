@@ -17,6 +17,20 @@ export type SectorFieldDef = {
  * pharmacy, phone shop, footwear shop or HVAC company a relevant data model.
  */
 const FIELD_DEFS: Record<string, SectorFieldDef> = {
+  nameSi: {
+    key: "nameSi",
+    type: "text",
+    labelEn: "Sinhala name (POS & receipt)",
+    labelSi: "සිංහල නම (POS සහ බිල සඳහා)",
+    placeholder: "උදා: කුකුල් පීකුදු, අබ ඇට, සන්ලයිට්…",
+  },
+  mrp: {
+    key: "mrp",
+    type: "number",
+    labelEn: "Retail price / MRP (for savings)",
+    labelSi: "වෙළඳ මිල / MRP (ලාභය සඳහා)",
+    placeholder: "0.00",
+  },
   weightKg: { key: "weightKg", type: "number", labelEn: "Weight (kg)", labelSi: "බර (kg)" },
   expiryDate: { key: "expiryDate", type: "date", labelEn: "Expiry date", labelSi: "කල් ඉකුත් දිනය" },
   barcode: { key: "barcode", type: "text", labelEn: "Barcode", labelSi: "බාර්කෝඩ්" },

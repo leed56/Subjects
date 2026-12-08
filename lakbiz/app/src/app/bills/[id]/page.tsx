@@ -170,9 +170,11 @@ export default function BillDetailPage() {
     ? data.customers.find((c) => c.id === sale.customerId)
     : undefined;
   const retailPriceByProductId: Record<string, number> = {};
+  const sinhalaNameByProductId: Record<string, string> = {};
   for (const product of data.products) {
     const mrp = Number(product.customFields.mrp);
     retailPriceByProductId[product.id] = Number.isFinite(mrp) && mrp > 0 ? mrp : product.sellPrice;
+    sinhalaNameByProductId[product.id] = groceryProductLabel(product, "si");
   }
   const canApproveReturn = orgRole === "owner" || orgRole === "manager";
 
@@ -229,6 +231,7 @@ export default function BillDetailPage() {
             customerAddress={customer?.address}
             customerVatNumber={customer?.vatNumber}
             retailPriceByProductId={retailPriceByProductId}
+            sinhalaNameByProductId={sinhalaNameByProductId}
             defaultFormat={org.sector === "grocery" ? "thermal-80" : "standard"}
           />
           <SaleTenderBreakdown saleId={sale.id} saleTotal={sale.total} />

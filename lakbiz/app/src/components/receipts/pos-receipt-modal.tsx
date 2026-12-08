@@ -13,6 +13,7 @@ export interface CompletedPosReceiptSnapshot {
   cashReceived: number | null;
   changeDue: number | null;
   retailPriceByProductId: Record<string, number>;
+  sinhalaNameByProductId?: Record<string, string>;
   customerPhone?: string;
   isDraftPreview?: boolean;
 }
@@ -184,6 +185,7 @@ export function PosReceiptModal({
             width={width}
             receiptLang={receiptLang}
             retailPriceByProductId={snapshot.retailPriceByProductId}
+            sinhalaNameByProductId={snapshot.sinhalaNameByProductId}
             cashReceived={snapshot.cashReceived}
             changeDue={snapshot.changeDue}
             isolatedPrintTarget

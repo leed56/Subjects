@@ -2,6 +2,7 @@
 
 import type { Sale } from "@/lib/store/types";
 import { calculateReceiptSavings, type BusinessInfo } from "@/lib/invoice";
+import { translateGroceryNameToSinhala } from "@/lib/grocery-localization";
 
 export type ThermalReceiptLang = "si" | "en" | "ta";
 
@@ -11,6 +12,7 @@ interface ThermalSupermarketReceiptProps {
   width: "80mm" | "58mm";
   receiptLang: ThermalReceiptLang;
   retailPriceByProductId?: Record<string, number>;
+  sinhalaNameByProductId?: Record<string, string>;
   cashReceived?: number | null;
   changeDue?: number | null;
   isolatedPrintTarget?: boolean;
@@ -170,6 +172,7 @@ export function ThermalSupermarketReceipt({
   width,
   receiptLang,
   retailPriceByProductId,
+  sinhalaNameByProductId,
   cashReceived,
   changeDue,
   isolatedPrintTarget = false,
@@ -264,10 +267,15 @@ export function ThermalSupermarketReceipt({
 
       {/* 2-Line Per Item Rows */}
       <div className="divide-y divide-dotted divide-slate-200 py-1">
-        {summary.lines.map((line, index) => (
+        {summary.lines.map((line, index) => {
+          const displayName =
+            receiptLang === "si"
+              ? sinhalaNameByProductId?.[line.productId] || translateGroceryNameToSinhala(line.productName)
+              : line.productName;
+          return (
           <div key={`${line.productId}-${index}`} className="py-1">
             <p className="break-words text-[11px] font-semibold leading-snug text-slate-950">
-              {line.productName}
+              {displayName}
             </p>
             <div className="mt-0.5 grid grid-cols-[1.05fr_1fr_1fr_1.15fr] font-mono text-[10.5px] tabular-nums text-slate-900">
               <span>{formatQty3(line.qty)}</span>
@@ -276,7 +284,8 @@ export function ThermalSupermarketReceipt({
               <span className="text-right font-bold">{formatMoney2(line.lineTotal)}</span>
             </div>
           </div>
-        ))}
+          );
+        })}
       </div>
 
       {/* Dashed Divider + Totals */}

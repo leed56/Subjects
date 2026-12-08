@@ -97,4 +97,14 @@ describe("grocery display localization", () => {
     const abaKudu = groceryProductSearchText({ name: "aba kudu", category: "Spices & Seasoning" });
     expect(abaKudu).toContain("mustard");
   });
+
+  it("auto-translates Sri Lankan grocery names to Sinhala and prioritizes owner custom nameSi", () => {
+    expect(groceryProductLabel({ name: "CHICKEN LIVER" }, "si")).toBe("කුකුල් පීකුදු");
+    expect(groceryProductLabel({ name: "aba ata" }, "si")).toBe("අබ ඇට");
+    expect(groceryProductLabel({ name: "Bairaha Chicken sausagess 450g" }, "si")).toBe("බයිරහා චිකන් සොසේජස් 450g");
+    expect(
+      groceryProductLabel({ name: "aba ata", customFields: { nameSi: "රට අබ ඇට" } }, "si"),
+    ).toBe("රට අබ ඇට");
+    expect(groceryProductSearchText({ name: "aba ata", customFields: { nameSi: "රට අබ ඇට" } })).toContain("රට අබ ඇට");
+  });
 });
