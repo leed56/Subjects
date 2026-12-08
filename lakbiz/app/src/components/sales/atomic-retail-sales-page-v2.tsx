@@ -320,6 +320,8 @@ export function AtomicRetailSalesPageV2() {
   const [showTestBills, setShowTestBills] = useState(false);
   const [priceOverrides, setPriceOverrides] = useState<Record<string, number>>({});
   const [nameOverrides, setNameOverrides] = useState<Record<string, string>>({});
+  const [qtyDrafts, setQtyDrafts] = useState<Record<string, string>>({});
+  const [priceDrafts, setPriceDrafts] = useState<Record<string, string>>({});
   const [amountInputs, setAmountInputs] = useState<Record<string, string>>({});
   const [weightHelperOpen, setWeightHelperOpen] = useState<Record<string, boolean>>({});
   const [syncingCatalogueId, setSyncingCatalogueId] = useState<string | null>(null);
@@ -811,6 +813,8 @@ export function AtomicRetailSalesPageV2() {
     setCartOrder([]);
     setPriceOverrides({});
     setNameOverrides({});
+    setQtyDrafts({});
+    setPriceDrafts({});
     setAmountInputs({});
     setWeightHelperOpen({});
     setInventoryStates({});
@@ -2799,18 +2803,60 @@ export function AtomicRetailSalesPageV2() {
                         <div className="mt-1 flex flex-wrap items-center gap-1.5">
                           {groceryPos ? (
                             <div className="inline-flex items-center overflow-hidden rounded-md border border-slate-200 bg-white">
-                              <button type="button" aria-label={`${grocery("decrease")} ${groceryProductLabel(line.product, locale)}`} onClick={() => setQty(line.product.id, Math.max(0, Math.round((line.qty - 1) * 1000) / 1000), testMode ? Number.MAX_SAFE_INTEGER : line.product.stockQty)} className="flex h-6 w-6 items-center justify-center text-xs font-bold text-slate-600 hover:bg-slate-50">−</button>
+                              <button
+                                type="button"
+                                aria-label={`${grocery("decrease")} ${groceryProductLabel(line.product, locale)}`}
+                                onClick={() => {
+                                  setQtyDrafts((current) => {
+                                    if (!(line.product.id in current)) return current;
+                                    const next = { ...current };
+                                    delete next[line.product.id];
+                                    return next;
+                                  });
+                                  setQty(line.product.id, Math.max(0, Math.round((line.qty - 1) * 1000) / 1000), testMode ? Number.MAX_SAFE_INTEGER : line.product.stockQty);
+                                }}
+                                className="flex h-6 w-6 items-center justify-center text-xs font-bold text-slate-600 hover:bg-slate-50"
+                              >−</button>
                               <input
                                 type="number"
                                 min={0}
                                 max={testMode ? undefined : line.product.stockQty}
                                 step="any"
                                 aria-label={`${t("common.qty")} ${line.product.name}`}
-                                value={line.qty}
-                                onChange={(event) => setQty(line.product.id, Number(event.target.value), testMode ? Number.MAX_SAFE_INTEGER : line.product.stockQty)}
+                                value={qtyDrafts[line.product.id] ?? String(line.qty)}
+                                onFocus={(event) => event.currentTarget.select()}
+                                onChange={(event) => {
+                                  const raw = event.target.value;
+                                  setQtyDrafts((current) => ({ ...current, [line.product.id]: raw }));
+                                  const parsed = Number(raw);
+                                  if (raw.trim() !== "" && Number.isFinite(parsed) && parsed > 0) {
+                                    setQty(line.product.id, parsed, testMode ? Number.MAX_SAFE_INTEGER : line.product.stockQty);
+                                  }
+                                }}
+                                onBlur={() => {
+                                  setQtyDrafts((current) => {
+                                    if (!(line.product.id in current)) return current;
+                                    const next = { ...current };
+                                    delete next[line.product.id];
+                                    return next;
+                                  });
+                                }}
                                 className="h-6 w-14 border-x border-slate-200 bg-white px-1 text-center font-mono text-xs font-bold text-slate-900 outline-none [appearance:textfield] focus:bg-teal-50/40 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                               />
-                              <button type="button" aria-label={`${grocery("increase")} ${groceryProductLabel(line.product, locale)}`} onClick={() => setQty(line.product.id, Math.round((line.qty + 1) * 1000) / 1000, testMode ? Number.MAX_SAFE_INTEGER : line.product.stockQty)} className="flex h-6 w-6 items-center justify-center text-xs font-bold text-teal-700 hover:bg-teal-50">+</button>
+                              <button
+                                type="button"
+                                aria-label={`${grocery("increase")} ${groceryProductLabel(line.product, locale)}`}
+                                onClick={() => {
+                                  setQtyDrafts((current) => {
+                                    if (!(line.product.id in current)) return current;
+                                    const next = { ...current };
+                                    delete next[line.product.id];
+                                    return next;
+                                  });
+                                  setQty(line.product.id, Math.round((line.qty + 1) * 1000) / 1000, testMode ? Number.MAX_SAFE_INTEGER : line.product.stockQty);
+                                }}
+                                className="flex h-6 w-6 items-center justify-center text-xs font-bold text-teal-700 hover:bg-teal-50"
+                              >+</button>
                             </div>
                           ) : (
                             <span className="font-mono text-[11px] font-semibold text-slate-500">× {line.qty}</span>
@@ -2824,10 +2870,25 @@ export function AtomicRetailSalesPageV2() {
                                 aria-label={`${t("sales.unit_price")} ${line.product.name}`}
                                 min={groceryPos ? 0.01 : 0}
                                 step="any"
-                                value={line.unitPrice}
+                                value={priceDrafts[line.product.id] ?? String(line.unitPrice)}
+                                onFocus={(event) => event.currentTarget.select()}
                                 onChange={(event) => {
-                                  setPriceOverrides((current) => ({ ...current, [line.product.id]: Math.max(groceryPos ? 0.01 : 0, Number(event.target.value)) }));
-                                  setPendingSaleId(null);
+                                  const raw = event.target.value;
+                                  setPriceDrafts((current) => ({ ...current, [line.product.id]: raw }));
+                                  const parsed = Number(raw);
+                                  const minPrice = groceryPos ? 0.01 : 0;
+                                  if (raw.trim() !== "" && Number.isFinite(parsed) && parsed >= minPrice) {
+                                    setPriceOverrides((current) => ({ ...current, [line.product.id]: parsed }));
+                                    setPendingSaleId(null);
+                                  }
+                                }}
+                                onBlur={() => {
+                                  setPriceDrafts((current) => {
+                                    if (!(line.product.id in current)) return current;
+                                    const next = { ...current };
+                                    delete next[line.product.id];
+                                    return next;
+                                  });
                                 }}
                                 className="h-6 w-20 rounded-md border border-slate-200 bg-white px-1.5 text-right font-mono text-xs font-bold text-slate-800 outline-none [appearance:textfield] focus:border-teal-400 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                               />
