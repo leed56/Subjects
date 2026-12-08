@@ -231,3 +231,68 @@ export function buildQuoteTextFromLines(
 export function whatsappShareUrl(text: string, phone?: string): string {
   return buildWhatsappUrl(text, phone);
 }
+
+export interface ThermalReceiptLineSummary {
+  productId: string;
+  productName: string;
+  qty: number;
+  retailPrice: number;
+  ourPrice: number;
+  lineTotal: number;
+  lineSavings: number;
+}
+
+export interface ThermalReceiptSummary {
+  lines: ThermalReceiptLineSummary[];
+  grossTotal: number;
+  discount: number;
+  netTotal: number;
+  totalSavings: number;
+  itemLineCount: number;
+  totalQty: number;
+}
+
+/**
+ * Pure Sri Lankan supermarket thermal receipt calculation:
+ * Retail Price (වෙළඳ මිල / MRP) vs Our Price (අපේ මිල) + bill discount = Your Savings (ඔබ ලැබූ ලාභය).
+ */
+export function calculateReceiptSavings(
+  sale: Pick<Sale, "lines" | "discount" | "total">,
+  retailPriceByProductId?: Record<string, number>,
+): ThermalReceiptSummary {
+  const lines: ThermalReceiptLineSummary[] = sale.lines.map((line) => {
+    const rawRetail = retailPriceByProductId?.[line.productId];
+    const retailPrice =
+      typeof rawRetail === "number" && Number.isFinite(rawRetail) && rawRetail > line.unitPrice
+        ? rawRetail
+        : line.unitPrice;
+    const lineTotal = Math.round(line.unitPrice * line.qty * 100) / 100;
+    const lineSavings = Math.max(0, Math.round((retailPrice - line.unitPrice) * line.qty * 100) / 100);
+    return {
+      productId: line.productId,
+      productName: line.productName,
+      qty: line.qty,
+      retailPrice,
+      ourPrice: line.unitPrice,
+      lineTotal,
+      lineSavings,
+    };
+  });
+
+  const grossTotal = Math.round(lines.reduce((sum, l) => sum + l.lineTotal, 0) * 100) / 100;
+  const discount = Math.max(0, Math.round((sale.discount ?? 0) * 100) / 100);
+  const netTotal = Math.round(sale.total * 100) / 100;
+  const lineSavingsSum = lines.reduce((sum, l) => sum + l.lineSavings, 0);
+  const totalSavings = Math.max(0, Math.round((lineSavingsSum + discount) * 100) / 100);
+  const totalQty = Math.round(lines.reduce((sum, l) => sum + l.qty, 0) * 1000) / 1000;
+
+  return {
+    lines,
+    grossTotal,
+    discount,
+    netTotal,
+    totalSavings,
+    itemLineCount: lines.length,
+    totalQty,
+  };
+}

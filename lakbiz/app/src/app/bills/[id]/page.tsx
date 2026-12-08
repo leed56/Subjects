@@ -169,6 +169,11 @@ export default function BillDetailPage() {
   const customer = sale.customerId
     ? data.customers.find((c) => c.id === sale.customerId)
     : undefined;
+  const retailPriceByProductId: Record<string, number> = {};
+  for (const product of data.products) {
+    const mrp = Number(product.customFields.mrp);
+    retailPriceByProductId[product.id] = Number.isFinite(mrp) && mrp > 0 ? mrp : product.sellPrice;
+  }
   const canApproveReturn = orgRole === "owner" || orgRole === "manager";
 
   return (
@@ -223,6 +228,8 @@ export default function BillDetailPage() {
             customerPhone={customer?.phone}
             customerAddress={customer?.address}
             customerVatNumber={customer?.vatNumber}
+            retailPriceByProductId={retailPriceByProductId}
+            defaultFormat={org.sector === "grocery" ? "thermal-80" : "standard"}
           />
           <SaleTenderBreakdown saleId={sale.id} saleTotal={sale.total} />
           <SaleInventoryTrace saleId={sale.id} />

@@ -19,6 +19,10 @@ import {
 } from "@/components/sales/cash-shift-drawer";
 import { GrindingServiceDrawer, type GrindingAddPayload } from "@/components/sales/grinding-service-drawer";
 import { WeightEntryDialog } from "@/components/sales/weight-entry-dialog";
+import {
+  PosReceiptModal,
+  type CompletedPosReceiptSnapshot,
+} from "@/components/receipts/pos-receipt-modal";
 import { AdvancedSaleSelector, type AdvancedSaleLineState } from "@/components/sales/advanced-sale-selector";
 import { GroceryCategoryArt, GroceryProductArt } from "@/components/sales/grocery-product-art";
 import {
@@ -355,6 +359,7 @@ export function AtomicRetailSalesPageV2() {
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
   const [lastBillId, setLastBillId] = useState<string | null>(null);
+  const [completedReceipt, setCompletedReceipt] = useState<CompletedPosReceiptSnapshot | null>(null);
   const [pendingSaleId, setPendingSaleId] = useState<string | null>(null);
   const [activeDraftId, setActiveDraftId] = useState<string | null>(null);
   const [draftDialogOpen, setDraftDialogOpen] = useState(false);
@@ -451,9 +456,11 @@ export function AtomicRetailSalesPageV2() {
         paymentMethod?: string;
         draftCleanupFailed?: boolean;
         nayaSettlementError?: string;
+        receiptSnapshot?: CompletedPosReceiptSnapshot;
       };
       sessionStorage.removeItem(SUCCESS_STORAGE_KEY);
       if (saved.saleId) setLastBillId(saved.saleId);
+      if (saved.receiptSnapshot) setCompletedReceipt(saved.receiptSnapshot);
       const paymentNote = saved.paymentMethod === "mixed"
         ? groceryPos ? ` · ${groceryUi(locale, "splitPayment")}` : (si ? " · බෙදා ගෙවීම" : " · Split payment")
         : "";
@@ -587,7 +594,7 @@ export function AtomicRetailSalesPageV2() {
   });
 
   useHardwareBarcodeScanner({
-    enabled: Boolean(ready && data && !barcodeScannerOpen && !draftDialogOpen && !cashShiftOpen && !grindingOpen && !weightDialogProduct),
+    enabled: Boolean(ready && data && !barcodeScannerOpen && !draftDialogOpen && !cashShiftOpen && !grindingOpen && !weightDialogProduct && !completedReceipt),
     allowInsideInputIds: ["grocery-pos-search"],
     onScan: (code) => {
       setSearch("");
@@ -623,7 +630,7 @@ export function AtomicRetailSalesPageV2() {
   useEffect(() => {
     if (!ready || !data) return;
     const onCounterKeyDown = (event: KeyboardEvent) => {
-      if (barcodeScannerOpen || draftDialogOpen || cashShiftOpen || grindingOpen || weightDialogProduct) return;
+      if (barcodeScannerOpen || draftDialogOpen || cashShiftOpen || grindingOpen || weightDialogProduct || completedReceipt) return;
       const target = event.target as HTMLElement | null;
       const tag = target?.tagName?.toLowerCase() ?? "";
       const isTextField = tag === "input" || tag === "textarea" || tag === "select" || Boolean(target?.isContentEditable);
@@ -697,7 +704,7 @@ export function AtomicRetailSalesPageV2() {
     };
     window.addEventListener("keydown", onCounterKeyDown);
     return () => window.removeEventListener("keydown", onCounterKeyDown);
-  }, [ready, data, barcodeScannerOpen, draftDialogOpen, cashShiftOpen, grindingOpen, weightDialogProduct]);
+  }, [ready, data, barcodeScannerOpen, draftDialogOpen, cashShiftOpen, grindingOpen, weightDialogProduct, completedReceipt]);
 
   if (!ready || !data) {
     return (
@@ -1801,6 +1808,19 @@ export function AtomicRetailSalesPageV2() {
         },
         org.id!,
       );
+      const retailPriceByProductId: Record<string, number> = {};
+      for (const line of lines) {
+        const mrp = Number(line.product.customFields.mrp);
+        retailPriceByProductId[line.product.id] =
+          Number.isFinite(mrp) && mrp > 0 ? mrp : line.product.sellPrice;
+      }
+      setCompletedReceipt({
+        sale: offlineSale,
+        cashReceived: cashReceived === "" ? null : Number(cashReceived),
+        changeDue: cashReceived === "" ? null : changeDue,
+        retailPriceByProductId,
+        customerPhone: selectedCustomer?.phone || walkInPhone.trim() || undefined,
+      });
       setSaving(false);
       resetBill();
       setMessage(
@@ -1896,6 +1916,38 @@ export function AtomicRetailSalesPageV2() {
         draftCleanupFailed = true;
       }
     }
+    const retailPriceByProductId: Record<string, number> = {};
+    for (const line of lines) {
+      const mrp = Number(line.product.customFields.mrp);
+      retailPriceByProductId[line.product.id] =
+        Number.isFinite(mrp) && mrp > 0 ? mrp : line.product.sellPrice;
+    }
+    const receiptSaleSnapshot = {
+      id: result.saleId,
+      billNo: result.billNo ?? result.saleId.slice(0, 8).toUpperCase(),
+      date: new Date().toISOString(),
+      lines: lines.map((line) => ({
+        productId: line.product.id,
+        productName: nameOverrides[line.product.id]?.trim() || line.product.name,
+        qty: line.qty,
+        unitPrice: line.unitPrice,
+        buyPrice: line.product.buyPrice,
+      })),
+      discount: discountClamped,
+      total: netTotal,
+      profit: lines.reduce((sum, l) => sum + (l.unitPrice - l.product.buyPrice) * l.qty, 0) - discountClamped,
+      paymentMethod: (result.paymentMethod ?? tenderPlan.paymentMethod) as typeof payment,
+      customerId: customerId || undefined,
+      customerName: buyerName || undefined,
+      creditAmount: tenderPlan.creditTenderAmount,
+    };
+    const receiptSnapshot: CompletedPosReceiptSnapshot = {
+      sale: receiptSaleSnapshot,
+      cashReceived: cashReceived === "" ? null : Number(cashReceived),
+      changeDue: cashReceived === "" ? null : changeDue,
+      retailPriceByProductId,
+      customerPhone: selectedCustomer?.phone || walkInPhone.trim() || undefined,
+    };
     sessionStorage.setItem(
       SUCCESS_STORAGE_KEY,
       JSON.stringify({
@@ -1903,6 +1955,7 @@ export function AtomicRetailSalesPageV2() {
         billNo: result.billNo,
         paymentMethod: result.paymentMethod ?? tenderPlan.paymentMethod,
         draftCleanupFailed,
+        receiptSnapshot,
         ...(nayaSettlementError ? { nayaSettlementError } : {}),
       }),
     );
@@ -3850,6 +3903,16 @@ export function AtomicRetailSalesPageV2() {
               ...current.filter((id) => id !== weightDialogProduct.id),
             ]);
             setWeightDialogProduct(null);
+            window.setTimeout(() => document.getElementById("grocery-pos-search")?.focus(), 40);
+          }}
+        />
+      )}
+      {data && completedReceipt && (
+        <PosReceiptModal
+          snapshot={completedReceipt}
+          business={data.business}
+          onClose={() => {
+            setCompletedReceipt(null);
             window.setTimeout(() => document.getElementById("grocery-pos-search")?.focus(), 40);
           }}
         />

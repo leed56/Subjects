@@ -1,0 +1,222 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import type { Sale } from "@/lib/store/types";
+import { buildInvoiceText, whatsappShareUrl, type BusinessInfo } from "@/lib/invoice";
+import {
+  ThermalSupermarketReceipt,
+  type ThermalReceiptLang,
+} from "@/components/receipts/thermal-supermarket-receipt";
+
+export interface CompletedPosReceiptSnapshot {
+  sale: Sale;
+  cashReceived: number | null;
+  changeDue: number | null;
+  retailPriceByProductId: Record<string, number>;
+  customerPhone?: string;
+}
+
+interface PosReceiptModalProps {
+  snapshot: CompletedPosReceiptSnapshot | null;
+  business: BusinessInfo;
+  onClose: () => void;
+}
+
+const RECEIPT_LANG_KEY = "lakbiz-receipt-lang";
+const RECEIPT_WIDTH_KEY = "lakbiz-pos-receipt-width";
+
+export function PosReceiptModal({
+  snapshot,
+  business,
+  onClose,
+}: PosReceiptModalProps) {
+  const [receiptLang, setReceiptLang] = useState<ThermalReceiptLang>(() => {
+    if (typeof window === "undefined") return "si";
+    try {
+      const saved = localStorage.getItem(RECEIPT_LANG_KEY);
+      if (saved === "si" || saved === "en" || saved === "ta") return saved;
+    } catch {
+      // ignore
+    }
+    return "si";
+  });
+
+  const [width, setWidth] = useState<"80mm" | "58mm">(() => {
+    if (typeof window === "undefined") return "80mm";
+    try {
+      const saved = localStorage.getItem(RECEIPT_WIDTH_KEY);
+      if (saved === "58mm" || saved === "80mm") return saved;
+    } catch {
+      // ignore
+    }
+    return "80mm";
+  });
+
+  const handlePrint = useCallback(() => {
+    if (typeof window === "undefined") return;
+    document.body.classList.add("printing-isolated-receipt");
+    const cleanup = () => {
+      document.body.classList.remove("printing-isolated-receipt");
+      window.removeEventListener("afterprint", cleanup);
+    };
+    window.addEventListener("afterprint", cleanup);
+    window.print();
+    window.setTimeout(cleanup, 1500);
+  }, []);
+
+  useEffect(() => {
+    if (!snapshot) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onClose();
+        return;
+      }
+      if (event.key === "Enter") {
+        event.preventDefault();
+        handlePrint();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [snapshot, onClose, handlePrint]);
+
+  if (!snapshot) return null;
+
+  const chooseLang = (next: ThermalReceiptLang) => {
+    setReceiptLang(next);
+    try {
+      localStorage.setItem(RECEIPT_LANG_KEY, next);
+    } catch {
+      // ignore
+    }
+  };
+
+  const chooseWidth = (next: "80mm" | "58mm") => {
+    setWidth(next);
+    try {
+      localStorage.setItem(RECEIPT_WIDTH_KEY, next);
+    } catch {
+      // ignore
+    }
+  };
+
+  const whatsappHref = whatsappShareUrl(
+    buildInvoiceText(snapshot.sale, business),
+    snapshot.customerPhone,
+  );
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Receipt Preview"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+      onClick={onClose}
+    >
+      <div
+        className="flex max-h-[92vh] w-full max-w-md flex-col overflow-hidden rounded-2xl border border-slate-200 bg-slate-50 shadow-2xl"
+        onClick={(event) => event.stopPropagation()}
+      >
+        {/* Modal Header */}
+        <div className="no-print flex items-center justify-between gap-2 border-b border-slate-200 bg-white px-4 py-3">
+          <div>
+            <p className="text-[10px] font-black uppercase tracking-[0.16em] text-emerald-700">
+              {receiptLang === "si"
+                ? "විකිණීම සම්පූර්ණයි ✓"
+                : receiptLang === "ta"
+                  ? "விற்பனை முடிந்தது ✓"
+                  : "Sale Completed ✓"}
+            </p>
+            <h2 className="text-sm font-extrabold text-slate-950">
+              {snapshot.sale.billNo ?? snapshot.sale.id.slice(0, 8)}
+            </h2>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+              {(["si", "en", "ta"] as const).map((lang) => (
+                <button
+                  key={lang}
+                  type="button"
+                  onClick={() => chooseLang(lang)}
+                  className={`rounded-md px-2 py-1 text-[11px] font-bold transition ${
+                    receiptLang === lang
+                      ? "bg-teal-600 text-white"
+                      : "text-slate-600 hover:bg-white"
+                  }`}
+                >
+                  {lang === "si" ? "සිං" : lang === "ta" ? "த" : "EN"}
+                </button>
+              ))}
+            </div>
+            <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+              {(["80mm", "58mm"] as const).map((w) => (
+                <button
+                  key={w}
+                  type="button"
+                  onClick={() => chooseWidth(w)}
+                  className={`rounded-md px-1.5 py-1 text-[10px] font-bold transition ${
+                    width === w
+                      ? "bg-slate-900 text-white"
+                      : "text-slate-600 hover:bg-white"
+                  }`}
+                >
+                  {w}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* Scrollable 80mm / 58mm Receipt Preview */}
+        <div className="flex-1 overflow-y-auto px-4 py-4">
+          <ThermalSupermarketReceipt
+            sale={snapshot.sale}
+            business={business}
+            width={width}
+            receiptLang={receiptLang}
+            retailPriceByProductId={snapshot.retailPriceByProductId}
+            cashReceived={snapshot.cashReceived}
+            changeDue={snapshot.changeDue}
+            isolatedPrintTarget
+          />
+        </div>
+
+        {/* Footer Actions */}
+        <div className="no-print flex flex-wrap items-center gap-2 border-t border-slate-200 bg-white px-4 py-3">
+          <button
+            type="button"
+            onClick={handlePrint}
+            className="flex-1 rounded-xl bg-teal-600 px-4 py-2.5 text-sm font-extrabold text-white shadow-sm transition hover:bg-teal-700"
+          >
+            {receiptLang === "si"
+              ? "මුද්‍රණය කරන්න (Enter)"
+              : receiptLang === "ta"
+                ? "அச்சிடு (Enter)"
+                : "Print Receipt (Enter)"}
+          </button>
+          <a
+            href={whatsappHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-xs font-extrabold text-emerald-800 transition hover:bg-emerald-100"
+          >
+            WhatsApp
+          </a>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-bold text-slate-700 transition hover:bg-slate-50"
+          >
+            {receiptLang === "si"
+              ? "ඊළඟ බිල (Esc)"
+              : receiptLang === "ta"
+                ? "அடுத்த பில் (Esc)"
+                : "Next Bill (Esc)"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

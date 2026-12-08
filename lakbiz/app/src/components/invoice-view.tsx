@@ -5,6 +5,10 @@ import type { Sale } from "@/lib/store/types";
 import type { BusinessInfo } from "@/lib/invoice";
 import { taxInvoiceAmounts } from "@/lib/invoice";
 import { MessageSendButton } from "@/components/messaging/message-send-button";
+import {
+  ThermalSupermarketReceipt,
+  type ThermalReceiptLang,
+} from "@/components/receipts/thermal-supermarket-receipt";
 import { amountInWordsLkr, formatLkr } from "@/lib/format";
 import { useLocale } from "@/lib/i18n/locale-provider";
 import { paymentLabel } from "@/lib/i18n/payment";
@@ -15,11 +19,16 @@ interface InvoiceViewProps {
   customerPhone?: string;
   customerAddress?: string;
   customerVatNumber?: string;
+  retailPriceByProductId?: Record<string, number>;
+  cashReceived?: number | null;
+  changeDue?: number | null;
+  defaultFormat?: ReceiptFormat;
   showActions?: boolean;
 }
 
 type ReceiptFormat = "standard" | "thermal-80" | "thermal-58";
 const RECEIPT_FORMAT_KEY = "lakbiz-receipt-format";
+const RECEIPT_LANG_KEY = "lakbiz-receipt-lang";
 
 export function InvoiceView({
   sale,
@@ -27,10 +36,15 @@ export function InvoiceView({
   customerPhone,
   customerAddress,
   customerVatNumber,
+  retailPriceByProductId,
+  cashReceived,
+  changeDue,
+  defaultFormat = "standard",
   showActions = true,
 }: InvoiceViewProps) {
   const { t, locale } = useLocale();
-  const [receiptFormat, setReceiptFormat] = useState<ReceiptFormat>("standard");
+  const [receiptFormat, setReceiptFormat] = useState<ReceiptFormat>(defaultFormat);
+  const [receiptLang, setReceiptLang] = useState<ThermalReceiptLang>("si");
   const billNo = sale.billNo ?? sale.id.slice(0, 8).toUpperCase();
   const dateLocale = locale === "si" ? "si-LK" : locale === "ta" ? "ta-LK" : "en-LK";
 
@@ -39,6 +53,10 @@ export function InvoiceView({
       const saved = localStorage.getItem(RECEIPT_FORMAT_KEY);
       if (saved === "standard" || saved === "thermal-80" || saved === "thermal-58") {
         setReceiptFormat(saved);
+      }
+      const savedLang = localStorage.getItem(RECEIPT_LANG_KEY);
+      if (savedLang === "si" || savedLang === "en" || savedLang === "ta") {
+        setReceiptLang(savedLang);
       }
     } catch {
       // Ignore storage errors in restricted contexts.
@@ -49,6 +67,15 @@ export function InvoiceView({
     setReceiptFormat(next);
     try {
       localStorage.setItem(RECEIPT_FORMAT_KEY, next);
+    } catch {
+      // Ignore storage errors.
+    }
+  };
+
+  const chooseReceiptLang = (next: ThermalReceiptLang) => {
+    setReceiptLang(next);
+    try {
+      localStorage.setItem(RECEIPT_LANG_KEY, next);
     } catch {
       // Ignore storage errors.
     }
@@ -91,6 +118,30 @@ export function InvoiceView({
                 {opt.label}
               </button>
             ))}
+            {isThermal && (
+              <div className="ml-2 inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+                {(
+                  [
+                    { id: "si" as const, label: "සිංහල" },
+                    { id: "en" as const, label: "EN" },
+                    { id: "ta" as const, label: "தமிழ்" },
+                  ]
+                ).map((langOpt) => (
+                  <button
+                    key={langOpt.id}
+                    type="button"
+                    onClick={() => chooseReceiptLang(langOpt.id)}
+                    className={`rounded-md px-2 py-1 text-[11px] font-bold transition ${
+                      receiptLang === langOpt.id
+                        ? "bg-teal-600 text-white"
+                        : "text-slate-600 hover:bg-white"
+                    }`}
+                  >
+                    {langOpt.label}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
           <div className="flex flex-wrap gap-3">
             <button
@@ -120,14 +171,19 @@ export function InvoiceView({
         </div>
       )}
 
+      {isThermal ? (
+        <ThermalSupermarketReceipt
+          sale={sale}
+          business={business}
+          width={receiptFormat === "thermal-58" ? "58mm" : "80mm"}
+          receiptLang={receiptLang}
+          retailPriceByProductId={retailPriceByProductId}
+          cashReceived={cashReceived}
+          changeDue={changeDue}
+        />
+      ) : (
       <article
-        className={`invoice-paper mx-auto rounded-xl border bg-white shadow-sm ${
-          receiptFormat === "thermal-80"
-            ? "thermal-receipt thermal-80 max-w-[80mm] p-3 text-xs"
-            : receiptFormat === "thermal-58"
-              ? "thermal-receipt thermal-58 max-w-[58mm] p-2.5 text-[11px]"
-              : "max-w-md p-6"
-        } ${
+        className={`invoice-paper mx-auto max-w-md rounded-xl border bg-white p-6 shadow-sm ${
           isTaxInvoice ? "tax-invoice-paper border-slate-900" : "border-slate-200"
         }`}
       >
@@ -345,6 +401,7 @@ export function InvoiceView({
           {t("inv.footer")}
         </footer>
       </article>
+      )}
     </div>
   );
 }
