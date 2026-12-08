@@ -14,6 +14,7 @@ export interface CompletedPosReceiptSnapshot {
   changeDue: number | null;
   retailPriceByProductId: Record<string, number>;
   customerPhone?: string;
+  isDraftPreview?: boolean;
 }
 
 interface PosReceiptModalProps {
@@ -121,12 +122,18 @@ export function PosReceiptModal({
         {/* Modal Header */}
         <div className="no-print flex items-center justify-between gap-2 border-b border-slate-200 bg-white px-4 py-3">
           <div>
-            <p className="text-[10px] font-black uppercase tracking-[0.16em] text-emerald-700">
-              {receiptLang === "si"
-                ? "විකිණීම සම්පූර්ණයි ✓"
-                : receiptLang === "ta"
-                  ? "விற்பனை முடிந்தது ✓"
-                  : "Sale Completed ✓"}
+            <p className={`text-[10px] font-black uppercase tracking-[0.16em] ${snapshot.isDraftPreview ? "text-amber-700" : "text-emerald-700"}`}>
+              {snapshot.isDraftPreview
+                ? receiptLang === "si"
+                  ? "බිල්පත් පෙරදසුන"
+                  : receiptLang === "ta"
+                    ? "பில் முன்னோட்டம்"
+                    : "Invoice Preview"
+                : receiptLang === "si"
+                  ? "විකිණීම සම්පූර්ණයි ✓"
+                  : receiptLang === "ta"
+                    ? "விற்பனை முடிந்தது ✓"
+                    : "Sale Completed ✓"}
             </p>
             <h2 className="text-sm font-extrabold text-slate-950">
               {snapshot.sale.billNo ?? snapshot.sale.id.slice(0, 8)}
@@ -209,11 +216,17 @@ export function PosReceiptModal({
             onClick={onClose}
             className="rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-bold text-slate-700 transition hover:bg-slate-50"
           >
-            {receiptLang === "si"
-              ? "ඊළඟ බිල (Esc)"
-              : receiptLang === "ta"
-                ? "அடுத்த பில் (Esc)"
-                : "Next Bill (Esc)"}
+            {snapshot.isDraftPreview
+              ? receiptLang === "si"
+                ? "වසන්න (Esc)"
+                : receiptLang === "ta"
+                  ? "மூடு (Esc)"
+                  : "Close (Esc)"
+              : receiptLang === "si"
+                ? "ඊළඟ බිල (Esc)"
+                : receiptLang === "ta"
+                  ? "அடுத்த பில் (Esc)"
+                  : "Next Bill (Esc)"}
           </button>
         </div>
       </div>

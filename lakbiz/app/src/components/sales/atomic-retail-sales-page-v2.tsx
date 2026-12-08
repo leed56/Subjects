@@ -3543,26 +3543,118 @@ export function AtomicRetailSalesPageV2() {
                       </span>
                     </div>
                   )}
-                  {testMode ? (
+                  <div className="flex items-center gap-2">
                     <button
                       type="button"
-                      disabled={lines.length === 0 || !canWrite || saving || netTotal <= 0}
-                      onClick={() => void handleSale()}
-                      className="w-full rounded-xl bg-amber-700 py-3.5 text-sm font-extrabold text-white transition hover:bg-amber-800 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-600 disabled:opacity-100 disabled:shadow-none disabled:hover:bg-slate-100"
+                      disabled={lines.length === 0 && data.sales.length === 0}
+                      onClick={() => {
+                        const retailPriceByProductId: Record<string, number> = {};
+                        for (const product of data.products) {
+                          const mrp = Number(product.customFields.mrp);
+                          retailPriceByProductId[product.id] =
+                            Number.isFinite(mrp) && mrp > 0 ? mrp : product.sellPrice;
+                        }
+                        if (lines.length > 0) {
+                          setCompletedReceipt({
+                            sale: {
+                              id: "preview",
+                              billNo: testMode ? "TEST-PREVIEW" : "PREVIEW",
+                              date: new Date().toISOString(),
+                              lines: lines.map((line) => ({
+                                productId: line.product.id,
+                                productName: nameOverrides[line.product.id]?.trim() || line.product.name,
+                                qty: line.qty,
+                                unitPrice: line.unitPrice,
+                                buyPrice: line.product.buyPrice,
+                              })),
+                              discount: discountClamped,
+                              total: netTotal,
+                              profit:
+                                lines.reduce(
+                                  (sum, l) => sum + (l.unitPrice - l.product.buyPrice) * l.qty,
+                                  0,
+                                ) - discountClamped,
+                              paymentMethod: splitPayment ? "mixed" : payment,
+                              customerId: customerId || undefined,
+                              customerName: buyerName || undefined,
+                              creditAmount: creditCheckout
+                                ? creditCheckout.addedToCreditFromCurrentBill
+                                : payment === "credit"
+                                  ? netTotal
+                                  : 0,
+                            },
+                            cashReceived: cashReceived === "" ? null : Number(cashReceived),
+                            changeDue: cashReceived === "" ? null : changeDue,
+                            retailPriceByProductId,
+                            customerPhone: selectedCustomer?.phone || walkInPhone.trim() || undefined,
+                            isDraftPreview: true,
+                          });
+                        } else if (data.sales[0]) {
+                          const latestSale = data.sales[0];
+                          const latestCust = latestSale.customerId
+                            ? data.customers.find((c) => c.id === latestSale.customerId)
+                            : undefined;
+                          setCompletedReceipt({
+                            sale: latestSale,
+                            cashReceived: null,
+                            changeDue: null,
+                            retailPriceByProductId,
+                            customerPhone: latestCust?.phone,
+                            isDraftPreview: false,
+                          });
+                        }
+                      }}
+                      title={
+                        lines.length > 0
+                          ? locale === "si"
+                            ? "80mm බිල්පත බලන්න"
+                            : locale === "ta"
+                              ? "80mm பில்லைப் பார்"
+                              : "Preview 80mm invoice"
+                          : locale === "si"
+                            ? "අවසන් බිල්පත බලන්න / මුද්‍රණය කරන්න"
+                            : locale === "ta"
+                              ? "கடைசி பில்லைப் பார் / அச்சிடு"
+                              : "View / reprint last bill"
+                      }
+                      className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-3.5 text-xs font-extrabold text-slate-800 transition hover:border-teal-300 hover:bg-teal-50 hover:text-teal-900 disabled:cursor-not-allowed disabled:opacity-45"
                     >
-                      {saving ? t("common.saving") : editingTestBillId ? testCopy.update : testCopy.save}
+                      <BillsIcon className="h-4 w-4 shrink-0" />
+                      <span>
+                        {lines.length > 0
+                          ? locale === "si"
+                            ? "බිල"
+                            : locale === "ta"
+                              ? "பில்"
+                              : "Invoice"
+                          : locale === "si"
+                            ? "පෙර බිල"
+                            : locale === "ta"
+                              ? "கடைசி பில்"
+                              : "Last bill"}
+                      </span>
                     </button>
-                  ) : (
-                    <button
-                      type="button"
-                      disabled={lines.length === 0 || !canWrite || saving || identityBlocked || netTotal <= 0}
-                      title={!canWrite ? (disabledHint ?? undefined) : identityBlocked ? (si ? "Prescription / batch / variant / IMEI අවශ්‍යතා සම්පූර්ණ කරන්න" : "Complete prescription / inventory requirements") : "F9"}
-                      onClick={() => void handleSale()}
-                      className="w-full rounded-xl bg-teal-600 py-3.5 text-sm font-extrabold text-white shadow-[0_8px_20px_rgba(13,148,136,0.22)] transition hover:bg-teal-700 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-600 disabled:opacity-100 disabled:shadow-none disabled:hover:bg-slate-100"
-                    >
-                      {saving ? t("common.saving") : identityBlocked ? (si ? "Checkout අවශ්‍යතා සම්පූර්ණ කරන්න" : "Complete checkout requirements") : groceryPos ? grocery("completed") : splitPayment ? (si ? "බෙදා ගෙවීමෙන් විකිණීම සම්පූර්ණ කරන්න" : "Complete split-payment sale") : t("sales.complete")}
-                    </button>
-                  )}
+                    {testMode ? (
+                      <button
+                        type="button"
+                        disabled={lines.length === 0 || !canWrite || saving || netTotal <= 0}
+                        onClick={() => void handleSale()}
+                        className="flex-1 rounded-xl bg-amber-700 py-3.5 text-sm font-extrabold text-white transition hover:bg-amber-800 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-600 disabled:opacity-100 disabled:shadow-none disabled:hover:bg-slate-100"
+                      >
+                        {saving ? t("common.saving") : editingTestBillId ? testCopy.update : testCopy.save}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={lines.length === 0 || !canWrite || saving || identityBlocked || netTotal <= 0}
+                        title={!canWrite ? (disabledHint ?? undefined) : identityBlocked ? (si ? "Prescription / batch / variant / IMEI අවශ්‍යතා සම්පූර්ණ කරන්න" : "Complete prescription / inventory requirements") : "F9"}
+                        onClick={() => void handleSale()}
+                        className="flex-1 rounded-xl bg-teal-600 py-3.5 text-sm font-extrabold text-white shadow-[0_8px_20px_rgba(13,148,136,0.22)] transition hover:bg-teal-700 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-600 disabled:opacity-100 disabled:shadow-none disabled:hover:bg-slate-100"
+                      >
+                        {saving ? t("common.saving") : identityBlocked ? (si ? "Checkout අවශ්‍යතා සම්පූර්ණ කරන්න" : "Complete checkout requirements") : groceryPos ? grocery("completed") : splitPayment ? (si ? "බෙදා ගෙවීමෙන් විකිණීම සම්පූර්ණ කරන්න" : "Complete split-payment sale") : t("sales.complete")}
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
             </aside>
