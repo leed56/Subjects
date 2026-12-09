@@ -327,8 +327,8 @@ export function BarcodeCameraScanner({
     hints.set(DecodeHintType.TRY_HARDER, true);
 
     const reader = new BrowserMultiFormatReader(hints, {
-      delayBetweenScanAttempts: 50,
-      delayBetweenScanSuccess: 80,
+      delayBetweenScanAttempts: 100,
+      delayBetweenScanSuccess: 100,
     });
     const controls = await reader.decodeFromStream(stream, video, (result) => {
       const value = result?.getText();
@@ -369,14 +369,14 @@ export function BarcodeCameraScanner({
       const videoConstraints: MediaTrackConstraints = preferredDeviceId
         ? {
             deviceId: { exact: preferredDeviceId },
-            width: { ideal: 1920 },
-            height: { ideal: 1080 },
+            width: { ideal: 1280 },
+            height: { ideal: 720 },
             frameRate: { ideal: 30 },
           }
         : {
             facingMode: { ideal: "environment" },
-            width: { ideal: 1920 },
-            height: { ideal: 1080 },
+            width: { ideal: 1280 },
+            height: { ideal: 720 },
             frameRate: { ideal: 30 },
           };
 
@@ -439,7 +439,7 @@ export function BarcodeCameraScanner({
                 }
                 nativeTimerRef.current = window.setTimeout(() => {
                   void scanTick();
-                }, 40);
+                }, 60);
               } catch {
                 // If native detection fails at runtime on a specific device, fall back to ZXing.
                 if (mountedRef.current && !detectedRef.current && streamRef.current) {
