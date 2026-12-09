@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Sale } from "@/lib/store/types";
 import type { BusinessInfo } from "@/lib/invoice";
 import { taxInvoiceAmounts } from "@/lib/invoice";
+import { printThermalElement } from "@/lib/print-receipt";
 import { MessageSendButton } from "@/components/messaging/message-send-button";
 import {
   ThermalSupermarketReceipt,
@@ -47,6 +48,7 @@ export function InvoiceView({
   const { t, locale } = useLocale();
   const [receiptFormat, setReceiptFormat] = useState<ReceiptFormat>(defaultFormat);
   const [receiptLang, setReceiptLang] = useState<ThermalReceiptLang>("si");
+  const thermalRef = useRef<HTMLDivElement | null>(null);
   const billNo = sale.billNo ?? sale.id.slice(0, 8).toUpperCase();
   const dateLocale = locale === "si" ? "si-LK" : locale === "ta" ? "ta-LK" : "en-LK";
 
@@ -147,7 +149,16 @@ export function InvoiceView({
           </div>
           <div className="flex flex-wrap gap-3">
             <button
-              onClick={() => window.print()}
+              onClick={() => {
+                if (isThermal && thermalRef.current) {
+                  printThermalElement(
+                    thermalRef.current,
+                    receiptFormat === "thermal-58" ? "58mm" : "80mm",
+                  );
+                } else {
+                  window.print();
+                }
+              }}
               className="rounded-lg bg-teal-700 px-4 py-2 text-sm font-medium text-white hover:bg-teal-800"
             >
               {t("bills.print")}
@@ -174,16 +185,18 @@ export function InvoiceView({
       )}
 
       {isThermal ? (
-        <ThermalSupermarketReceipt
-          sale={sale}
-          business={business}
-          width={receiptFormat === "thermal-58" ? "58mm" : "80mm"}
-          receiptLang={receiptLang}
-          retailPriceByProductId={retailPriceByProductId}
-          sinhalaNameByProductId={sinhalaNameByProductId}
-          cashReceived={cashReceived}
-          changeDue={changeDue}
-        />
+        <div ref={thermalRef}>
+          <ThermalSupermarketReceipt
+            sale={sale}
+            business={business}
+            width={receiptFormat === "thermal-58" ? "58mm" : "80mm"}
+            receiptLang={receiptLang}
+            retailPriceByProductId={retailPriceByProductId}
+            sinhalaNameByProductId={sinhalaNameByProductId}
+            cashReceived={cashReceived}
+            changeDue={changeDue}
+          />
+        </div>
       ) : (
       <article
         className={`invoice-paper mx-auto max-w-md rounded-xl border bg-white p-6 shadow-sm ${

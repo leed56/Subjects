@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { Sale } from "@/lib/store/types";
 import { buildInvoiceText, whatsappShareUrl, type BusinessInfo } from "@/lib/invoice";
+import { printThermalElement } from "@/lib/print-receipt";
 import {
   ThermalSupermarketReceipt,
   type ThermalReceiptLang,
@@ -54,17 +55,17 @@ export function PosReceiptModal({
     return "80mm";
   });
 
+  const receiptContainerRef = useRef<HTMLDivElement | null>(null);
+  const printLockRef = useRef(false);
+
   const handlePrint = useCallback(() => {
-    if (typeof window === "undefined") return;
-    document.body.classList.add("printing-isolated-receipt");
-    const cleanup = () => {
-      document.body.classList.remove("printing-isolated-receipt");
-      window.removeEventListener("afterprint", cleanup);
-    };
-    window.addEventListener("afterprint", cleanup);
-    window.print();
-    window.setTimeout(cleanup, 1500);
-  }, []);
+    if (typeof window === "undefined" || printLockRef.current) return;
+    printLockRef.current = true;
+    printThermalElement(receiptContainerRef.current, width);
+    window.setTimeout(() => {
+      printLockRef.current = false;
+    }, 1200);
+  }, [width]);
 
   useEffect(() => {
     if (!snapshot) return;
@@ -179,17 +180,18 @@ export function PosReceiptModal({
 
         {/* Scrollable 80mm / 58mm Receipt Preview */}
         <div className="flex-1 overflow-y-auto px-4 py-4">
-          <ThermalSupermarketReceipt
-            sale={snapshot.sale}
-            business={business}
-            width={width}
-            receiptLang={receiptLang}
-            retailPriceByProductId={snapshot.retailPriceByProductId}
-            sinhalaNameByProductId={snapshot.sinhalaNameByProductId}
-            cashReceived={snapshot.cashReceived}
-            changeDue={snapshot.changeDue}
-            isolatedPrintTarget
-          />
+          <div ref={receiptContainerRef}>
+            <ThermalSupermarketReceipt
+              sale={snapshot.sale}
+              business={business}
+              width={width}
+              receiptLang={receiptLang}
+              retailPriceByProductId={snapshot.retailPriceByProductId}
+              sinhalaNameByProductId={snapshot.sinhalaNameByProductId}
+              cashReceived={snapshot.cashReceived}
+              changeDue={snapshot.changeDue}
+            />
+          </div>
         </div>
 
         {/* Footer Actions */}

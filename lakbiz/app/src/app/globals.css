@@ -479,7 +479,14 @@ html[lang="ta"] :where(h1, h2, h3, h4, p, a, button, label, th, [role="tab"]) {
     padding: 0 !important;
   }
 
-  /* Isolated modal/drawer receipt printing (Z-Report & Naya Payment Receipt) */
+  /* Isolated modal/drawer receipt printing (Z-Report & Naya Payment Receipt)
+   * IMPORTANT: Never use `position: fixed` in @media print — CSS Paged Media
+   * repeats fixed elements on EVERY page, causing runaway thermal prints! */
+  body.printing-isolated-receipt {
+    height: auto !important;
+    overflow: hidden !important;
+  }
+
   body.printing-isolated-receipt * {
     visibility: hidden !important;
   }
@@ -490,8 +497,10 @@ html[lang="ta"] :where(h1, h2, h3, h4, p, a, button, label, th, [role="tab"]) {
   }
 
   body.printing-isolated-receipt .print-receipt-target {
-    position: fixed !important;
-    inset: 0 !important;
+    position: absolute !important;
+    top: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
     margin: 0 auto !important;
     width: 100% !important;
     max-width: 80mm !important;
