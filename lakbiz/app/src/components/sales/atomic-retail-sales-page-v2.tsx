@@ -1337,17 +1337,19 @@ export function AtomicRetailSalesPageV2() {
     setMessage("");
   };
 
-  const handlePosBarcodeDetected = (barcode: string) => {
+  const handlePosBarcodeDetected = (barcode: string, options?: { keepOpen?: boolean }) => {
     const normalized = barcode.trim().toLowerCase();
     const matchesBarcode = (row: Product) =>
       (row.sku ?? "").trim().toLowerCase() === normalized ||
       String(row.customFields.barcode ?? "").trim().toLowerCase() === normalized;
     const product = inStock.find(matchesBarcode);
-    setBarcodeScannerOpen(false);
+    if (!options?.keepOpen) {
+      setBarcodeScannerOpen(false);
+    }
     if (product) {
       setMessage("");
       addOne(product);
-      if (window.matchMedia("(max-width: 1279px)").matches) setMobileCartOpen(true);
+      if (!options?.keepOpen && window.matchMedia("(max-width: 1279px)").matches) setMobileCartOpen(true);
       return;
     }
 
@@ -2365,7 +2367,7 @@ export function AtomicRetailSalesPageV2() {
           </section>
         )}
 
-        {barcodeScannerOpen && <BarcodeCameraScanner locale={locale} onDetected={handlePosBarcodeDetected} onClose={() => setBarcodeScannerOpen(false)} />}
+        {barcodeScannerOpen && <BarcodeCameraScanner locale={locale} allowContinuous onDetected={handlePosBarcodeDetected} onClose={() => setBarcodeScannerOpen(false)} />}
 
         <WriteDisabledHint className="mb-5" />
 

@@ -17,22 +17,28 @@ type ScannerCopy = {
   zoom2x: string;
   zoom1x: string;
   switchLens: string;
+  keepScanningOn: string;
+  keepScanningOff: string;
+  scannedBadge: string;
 } & Record<CameraErrorKey, string>;
 
 const COPY: Record<ScannerLocale, ScannerCopy> = {
   en: {
     title: "Scan product barcode",
-    hint: "Hold the phone 10–20 cm from one barcode. Use Flash in dim light, 2× Zoom for small packs, or Switch lens if bars look blurry.",
+    hint: "Point anywhere at the barcode — full screen scans automatically. Use Flash in dim light or 2× Zoom for tiny packs.",
     idle: "Tap Start camera to scan. Your browser will ask for camera permission.",
     starting: "Opening camera…",
     start: "Start camera",
     retry: "Try again",
-    close: "Close scanner",
+    close: "Close",
     flashOn: "Flash on",
     flashOff: "Flash",
     zoom2x: "2× Zoom",
     zoom1x: "1× Zoom",
     switchLens: "Switch lens",
+    keepScanningOn: "Multi-scan ON",
+    keepScanningOff: "Multi-scan",
+    scannedBadge: "Added",
     secure: "Camera access needs a secure HTTPS connection. Open LakBiz using its secure link.",
     unsupported: "This browser cannot open a camera. Try an up-to-date browser, use a Bluetooth scanner, or enter the code manually.",
     permission: "Camera access is blocked. Open this site's permissions from the address bar, allow Camera, then tap Try again.",
@@ -41,17 +47,20 @@ const COPY: Record<ScannerLocale, ScannerCopy> = {
   },
   si: {
     title: "භාණ්ඩයේ තීරු කේතය ස්කෑන් කරන්න",
-    hint: "දුරකථනය තීරු කේතයෙන් සෙ.මී. 10–20ක් දුරින් තබන්න. අඳුරු ආලෝකයේදී ෆ්ලෑෂ්, කුඩා ඇසුරුම් සඳහා 2× සූම් හෝ අපැහැදිලි නම් කැමරාව මාරු කරන්න.",
+    hint: "තීරු කේතය ඕනෑම තැනකට යොමු කරන්න — සම්පූර්ණ තිරයෙන්ම වේගයෙන් හඳුනාගනී. අඳුරු තැනකදී ෆ්ලෑෂ් හෝ කුඩා පැකට් සඳහා 2× සූම් භාවිතා කරන්න.",
     idle: "ස්කෑන් කිරීමට “කැමරාව අරඹන්න” තට්ටු කරන්න. බ්‍රවුසරය කැමරා අවසරය විමසයි.",
     starting: "කැමරාව ආරම්භ කරමින්…",
     start: "කැමරාව අරඹන්න",
     retry: "නැවත උත්සාහ කරන්න",
-    close: "ස්කෑනරය වසන්න",
+    close: "වසන්න",
     flashOn: "ෆ්ලෑෂ් සක්‍රියයි",
     flashOff: "ෆ්ලෑෂ්",
     zoom2x: "2× සූම්",
     zoom1x: "1× සූම්",
     switchLens: "කැමරාව මාරු",
+    keepScanningOn: "අඛණ්ඩ ස්කෑන් ON",
+    keepScanningOff: "අඛණ්ඩ ස්කෑන්",
+    scannedBadge: "එක් කළා",
     secure: "කැමරාවට HTTPS ආරක්ෂිත සම්බන්ධතාවයක් අවශ්‍යයි. LakBiz ආරක්ෂිත සබැඳියෙන් විවෘත කරන්න.",
     unsupported: "මෙම බ්‍රවුසරයට කැමරාව විවෘත කළ නොහැක. යාවත්කාලීන බ්‍රවුසරයක් හෝ Bluetooth ස්කෑනරයක් භාවිතා කරන්න, නැතහොත් කේතය ඇතුළත් කරන්න.",
     permission: "කැමරා අවසරය අවහිර වී ඇත. ලිපින තීරුව අසල අඩවි අවසර විවෘත කර කැමරාවට අවසර දෙන්න. පසුව නැවත උත්සාහ කරන්න.",
@@ -60,17 +69,20 @@ const COPY: Record<ScannerLocale, ScannerCopy> = {
   },
   ta: {
     title: "பொருள் பார்கோடை ஸ்கேன் செய்க",
-    hint: "தொலைபேசியை பார்கோடிலிருந்து 10–20 செ.மீ. தொலைவில் வைக்கவும். குறைந்த ஒளியில் ஃப்ளாஷ், சிறிய பொட்டலங்களுக்கு 2× ஜூம் அல்லது மங்கலாக இருந்தால் கேமரா மாற்று என்பதைப் பயன்படுத்தவும்.",
+    hint: "பார்கோடின் மீது எங்கு வேண்டுமானாலும் காட்டுங்கள் — முழுத் திரையும் தானாக ஸ்கேன் செய்யும். குறைந்த ஒளியில் ஃப்ளாஷ் அல்லது 2× ஜூம் பயன்படுத்தவும்.",
     idle: "ஸ்கேன் செய்ய “கேமராவைத் தொடங்கு” என்பதைத் தட்டவும். உலாவி கேமரா அனுமதியைக் கேட்கும்.",
     starting: "கேமரா தொடங்குகிறது…",
     start: "கேமராவைத் தொடங்கு",
     retry: "மீண்டும் முயற்சி செய்க",
-    close: "ஸ்கேனரை மூடு",
+    close: "மூடு",
     flashOn: "ஃப்ளாஷ் ஆன்",
     flashOff: "ஃப்ளாஷ்",
     zoom2x: "2× ஜூம்",
     zoom1x: "1× ஜூம்",
     switchLens: "கேமரா மாற்று",
+    keepScanningOn: "தொடர் ஸ்கேன் ON",
+    keepScanningOff: "தொடர் ஸ்கேன்",
+    scannedBadge: "சேர்க்கப்பட்டது",
     secure: "கேமராவுக்கு HTTPS பாதுகாப்பான இணைப்பு தேவை. பாதுகாப்பான இணைப்பில் LakBiz-ஐத் திறக்கவும்.",
     unsupported: "இந்த உலாவியால் கேமராவைத் திறக்க முடியவில்லை. புதுப்பிக்கப்பட்ட உலாவி அல்லது Bluetooth ஸ்கேனரைப் பயன்படுத்தவும், அல்லது குறியீட்டை உள்ளிடவும்.",
     permission: "கேமரா அனுமதி தடுக்கப்பட்டுள்ளது. முகவரிப் பட்டியில் இந்த தளத்தின் அனுமதிகளைத் திறந்து கேமராவை அனுமதிக்கவும்; பின்னர் மீண்டும் முயற்சிக்கவும்.",
@@ -125,14 +137,38 @@ function getNativeBarcodeDetectorCtor(): NativeBarcodeDetectorCtor | null {
   return typeof ctor === "function" ? ctor : null;
 }
 
+function playScanBeep() {
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.value = 1480;
+    gain.gain.value = 0.08;
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.08);
+    window.setTimeout(() => void ctx.close(), 180);
+  } catch {
+    // Ignore audio errors on restricted devices.
+  }
+}
+
 export function BarcodeCameraScanner({
   locale,
   onDetected,
   onClose,
+  allowContinuous = false,
 }: {
   locale: string;
-  onDetected: (value: string) => void;
+  onDetected: (value: string, options?: { keepOpen?: boolean }) => void;
   onClose: () => void;
+  allowContinuous?: boolean;
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -140,6 +176,7 @@ export function BarcodeCameraScanner({
   const nativeTimerRef = useRef<number | null>(null);
   const mountedRef = useRef(false);
   const detectedRef = useRef(false);
+  const lastScanRef = useRef<{ code: string; at: number }>({ code: "", at: 0 });
   const onDetectedRef = useRef(onDetected);
   const onCloseRef = useRef(onClose);
 
@@ -151,6 +188,9 @@ export function BarcodeCameraScanner({
   const [zoomed, setZoomed] = useState(false);
   const [rearDevices, setRearDevices] = useState<MediaDeviceInfo[]>([]);
   const [activeDeviceId, setActiveDeviceId] = useState<string | null>(null);
+  const [continuousMode, setContinuousMode] = useState(false);
+  const continuousModeRef = useRef(false);
+  const [lastScannedBanner, setLastScannedBanner] = useState<string | null>(null);
 
   const copy = COPY[locale === "si" || locale === "ta" ? locale : "en"];
 
@@ -158,6 +198,10 @@ export function BarcodeCameraScanner({
     onDetectedRef.current = onDetected;
     onCloseRef.current = onClose;
   }, [onClose, onDetected]);
+
+  useEffect(() => {
+    continuousModeRef.current = allowContinuous && continuousMode;
+  }, [allowContinuous, continuousMode]);
 
   const stopActiveSession = () => {
     if (nativeTimerRef.current !== null) {
@@ -191,17 +235,39 @@ export function BarcodeCameraScanner({
     };
   }, []);
 
-  const handleSuccessfulDecode = (rawValue: string) => {
+  const handleSuccessfulDecode = (rawValue: string): boolean => {
     const value = rawValue.trim();
-    if (!value || detectedRef.current) return;
+    if (!value) return false;
+    if (continuousModeRef.current) {
+      const now = Date.now();
+      if (lastScanRef.current.code === value && now - lastScanRef.current.at < 1100) {
+        return false;
+      }
+      lastScanRef.current = { code: value, at: now };
+      playScanBeep();
+      try {
+        navigator.vibrate?.(60);
+      } catch {
+        // Ignore vibration errors on unsupported browsers.
+      }
+      setLastScannedBanner(value);
+      window.setTimeout(() => {
+        setLastScannedBanner((curr) => (curr === value ? null : curr));
+      }, 1500);
+      onDetectedRef.current(value, { keepOpen: true });
+      return false;
+    }
+    if (detectedRef.current) return true;
     detectedRef.current = true;
+    playScanBeep();
     try {
       navigator.vibrate?.(60);
     } catch {
       // Ignore vibration errors on unsupported browsers.
     }
     stopActiveSession();
-    onDetectedRef.current(value);
+    onDetectedRef.current(value, { keepOpen: false });
+    return true;
   };
 
   const applyTrackCapabilities = async (stream: MediaStream) => {
@@ -261,8 +327,8 @@ export function BarcodeCameraScanner({
     hints.set(DecodeHintType.TRY_HARDER, true);
 
     const reader = new BrowserMultiFormatReader(hints, {
-      delayBetweenScanAttempts: 100,
-      delayBetweenScanSuccess: 100,
+      delayBetweenScanAttempts: 50,
+      delayBetweenScanSuccess: 80,
     });
     const controls = await reader.decodeFromStream(stream, video, (result) => {
       const value = result?.getText();
@@ -303,14 +369,14 @@ export function BarcodeCameraScanner({
       const videoConstraints: MediaTrackConstraints = preferredDeviceId
         ? {
             deviceId: { exact: preferredDeviceId },
-            width: { ideal: 1280 },
-            height: { ideal: 720 },
+            width: { ideal: 1920 },
+            height: { ideal: 1080 },
             frameRate: { ideal: 30 },
           }
         : {
             facingMode: { ideal: "environment" },
-            width: { ideal: 1280 },
-            height: { ideal: 720 },
+            width: { ideal: 1920 },
+            height: { ideal: 1080 },
             frameRate: { ideal: 30 },
           };
 
@@ -367,13 +433,13 @@ export function BarcodeCameraScanner({
                   const found = await detector.detect(video);
                   const first = found.find((item) => item.rawValue && item.rawValue.trim().length > 0);
                   if (first?.rawValue) {
-                    handleSuccessfulDecode(first.rawValue);
-                    return;
+                    const shouldStop = handleSuccessfulDecode(first.rawValue);
+                    if (shouldStop) return;
                   }
                 }
                 nativeTimerRef.current = window.setTimeout(() => {
                   void scanTick();
-                }, 80);
+                }, 40);
               } catch {
                 // If native detection fails at runtime on a specific device, fall back to ZXing.
                 if (mountedRef.current && !detectedRef.current && streamRef.current) {
@@ -452,26 +518,26 @@ export function BarcodeCameraScanner({
       aria-modal="true"
       aria-labelledby="barcode-camera-title"
     >
-      <section className="w-full max-w-lg rounded-t-[28px] border border-emerald-100 bg-white p-5 shadow-[0_24px_80px_rgba(15,23,42,0.24)] sm:rounded-[28px]">
-        <div className="mb-4 flex items-start justify-between gap-4">
+      <section className="w-full max-w-xl rounded-t-[28px] border border-emerald-100 bg-white p-4 shadow-[0_24px_80px_rgba(15,23,42,0.24)] sm:rounded-[28px] sm:p-5">
+        <div className="mb-3 flex items-start justify-between gap-4">
           <div>
             <p className="text-[10px] font-extrabold uppercase tracking-[0.16em] text-emerald-700">
               LakBiz · Grocery
             </p>
-            <h2 id="barcode-camera-title" className="mt-1 text-lg font-bold text-slate-950">
+            <h2 id="barcode-camera-title" className="mt-0.5 text-base font-bold text-slate-950 sm:text-lg">
               {copy.title}
             </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="inline-flex min-h-10 items-center rounded-xl border border-slate-200 px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+            className="inline-flex min-h-9 items-center rounded-xl border border-slate-200 px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"
           >
             {copy.close}
           </button>
         </div>
 
-        <div className="relative aspect-[4/3] overflow-hidden rounded-2xl border border-emerald-100 bg-slate-100">
+        <div className="relative h-[62vh] min-h-[300px] max-h-[520px] overflow-hidden rounded-2xl border border-emerald-100 bg-slate-950 sm:h-auto sm:aspect-[16/10]">
           <video
             ref={videoRef}
             className="h-full w-full object-cover"
@@ -508,9 +574,30 @@ export function BarcodeCameraScanner({
           )}
           {status === "scanning" && (
             <>
-              <div className="pointer-events-none absolute inset-x-[9%] inset-y-[32%] rounded-2xl border-2 border-emerald-300 shadow-[0_0_0_999px_rgba(15,23,42,0.12)]" />
-              {(torchSupported || zoomRange || rearDevices.length >= 2) && (
+              <div className="pointer-events-none absolute inset-x-[5%] inset-y-[14%] rounded-2xl border-2 border-emerald-400/80 shadow-[0_0_0_999px_rgba(15,23,42,0.14)]">
+                <div className="absolute inset-x-4 top-1/2 h-[1.5px] -translate-y-1/2 bg-emerald-400/70 shadow-[0_0_10px_rgba(52,211,153,0.9)]" />
+              </div>
+              {lastScannedBanner && (
+                <div className="pointer-events-none absolute left-1/2 top-3 -translate-x-1/2 rounded-full bg-emerald-600 px-3.5 py-1.5 text-xs font-extrabold text-white shadow-lg">
+                  ✓ {copy.scannedBadge}: {lastScannedBanner}
+                </div>
+              )}
+              {(torchSupported || zoomRange || rearDevices.length >= 2 || allowContinuous) && (
                 <div className="absolute bottom-3 left-3 right-3 flex flex-wrap items-center justify-center gap-2">
+                  {allowContinuous && (
+                    <button
+                      type="button"
+                      onClick={() => setContinuousMode((prev) => !prev)}
+                      aria-pressed={continuousMode}
+                      className={`inline-flex min-h-9 items-center gap-1.5 rounded-full px-3.5 text-xs font-bold shadow-md backdrop-blur-md transition ${
+                        continuousMode
+                          ? "bg-emerald-500 text-white"
+                          : "bg-slate-950/70 text-white hover:bg-slate-950/85"
+                      }`}
+                    >
+                      {continuousMode ? copy.keepScanningOn : copy.keepScanningOff}
+                    </button>
+                  )}
                   {torchSupported && (
                     <button
                       type="button"
