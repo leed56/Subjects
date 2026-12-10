@@ -5,6 +5,7 @@ import type { Sale } from "@/lib/store/types";
 import type { BusinessInfo } from "@/lib/invoice";
 import { taxInvoiceAmounts } from "@/lib/invoice";
 import { printThermalElement } from "@/lib/print-receipt";
+import { shareReceiptImageToWhatsApp } from "@/lib/receipt-image";
 import { MessageSendButton } from "@/components/messaging/message-send-button";
 import {
   ThermalSupermarketReceipt,
@@ -48,6 +49,8 @@ export function InvoiceView({
   const { t, locale } = useLocale();
   const [receiptFormat, setReceiptFormat] = useState<ReceiptFormat>(defaultFormat);
   const [receiptLang, setReceiptLang] = useState<ThermalReceiptLang>("si");
+  const [sharingImage, setSharingImage] = useState(false);
+  const [shareHint, setShareHint] = useState<string | null>(null);
   const thermalRef = useRef<HTMLDivElement | null>(null);
   const billNo = sale.billNo ?? sale.id.slice(0, 8).toUpperCase();
   const dateLocale = locale === "si" ? "si-LK" : locale === "ta" ? "ta-LK" : "en-LK";
@@ -163,6 +166,54 @@ export function InvoiceView({
             >
               {t("bills.print")}
             </button>
+            <button
+              type="button"
+              disabled={sharingImage}
+              onClick={async () => {
+                setSharingImage(true);
+                setShareHint(null);
+                try {
+                  const outcome = await shareReceiptImageToWhatsApp({
+                    sale,
+                    business,
+                    receiptLang,
+                    retailPriceByProductId,
+                    sinhalaNameByProductId,
+                    cashReceived,
+                    changeDue,
+                    customerPhone,
+                  });
+                  if (outcome === "copied_and_opened") {
+                    setShareHint(
+                      locale === "si"
+                        ? "රූපය පිටපත් විය! WhatsApp හි Ctrl+V ඔබා යවන්න."
+                        : locale === "ta"
+                          ? "படம் நகலெடுக்கப்பட்டது! WhatsApp-இல் Ctrl+V அழுத்தி அனுப்பவும்."
+                          : "Receipt image copied! Press Ctrl+V in WhatsApp to send.",
+                    );
+                  } else if (outcome === "downloaded_and_opened") {
+                    setShareHint(
+                      locale === "si"
+                        ? "රූපය බාගත විය — WhatsApp හි අමුණා යවන්න."
+                        : locale === "ta"
+                          ? "படம் பதிவிறக்கப்பட்டது — WhatsApp-இல் இணைத்து அனுப்பவும்."
+                          : "Receipt PNG downloaded — attach it in WhatsApp.",
+                    );
+                  }
+                } finally {
+                  setSharingImage(false);
+                }
+              }}
+              className="rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-sm font-bold text-emerald-800 hover:bg-emerald-100 disabled:opacity-60"
+            >
+              {sharingImage
+                ? "..."
+                : locale === "si"
+                  ? "WhatsApp රූපය"
+                  : locale === "ta"
+                    ? "WhatsApp படம்"
+                    : "WhatsApp Image"}
+            </button>
             <MessageSendButton
               phone={customerPhone}
               recipientName={sale.customerName ?? t("common.customer")}
@@ -181,6 +232,11 @@ export function InvoiceView({
               label={t("bills.quote_whatsapp")}
             />
           </div>
+          {shareHint && (
+            <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-900">
+              {shareHint}
+            </p>
+          )}
         </div>
       )}
 

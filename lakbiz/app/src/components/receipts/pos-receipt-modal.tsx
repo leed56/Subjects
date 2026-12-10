@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Sale } from "@/lib/store/types";
-import { buildInvoiceText, whatsappShareUrl, type BusinessInfo } from "@/lib/invoice";
+import type { BusinessInfo } from "@/lib/invoice";
 import { printThermalElement } from "@/lib/print-receipt";
+import { shareReceiptImageToWhatsApp } from "@/lib/receipt-image";
 import {
   ThermalSupermarketReceipt,
   type ThermalReceiptLang,
@@ -57,6 +58,8 @@ export function PosReceiptModal({
 
   const receiptContainerRef = useRef<HTMLDivElement | null>(null);
   const printLockRef = useRef(false);
+  const [sharingImage, setSharingImage] = useState(false);
+  const [shareHint, setShareHint] = useState<string | null>(null);
 
   const handlePrint = useCallback(() => {
     if (typeof window === "undefined" || printLockRef.current) return;
@@ -104,10 +107,42 @@ export function PosReceiptModal({
     }
   };
 
-  const whatsappHref = whatsappShareUrl(
-    buildInvoiceText(snapshot.sale, business),
-    snapshot.customerPhone,
-  );
+  const handleShareImage = async () => {
+    if (sharingImage) return;
+    setSharingImage(true);
+    setShareHint(null);
+    try {
+      const outcome = await shareReceiptImageToWhatsApp({
+        sale: snapshot.sale,
+        business,
+        receiptLang,
+        retailPriceByProductId: snapshot.retailPriceByProductId,
+        sinhalaNameByProductId: snapshot.sinhalaNameByProductId,
+        cashReceived: snapshot.cashReceived,
+        changeDue: snapshot.changeDue,
+        customerPhone: snapshot.customerPhone,
+      });
+      if (outcome === "copied_and_opened") {
+        setShareHint(
+          receiptLang === "si"
+            ? "රූපය පිටපත් විය! WhatsApp හි Ctrl+V ඔබා යවන්න."
+            : receiptLang === "ta"
+              ? "படம் நகலெடுக்கப்பட்டது! WhatsApp-இல் Ctrl+V அழுத்தி அனுப்பவும்."
+              : "Receipt image copied! Press Ctrl+V in WhatsApp to send.",
+        );
+      } else if (outcome === "downloaded_and_opened") {
+        setShareHint(
+          receiptLang === "si"
+            ? "රූපය බාගත විය — WhatsApp හි අමුණා යවන්න."
+            : receiptLang === "ta"
+              ? "படம் பதிவிறக்கப்பட்டது — WhatsApp-இல் இணைத்து அனுப்பவும்."
+              : "Receipt PNG downloaded — attach it in WhatsApp.",
+        );
+      }
+    } finally {
+      setSharingImage(false);
+    }
+  };
 
   return (
     <div
@@ -195,7 +230,13 @@ export function PosReceiptModal({
         </div>
 
         {/* Footer Actions */}
-        <div className="no-print flex flex-wrap items-center gap-2 border-t border-slate-200 bg-white px-4 py-3">
+        <div className="no-print border-t border-slate-200 bg-white px-4 py-3">
+          {shareHint && (
+            <p className="mb-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-center text-xs font-bold text-emerald-900">
+              {shareHint}
+            </p>
+          )}
+          <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={handlePrint}
@@ -207,14 +248,20 @@ export function PosReceiptModal({
                 ? "அச்சிடு (Enter)"
                 : "Print Receipt (Enter)"}
           </button>
-          <a
-            href={whatsappHref}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-xs font-extrabold text-emerald-800 transition hover:bg-emerald-100"
+          <button
+            type="button"
+            disabled={sharingImage}
+            onClick={() => void handleShareImage()}
+            className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-xs font-extrabold text-emerald-800 transition hover:bg-emerald-100 disabled:opacity-60"
           >
-            WhatsApp
-          </a>
+            {sharingImage
+              ? "..."
+              : receiptLang === "si"
+                ? "WhatsApp රූපය"
+                : receiptLang === "ta"
+                  ? "WhatsApp படம்"
+                  : "WhatsApp Image"}
+          </button>
           <button
             type="button"
             onClick={onClose}
@@ -232,6 +279,7 @@ export function PosReceiptModal({
                   ? "அடுத்த பில் (Esc)"
                   : "Next Bill (Esc)"}
           </button>
+          </div>
         </div>
       </div>
     </div>
