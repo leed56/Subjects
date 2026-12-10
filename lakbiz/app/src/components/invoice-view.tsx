@@ -186,18 +186,18 @@ export function InvoiceView({
                   if (outcome === "copied_and_opened") {
                     setShareHint(
                       locale === "si"
-                        ? "රූපය පිටපත් විය! WhatsApp හි Ctrl+V ඔබා යවන්න."
+                        ? "බිල පිටපත් විය! WhatsApp හි Ctrl+V ඔබා යවන්න."
                         : locale === "ta"
-                          ? "படம் நகலெடுக்கப்பட்டது! WhatsApp-இல் Ctrl+V அழுத்தி அனுப்பவும்."
-                          : "Receipt image copied! Press Ctrl+V in WhatsApp to send.",
+                          ? "பில் நகலெடுக்கப்பட்டது! WhatsApp-இல் Ctrl+V அழுத்தி அனுப்பவும்."
+                          : "Invoice copied! Press Ctrl+V in WhatsApp to send.",
                     );
                   } else if (outcome === "downloaded_and_opened") {
                     setShareHint(
                       locale === "si"
-                        ? "රූපය බාගත විය — WhatsApp හි අමුණා යවන්න."
+                        ? "බිල බාගත විය — WhatsApp හි අමුණා යවන්න."
                         : locale === "ta"
-                          ? "படம் பதிவிறக்கப்பட்டது — WhatsApp-இல் இணைத்து அனுப்பவும்."
-                          : "Receipt PNG downloaded — attach it in WhatsApp.",
+                          ? "பில் பதிவிறக்கப்பட்டது — WhatsApp-இல் இணைத்து அனுப்பவும்."
+                          : "Invoice PNG downloaded — attach it in WhatsApp.",
                     );
                   }
                 } finally {
@@ -206,13 +206,7 @@ export function InvoiceView({
               }}
               className="rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-sm font-bold text-emerald-800 hover:bg-emerald-100 disabled:opacity-60"
             >
-              {sharingImage
-                ? "..."
-                : locale === "si"
-                  ? "WhatsApp රූපය"
-                  : locale === "ta"
-                    ? "WhatsApp படம்"
-                    : "WhatsApp Image"}
+              {sharingImage ? "..." : "WhatsApp Invoice"}
             </button>
             <MessageSendButton
               phone={customerPhone}
