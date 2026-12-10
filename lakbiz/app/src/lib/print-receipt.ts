@@ -45,7 +45,7 @@ export function printThermalElement(
     .join("\n");
 
   const pageWidthMm = width === "58mm" ? "58mm" : "80mm";
-  const contentWidthMm = width === "58mm" ? "54mm" : "74mm";
+  const contentWidthMm = width === "58mm" ? "55mm" : "76mm";
 
   doc.open();
   doc.write(`<!DOCTYPE html>

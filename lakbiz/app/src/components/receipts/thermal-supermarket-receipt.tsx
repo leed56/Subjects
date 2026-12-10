@@ -198,8 +198,8 @@ export function ThermalSupermarketReceipt({
         isolatedPrintTarget ? "print-receipt-target" : ""
       } ${
         is58
-          ? "receipt-thermal-58 max-w-[58mm] px-2 py-2.5 text-[10px]"
-          : "receipt-thermal-80 max-w-[80mm] px-3 py-3 text-[11px]"
+          ? "receipt-thermal-58 max-w-[58mm] px-2 py-2.5 text-[12px]"
+          : "receipt-thermal-80 max-w-[80mm] px-3 py-3 text-[13.5px]"
       } rounded-xl border border-slate-200 shadow-sm print:max-w-none print:rounded-none print:border-0 print:shadow-none`}
       style={{ fontFamily: "var(--font-geist-sans), var(--font-sinhala), var(--font-tamil), system-ui, sans-serif" }}
     >
@@ -226,14 +226,14 @@ export function ThermalSupermarketReceipt({
           </div>
         )}
 
-        <h1 className={`${is58 ? "text-sm" : "text-[15px]"} font-extrabold leading-tight tracking-tight text-slate-950`}>
+        <h1 className={`${is58 ? "text-[16px]" : "text-[19px]"} font-extrabold leading-tight tracking-tight text-slate-950`}>
           {business.name}
         </h1>
         {business.address && (
-          <p className="mt-0.5 text-[10px] leading-snug text-slate-800">{business.address}</p>
+          <p className={`mt-0.5 ${is58 ? "text-[11px]" : "text-[12.5px]"} leading-snug text-slate-800`}>{business.address}</p>
         )}
         {business.phone && (
-          <p className="mt-0.5 text-[10px] font-medium text-slate-800">
+          <p className={`mt-0.5 ${is58 ? "text-[11px]" : "text-[12.5px]"} font-semibold text-slate-800`}>
             {copy.tel} : {business.phone}
           </p>
         )}
@@ -243,22 +243,22 @@ export function ThermalSupermarketReceipt({
       <div className="mt-2 border-t border-slate-900 pt-1.5">
         <div className="flex items-baseline justify-between gap-2">
           <span className="font-bold text-slate-800">{copy.billNo} :</span>
-          <span className={`${is58 ? "text-xs" : "text-sm"} font-mono font-black tracking-tight text-slate-950`}>
+          <span className={`${is58 ? "text-[14px]" : "text-[16px]"} font-mono font-black tracking-tight text-slate-950`}>
             {billNo}
           </span>
         </div>
-        <div className="mt-0.5 flex items-center justify-between font-mono text-[10px] text-slate-800">
+        <div className={`mt-0.5 flex items-center justify-between font-mono ${is58 ? "text-[11px]" : "text-[12px]"} text-slate-800`}>
           <span>{date}</span>
           <span>{time}</span>
         </div>
-        <div className="mt-0.5 text-[10px] text-slate-800">
+        <div className={`mt-0.5 ${is58 ? "text-[11px]" : "text-[12.5px]"} text-slate-800`}>
           <span>{copy.customer} : </span>
           <span className="font-semibold">{sale.customerName || copy.walkIn}</span>
         </div>
       </div>
 
       {/* 4-Column Supermarket Header */}
-      <div className="mt-1.5 grid grid-cols-[1.05fr_1fr_1fr_1.15fr] border-y border-slate-900 py-1 text-[10px] font-bold text-slate-950">
+      <div className={`mt-1.5 grid grid-cols-[1.05fr_1fr_1fr_1.15fr] border-y border-slate-900 py-1 ${is58 ? "text-[10.5px]" : "text-[11.5px]"} font-extrabold text-slate-950`}>
         <span>{copy.qty}</span>
         <span className="text-right">{copy.retailPrice}</span>
         <span className="text-right">{copy.ourPrice}</span>
@@ -274,14 +274,14 @@ export function ThermalSupermarketReceipt({
               : line.productName;
           return (
           <div key={`${line.productId}-${index}`} className="py-1">
-            <p className="break-words text-[11px] font-semibold leading-snug text-slate-950">
+            <p className={`break-words ${is58 ? "text-[12px]" : "text-[13.5px]"} font-bold leading-snug text-slate-950`}>
               {displayName}
             </p>
-            <div className="mt-0.5 grid grid-cols-[1.05fr_1fr_1fr_1.15fr] font-mono text-[10.5px] tabular-nums text-slate-900">
+            <div className={`mt-0.5 grid grid-cols-[1.05fr_1fr_1fr_1.15fr] font-mono ${is58 ? "text-[11.5px]" : "text-[13px]"} tabular-nums text-slate-900`}>
               <span>{formatQty3(line.qty)}</span>
               <span className="text-right">{formatMoney2(line.retailPrice)}</span>
               <span className="text-right">{formatMoney2(line.ourPrice)}</span>
-              <span className="text-right font-bold">{formatMoney2(line.lineTotal)}</span>
+              <span className="text-right font-extrabold">{formatMoney2(line.lineTotal)}</span>
             </div>
           </div>
           );
@@ -290,17 +290,17 @@ export function ThermalSupermarketReceipt({
 
       {/* Dashed Divider + Totals */}
       <div className="mt-1 border-t border-dashed border-slate-900 pt-1.5">
-        <div className="flex items-center justify-between text-[11px] text-slate-900">
+        <div className={`flex items-center justify-between ${is58 ? "text-[12px]" : "text-[13.5px]"} text-slate-900`}>
           <span className="font-semibold">{copy.billValue}</span>
           <span className="font-mono font-bold tabular-nums">{formatMoney2(summary.grossTotal)}</span>
         </div>
         {summary.discount > 0 && (
-          <div className="mt-0.5 flex items-center justify-between text-[11px] text-slate-800">
+          <div className={`mt-0.5 flex items-center justify-between ${is58 ? "text-[12px]" : "text-[13.5px]"} text-slate-800`}>
             <span>{copy.discount}</span>
             <span className="font-mono tabular-nums">-{formatMoney2(summary.discount)}</span>
           </div>
         )}
-        <div className="mt-1 flex items-center justify-between text-[13px] font-black text-slate-950">
+        <div className={`mt-1 flex items-center justify-between ${is58 ? "text-[14px]" : "text-[16px]"} font-black text-slate-950`}>
           <span>{copy.grandTotal}</span>
           <span className="font-mono tabular-nums">{formatMoney2(summary.netTotal)}</span>
         </div>
@@ -308,8 +308,8 @@ export function ThermalSupermarketReceipt({
 
       {/* Payments Section */}
       <div className="mt-2">
-        <p className="text-center text-[10px] font-bold text-slate-700">{copy.payments}</p>
-        <div className="mt-1 space-y-0.5 px-2 text-[11px]">
+        <p className={`text-center ${is58 ? "text-[11px]" : "text-[12px]"} font-bold text-slate-700`}>{copy.payments}</p>
+        <div className={`mt-1 space-y-0.5 px-2 ${is58 ? "text-[12px]" : "text-[13.5px]"}`}>
           <div className="flex items-center justify-between font-semibold text-slate-900">
             <span>{tenderMethodLabel(sale.paymentMethod, copy)}</span>
             <span className="font-mono font-bold tabular-nums">{formatMoney2(paidDisplay)}</span>
@@ -323,23 +323,23 @@ export function ThermalSupermarketReceipt({
 
       {/* Signature Sri Lankan Supermarket Savings Box ("ඔබ ලැබූ ලාභය") */}
       <div className="mt-2.5 flex items-center justify-between rounded-xl border-2 border-slate-900 px-3 py-1.5">
-        <span className={`${is58 ? "text-xs" : "text-[13px]"} font-extrabold text-slate-950`}>
+        <span className={`${is58 ? "text-[13px]" : "text-[15px]"} font-extrabold text-slate-950`}>
           {copy.savings}
         </span>
-        <span className={`${is58 ? "text-sm" : "text-base"} font-mono font-black tabular-nums text-slate-950`}>
+        <span className={`${is58 ? "text-[16px]" : "text-[20px]"} font-mono font-black tabular-nums text-slate-950`}>
           {formatMoney2(summary.totalSavings)}
         </span>
       </div>
 
       {/* Footer: Item Count + Thank You + Powered by LakBiz */}
       <div className="mt-2">
-        <p className="text-[10px] font-semibold text-slate-800">
+        <p className={`${is58 ? "text-[11px]" : "text-[12.5px]"} font-semibold text-slate-800`}>
           {copy.itemCount} <span className="ml-2 font-mono font-bold">{summary.itemLineCount.toFixed(1)}</span>
         </p>
-        <p className="mt-2 text-center text-[11px] font-bold text-slate-950">
+        <p className={`mt-2 text-center ${is58 ? "text-[12px]" : "text-[13.5px]"} font-extrabold text-slate-950`}>
           {business.invoiceFooter?.trim() || copy.thanks}
         </p>
-        <p className="mt-1 text-center text-[9px] text-slate-600">
+        <p className="mt-1 text-center text-[10.5px] text-slate-600">
           Powered by LakBiz POS
         </p>
       </div>

@@ -628,6 +628,19 @@ export function AtomicRetailSalesPageV2() {
 
   // PC counter hotkeys: F2 Search · F3 Weight · F4 Hold · Del/Ctrl+Backspace Remove · ↑↓ Select · +/- Qty · F8 Cash · F9 Complete
   useEffect(() => {
+    if (!ready || !data || !groceryPos) return;
+    if (!isDesktopHardwareScannerPreferred()) return;
+    if (barcodeScannerOpen || draftDialogOpen || cashShiftOpen || grindingOpen || weightDialogProduct || completedReceipt) return;
+    const timer = window.setTimeout(() => {
+      const active = document.activeElement;
+      const tag = active?.tagName?.toLowerCase() ?? "";
+      if (tag === "input" || tag === "textarea" || tag === "select") return;
+      document.getElementById("grocery-pos-search")?.focus();
+    }, 60);
+    return () => window.clearTimeout(timer);
+  }, [ready, data, groceryPos, locale, barcodeScannerOpen, draftDialogOpen, cashShiftOpen, grindingOpen, weightDialogProduct, completedReceipt]);
+
+  useEffect(() => {
     if (!ready || !data) return;
     const onCounterKeyDown = (event: KeyboardEvent) => {
       if (barcodeScannerOpen || draftDialogOpen || cashShiftOpen || grindingOpen || weightDialogProduct || completedReceipt) return;

@@ -199,7 +199,7 @@ export function InvoiceView({
         </div>
       ) : (
       <article
-        className={`invoice-paper mx-auto max-w-md rounded-xl border bg-white p-6 shadow-sm ${
+        className={`invoice-paper mx-auto max-w-2xl rounded-xl border bg-white p-7 text-[15px] shadow-sm ${
           isTaxInvoice ? "tax-invoice-paper border-slate-900" : "border-slate-200"
         }`}
       >

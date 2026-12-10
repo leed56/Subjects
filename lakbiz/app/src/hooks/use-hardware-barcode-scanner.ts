@@ -31,7 +31,7 @@ export function useHardwareBarcodeScanner({
   enabled,
   onScan,
   minLength = 5,
-  maxInterKeyMs = 65,
+  maxInterKeyMs = 95,
   allowInsideInputIds = [],
 }: {
   enabled: boolean;

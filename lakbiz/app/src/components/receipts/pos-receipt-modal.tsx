@@ -118,7 +118,7 @@ export function PosReceiptModal({
       onClick={onClose}
     >
       <div
-        className="flex max-h-[92vh] w-full max-w-md flex-col overflow-hidden rounded-2xl border border-slate-200 bg-slate-50 shadow-2xl"
+        className="flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-slate-200 bg-slate-50 shadow-2xl"
         onClick={(event) => event.stopPropagation()}
       >
         {/* Modal Header */}
