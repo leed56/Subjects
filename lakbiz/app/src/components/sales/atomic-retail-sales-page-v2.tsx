@@ -280,7 +280,7 @@ function groceryTestCopy(locale: string) {
 
 
 export function AtomicRetailSalesPageV2() {
-  const { data, ready, saveProductToCloud, recordCustomerPaymentToCloud } = useAppStore();
+  const { data, ready, saveProductToCloud, recordCustomerPaymentToCloud, applyAuthoritativeCloudData } = useAppStore();
   const { t, locale } = useLocale();
   const { org, orgRole, canSeeFinancials, can } = useSubscription();
   const { canWrite, disabledHint } = useWriteAccess();
@@ -1814,15 +1814,12 @@ export function AtomicRetailSalesPageV2() {
               : c,
           )
         : data.customers;
-      saveAppData(
-        {
-          ...data,
-          products: updatedProducts,
-          customers: updatedCustomers,
-          sales: [offlineSale, ...data.sales],
-        },
-        org.id!,
-      );
+      applyAuthoritativeCloudData({
+        ...data,
+        products: updatedProducts,
+        customers: updatedCustomers,
+        sales: [offlineSale, ...data.sales],
+      });
       const retailPriceByProductId: Record<string, number> = {};
       const sinhalaNameByProductId: Record<string, string> = {};
       for (const line of lines) {
@@ -1888,52 +1885,12 @@ export function AtomicRetailSalesPageV2() {
       recordMixedSaleCashPortion(org.id, result.saleId, tenderPlan.cashTenderAmount);
     }
 
-    // If customer paid more than today's bill and opted to apply the extra toward
-    // their previous Naya balance, record that credit settlement cleanly now.
-    let nayaSettlementError: string | undefined;
-    if (creditCheckout && selectedCustomer && creditCheckout.paidTowardPreviousCredit > 0) {
-      const needsBank = nonCreditMethod === "card" || nonCreditMethod === "bank_transfer";
-      const defaultBankId = data.bankAccounts[0]?.id;
-      const settlementMethod =
-        nonCreditMethod === "cheque" || (needsBank && !defaultBankId)
-          ? "cash"
-          : nonCreditMethod;
-      try {
-        const settleRes = await recordCustomerPaymentToCloud(
-          selectedCustomer.id,
-          creditCheckout.paidTowardPreviousCredit,
-          settlementMethod,
-          `Settled at POS with Bill ${result.billNo ?? result.saleId.slice(0, 8)}`,
-          needsBank ? defaultBankId : undefined,
-        );
-        if (!settleRes.ok) {
-          nayaSettlementError = settleRes.error ?? "Settlement save failed";
-        }
-      } catch (err) {
-        nayaSettlementError = err instanceof Error ? err.message : "Network error";
-      }
-    }
-
-    const fresh = await pullBusinessData(org.id, data.business).catch(() => null);
-    if (fresh) {
-      const committedSale = fresh.sales.find((sale) => sale.id === result.saleId);
-      if (committedSale && result.paymentMethod === "mixed") {
-        // pullBusinessData currently normalizes legacy payment methods. Preserve
-        // the authoritative v3 finalizer response for this newly committed sale
-        // so the immediate receipt/recent-sales reload is truthful.
-        committedSale.paymentMethod = "mixed";
-      }
-      saveAppData(fresh, org.id);
-    }
-    let draftCleanupFailed = false;
-    if (activeDraftId) {
-      try {
-        const cleanup = await deleteSaleDraft(org.id, activeDraftId);
-        draftCleanupFailed = !cleanup.ok;
-      } catch {
-        draftCleanupFailed = true;
-      }
-    }
+    // Build immediate authoritative local snapshot so checkout completes in < 1s
+    // with ZERO blocking 24-table cloud pull and ZERO full-page browser reload.
+    const committedSaleId = result.saleId;
+    const committedBillNo = result.billNo ?? committedSaleId.slice(0, 8).toUpperCase();
+    const committedPaymentMethod: CheckoutPayment | "mixed" =
+      (result.paymentMethod ?? tenderPlan.paymentMethod) as CheckoutPayment | "mixed";
     const retailPriceByProductId: Record<string, number> = {};
     const sinhalaNameByProductId: Record<string, string> = {};
     for (const line of lines) {
@@ -1943,8 +1900,8 @@ export function AtomicRetailSalesPageV2() {
       sinhalaNameByProductId[line.product.id] = groceryProductLabel(line.product, "si");
     }
     const receiptSaleSnapshot = {
-      id: result.saleId,
-      billNo: result.billNo ?? result.saleId.slice(0, 8).toUpperCase(),
+      id: committedSaleId,
+      billNo: committedBillNo,
       date: new Date().toISOString(),
       lines: lines.map((line) => ({
         productId: line.product.id,
@@ -1956,7 +1913,7 @@ export function AtomicRetailSalesPageV2() {
       discount: discountClamped,
       total: netTotal,
       profit: lines.reduce((sum, l) => sum + (l.unitPrice - l.product.buyPrice) * l.qty, 0) - discountClamped,
-      paymentMethod: (result.paymentMethod ?? tenderPlan.paymentMethod) as typeof payment,
+      paymentMethod: committedPaymentMethod,
       customerId: customerId || undefined,
       customerName: buyerName || undefined,
       creditAmount: tenderPlan.creditTenderAmount,
@@ -1969,18 +1926,103 @@ export function AtomicRetailSalesPageV2() {
       sinhalaNameByProductId,
       customerPhone: selectedCustomer?.phone || walkInPhone.trim() || undefined,
     };
-    sessionStorage.setItem(
-      SUCCESS_STORAGE_KEY,
-      JSON.stringify({
-        saleId: result.saleId,
-        billNo: result.billNo,
-        paymentMethod: result.paymentMethod ?? tenderPlan.paymentMethod,
-        draftCleanupFailed,
-        receiptSnapshot,
-        ...(nayaSettlementError ? { nayaSettlementError } : {}),
-      }),
-    );
-    window.location.replace("/sales");
+
+    const updatedProducts = data.products.map((p) => {
+      const soldLine = lines.find((l) => l.product.id === p.id);
+      return soldLine ? { ...p, stockQty: Math.max(0, Math.round((p.stockQty - soldLine.qty) * 1000) / 1000) } : p;
+    });
+    const updatedCustomers = selectedCustomer
+      ? data.customers.map((c) =>
+          c.id === selectedCustomer.id
+            ? {
+                ...c,
+                creditBalance: creditCheckout
+                  ? creditCheckout.newCreditBalance
+                  : Math.max(0, c.creditBalance + tenderPlan.creditTenderAmount),
+              }
+            : c,
+        )
+      : data.customers;
+    applyAuthoritativeCloudData({
+      ...data,
+      products: updatedProducts,
+      customers: updatedCustomers,
+      sales: [receiptSaleSnapshot, ...data.sales],
+    });
+
+    const draftIdToDelete = activeDraftId;
+    const orgIdSnapshot = org.id;
+    const businessSnapshot = data.business;
+    const nayaCustomerId = creditCheckout && selectedCustomer && creditCheckout.paidTowardPreviousCredit > 0 ? selectedCustomer.id : null;
+    const nayaAmount = creditCheckout?.paidTowardPreviousCredit ?? 0;
+    const nayaNeedsBank = nonCreditMethod === "card" || nonCreditMethod === "bank_transfer";
+    const nayaBankId = data.bankAccounts[0]?.id;
+    const nayaMethod =
+      nonCreditMethod === "cheque" || (nayaNeedsBank && !nayaBankId)
+        ? "cash"
+        : nonCreditMethod;
+
+    const paymentNote =
+      committedPaymentMethod === "mixed"
+        ? groceryPos
+          ? ` · ${groceryUi(locale, "splitPayment")}`
+          : si
+            ? " · බෙදා ගෙවීම"
+            : " · Split payment"
+        : "";
+    const billSuffix = committedBillNo ? ` · ${committedBillNo}` : "";
+    const completionMessage = groceryPos
+      ? groceryUi(locale, "completedBill") +
+        billSuffix +
+        paymentNote +
+        ". " +
+        (locale === "si"
+          ? "තොගය සහ ගෙවීම සුරකින ලදී."
+          : locale === "ta"
+            ? "கட்டணமும் சரக்கும் பதிவு செய்யப்பட்டன."
+            : "Payment and inventory saved.")
+      : si
+        ? `විකිණීම සම්පූර්ණයි${billSuffix}${paymentNote}.`
+        : `Sale completed${billSuffix}${paymentNote}.`;
+
+    setSaving(false);
+    resetBill();
+    setLastBillId(committedSaleId);
+    setMessage(completionMessage);
+    setCompletedReceipt(receiptSnapshot);
+
+    // Run non-blocking background settlement, draft cleanup, and cloud sync
+    void (async () => {
+      if (nayaCustomerId && nayaAmount > 0) {
+        try {
+          const settleRes = await recordCustomerPaymentToCloud(
+            nayaCustomerId,
+            nayaAmount,
+            nayaMethod,
+            `Settled at POS with Bill ${committedBillNo}`,
+            nayaNeedsBank ? nayaBankId : undefined,
+          );
+          if (!settleRes.ok) {
+            const errText = settleRes.error ?? "Settlement save failed";
+            setMessage((prev) => `${prev} ⚠️ Previous credit (Naya) deduction did not save (${errText}).`);
+          }
+        } catch (err) {
+          const errText = err instanceof Error ? err.message : "Network error";
+          setMessage((prev) => `${prev} ⚠️ Previous credit (Naya) deduction did not save (${errText}).`);
+        }
+      }
+      if (draftIdToDelete) {
+        await deleteSaleDraft(orgIdSnapshot, draftIdToDelete).catch(() => null);
+      }
+      const fresh = await pullBusinessData(orgIdSnapshot, businessSnapshot).catch(() => null);
+      if (fresh) {
+        const committedSale = fresh.sales.find((sale) => sale.id === committedSaleId);
+        if (committedSale && committedPaymentMethod === "mixed") {
+          committedSale.paymentMethod = "mixed";
+        }
+        applyAuthoritativeCloudData(fresh);
+      }
+    })();
   };
 
   return (

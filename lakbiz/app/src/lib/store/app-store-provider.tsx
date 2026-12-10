@@ -290,6 +290,8 @@ export type AppStoreValue = {
   updateBusinessToCloud: (
     business: Partial<BusinessInfo> & Pick<BusinessInfo, "name">,
   ) => Promise<{ ok: boolean; error?: string }>;
+  /** Updates in-memory + cached AppData immediately after an authoritative server RPC (e.g. atomic POS checkout). */
+  applyAuthoritativeCloudData: (next: AppData) => void;
   saveACJobToCloud: (
     input: ACJobInput,
     existingId?: string,
@@ -853,6 +855,19 @@ function useAppStoreState(): AppStoreValue {
     scheduleCloudPush,
     refreshOfflinePendingState,
   ]);
+
+  const applyAuthoritativeCloudData = useCallback(
+    (next: AppData) => {
+      setData(next);
+      latestDataRef.current = next;
+      if (org.id) {
+        saveAppData(next, org.id);
+        clearOfflinePendingSync(org.id);
+        refreshOfflinePendingState(org.id);
+      }
+    },
+    [org.id, refreshOfflinePendingState],
+  );
 
   const dismissCloudRemoteNotice = useCallback(() => {
     setCloudRemoteNotice(false);
@@ -3843,6 +3858,7 @@ function useAppStoreState(): AppStoreValue {
       updateChequeStatusToCloud,
       createSaleToCloud,
       updateBusinessToCloud,
+      applyAuthoritativeCloudData,
       saveACJobToCloud,
       updateACJobToCloud,
       deleteACJobToCloud,
@@ -3884,6 +3900,7 @@ function useAppStoreState(): AppStoreValue {
     writeOffStockToCloud,
     returnStockToSupplierToCloud,
     updateBusinessToCloud,
+    applyAuthoritativeCloudData,
     deleteACJobToCloud,
     createSaleToCloud,
     saveSupplierToCloud,
