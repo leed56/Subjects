@@ -432,22 +432,26 @@ export default function ReportsPage() {
             }}
             tabs={[
               { value: "overview", label: t("reports.tab_overview") },
-              {
-                value: "departments",
-                label:
-                  locale === "si"
-                    ? "අංශ සහ භාණ්ඩ ආදායම"
-                    : locale === "ta"
-                      ? "துறை & பொருள் வருமானம்"
-                      : "Departments & Items",
-              },
+              ...(org.sector === "grocery"
+                ? [
+                    {
+                      value: "departments",
+                      label:
+                        locale === "si"
+                          ? "අංශ සහ භාණ්ඩ ආදායම"
+                          : locale === "ta"
+                            ? "துறை & பொருள் வருமானம்"
+                            : "Departments & Items",
+                    },
+                  ]
+                : []),
               { value: "sales", label: t("reports.tab_sales") },
               ...(showAcJobs ? [{ value: "jobs", label: t("reports.tab_jobs") }] : []),
             ]}
           />
         </div>
 
-        {activeView === "departments" && (
+        {org.sector === "grocery" && activeView === "departments" && (
           <div className="space-y-5">
             {/* Department Rollup Cards */}
             <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_8px_30px_rgba(15,23,42,0.04)]">

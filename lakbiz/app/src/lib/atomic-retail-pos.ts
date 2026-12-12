@@ -6,6 +6,8 @@ const ATOMIC_RETAIL_SECTORS = new Set<SectorId>([
   "mobile_shop",
   "electronics",
   "footwear",
+  "spare_parts",
+  "electricals",
 ]);
 
 /**

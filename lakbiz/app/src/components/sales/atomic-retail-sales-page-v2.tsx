@@ -210,8 +210,16 @@ function productSearchText(product: Product, includeGroceryAliases = false): str
     product.customFields.barcode,
     product.customFields.genericName,
     product.customFields.brand,
+    product.customFields.model,
     product.customFields.strength,
     product.customFields.packSize,
+    product.customFields.partNo,
+    product.customFields.oemNo,
+    product.customFields.fitment,
+    product.customFields.supplierPartNo,
+    product.customFields.compatibleModels,
+    product.customFields.binLocation,
+    product.customFields.jobTag,
   ]
     .filter(Boolean)
     .map(String)
@@ -2744,9 +2752,13 @@ export function AtomicRetailSalesPageV2() {
                     placeholder={
                       org.sector === "pharmacy"
                         ? (si ? "ඖෂධය, generic නම, brand, strength, code හෝ barcode…" : "Search medicine, generic, brand, strength, code or barcode…")
-                        : fastRetail
-                          ? (si ? "Barcode scan කරන්න හෝ භාණ්ඩය, brand හෝ code සොයන්න…" : "Scan barcode or search product, brand or code…")
-                          : t("sales.search_placeholder")
+                        : org.sector === "spare_parts"
+                          ? (si ? "කොටස් නම, Part/OEM අංකය, වාහන මාදිලිය හෝ බින් ස්ථානය…" : "Search part name, Part/OEM no, vehicle fitment, bin or barcode…")
+                          : org.sector === "electricals"
+                            ? (si ? "භාණ්ඩය, වෙළඳ නාමය, Part අංකය, ව්‍යාපෘතිය හෝ බින් ස්ථානය…" : "Search cable, fixture, brand, part no, project tag or bin…")
+                            : fastRetail
+                              ? (si ? "Barcode scan කරන්න හෝ භාණ්ඩය, brand හෝ code සොයන්න…" : "Scan barcode or search product, brand or code…")
+                              : t("sales.search_placeholder")
                     }
                     className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 text-sm font-semibold text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-teal-300 focus:bg-white focus:ring-4 focus:ring-teal-100"
                   />
@@ -2839,6 +2851,32 @@ export function AtomicRetailSalesPageV2() {
                               <p className="mt-1 line-clamp-2 text-[11px] leading-4 text-slate-500">
                                 {[product.customFields.genericName, product.customFields.strength, product.customFields.brand, product.customFields.packSize]
                                   .filter(Boolean).map(String).join(" · ") || (si ? "Batch පාලිත තොග" : "Batch-controlled stock")}
+                              </p>
+                            )}
+                            {org.sector === "spare_parts" && (
+                              <p className="mt-1 line-clamp-2 text-[11px] leading-4 text-slate-500">
+                                {[
+                                  product.customFields.partNo && `Part: ${product.customFields.partNo}`,
+                                  product.customFields.oemNo && `OEM: ${product.customFields.oemNo}`,
+                                  product.customFields.fitment,
+                                  product.customFields.binLocation && `Bin: ${product.customFields.binLocation}`,
+                                ]
+                                  .filter(Boolean)
+                                  .map(String)
+                                  .join(" · ")}
+                              </p>
+                            )}
+                            {org.sector === "electricals" && (
+                              <p className="mt-1 line-clamp-2 text-[11px] leading-4 text-slate-500">
+                                {[
+                                  product.customFields.brand,
+                                  product.customFields.partNo && `Part: ${product.customFields.partNo}`,
+                                  product.customFields.binLocation && `Bin: ${product.customFields.binLocation}`,
+                                  product.customFields.jobTag && `Project: ${product.customFields.jobTag}`,
+                                ]
+                                  .filter(Boolean)
+                                  .map(String)
+                                  .join(" · ")}
                               </p>
                             )}
                           </div>
