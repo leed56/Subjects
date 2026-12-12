@@ -56,6 +56,8 @@ import {
   buildDepartmentRevenueReport,
   isGenuinePoultryProduct,
 } from "@/lib/reports/department-revenue";
+import { computePaymentSplit } from "@/lib/dashboard/payment-split";
+import { readMixedSaleCashMap } from "@/components/sales/cash-shift-drawer";
 
 /** Same assignee-resolution convention as the Schedule page (Phase 7) —
  * a job's "team" is whichever technician or contractor it's assigned to,
@@ -263,12 +265,12 @@ export default function DashboardPage() {
   const combinedTodayRevenue = stats.todaySales + todayJobsRevenue;
   const combinedTodayProfit = stats.todayProfit + todayJobsProfit;
   const todaySalesList = data.sales.filter((s) => s.date.startsWith(todayKey));
-  const todayCashTotal = todaySalesList
-    .filter((s) => s.paymentMethod === "cash")
-    .reduce((sum, s) => sum + s.total, 0);
-  const todayDigitalTotal = todaySalesList
-    .filter((s) => s.paymentMethod === "card" || s.paymentMethod === "bank_transfer" || s.paymentMethod === "mixed")
-    .reduce((sum, s) => sum + s.total, 0);
+  const todayPaymentSplit = computePaymentSplit(
+    todaySalesList,
+    org.id ? readMixedSaleCashMap(org.id) : undefined,
+  );
+  const todayCashTotal = todayPaymentSplit.cashTotal;
+  const todayDigitalTotal = todayPaymentSplit.digitalTotal;
 
   const handleReset = async () => {
     if (resetting || isReadOnly) return;

@@ -6,6 +6,10 @@ import type { BusinessInfo } from "@/lib/invoice";
 import { printThermalElement } from "@/lib/print-receipt";
 import { shareReceiptImageToWhatsApp } from "@/lib/receipt-image";
 import {
+  readPreferredThermalWidth,
+  writePreferredThermalWidth,
+} from "@/lib/receipt-snapshot-store";
+import {
   ThermalSupermarketReceipt,
   type ThermalReceiptLang,
 } from "@/components/receipts/thermal-supermarket-receipt";
@@ -27,7 +31,6 @@ interface PosReceiptModalProps {
 }
 
 const RECEIPT_LANG_KEY = "lakbiz-receipt-lang";
-const RECEIPT_WIDTH_KEY = "lakbiz-pos-receipt-width";
 
 export function PosReceiptModal({
   snapshot,
@@ -45,16 +48,7 @@ export function PosReceiptModal({
     return "si";
   });
 
-  const [width, setWidth] = useState<"80mm" | "58mm">(() => {
-    if (typeof window === "undefined") return "80mm";
-    try {
-      const saved = localStorage.getItem(RECEIPT_WIDTH_KEY);
-      if (saved === "58mm" || saved === "80mm") return saved;
-    } catch {
-      // ignore
-    }
-    return "80mm";
-  });
+  const [width, setWidth] = useState<"80mm" | "58mm">(() => readPreferredThermalWidth());
 
   const receiptContainerRef = useRef<HTMLDivElement | null>(null);
   const printLockRef = useRef(false);
@@ -100,11 +94,7 @@ export function PosReceiptModal({
 
   const chooseWidth = (next: "80mm" | "58mm") => {
     setWidth(next);
-    try {
-      localStorage.setItem(RECEIPT_WIDTH_KEY, next);
-    } catch {
-      // ignore
-    }
+    writePreferredThermalWidth(next);
   };
 
   const handleShareImage = async () => {
@@ -254,7 +244,13 @@ export function PosReceiptModal({
             onClick={() => void handleShareImage()}
             className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-xs font-extrabold text-emerald-800 transition hover:bg-emerald-100 disabled:opacity-60"
           >
-            {sharingImage ? "..." : "WhatsApp Invoice"}
+            {sharingImage
+              ? "..."
+              : receiptLang === "si"
+                ? "WhatsApp බිල"
+                : receiptLang === "ta"
+                  ? "WhatsApp பில்"
+                  : "WhatsApp Invoice"}
           </button>
           <button
             type="button"

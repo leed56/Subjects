@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/pro-shell";
 import { formatLkr } from "@/lib/format";
 import { groceryProductLabel } from "@/lib/grocery-localization";
+import { readSaleRetailPrices } from "@/lib/receipt-snapshot-store";
 import { useLocale } from "@/lib/i18n/locale-provider";
 import { paymentLabel } from "@/lib/i18n/payment";
 import { useAppStore } from "@/lib/store/use-app-store";
@@ -169,11 +170,9 @@ export default function BillDetailPage() {
   const customer = sale.customerId
     ? data.customers.find((c) => c.id === sale.customerId)
     : undefined;
-  const retailPriceByProductId: Record<string, number> = {};
+  const retailPriceByProductId = readSaleRetailPrices(org.id, sale.id);
   const sinhalaNameByProductId: Record<string, string> = {};
   for (const product of data.products) {
-    const mrp = Number(product.customFields.mrp);
-    retailPriceByProductId[product.id] = Number.isFinite(mrp) && mrp > 0 ? mrp : product.sellPrice;
     sinhalaNameByProductId[product.id] = groceryProductLabel(product, "si");
   }
   const canApproveReturn = orgRole === "owner" || orgRole === "manager";

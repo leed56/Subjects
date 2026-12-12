@@ -6,6 +6,7 @@ import type { BusinessInfo } from "@/lib/invoice";
 import { taxInvoiceAmounts } from "@/lib/invoice";
 import { printThermalElement } from "@/lib/print-receipt";
 import { shareReceiptImageToWhatsApp } from "@/lib/receipt-image";
+import { writePreferredThermalWidth } from "@/lib/receipt-snapshot-store";
 import { MessageSendButton } from "@/components/messaging/message-send-button";
 import {
   ThermalSupermarketReceipt,
@@ -74,6 +75,8 @@ export function InvoiceView({
     setReceiptFormat(next);
     try {
       localStorage.setItem(RECEIPT_FORMAT_KEY, next);
+      if (next === "thermal-58") writePreferredThermalWidth("58mm");
+      if (next === "thermal-80") writePreferredThermalWidth("80mm");
     } catch {
       // Ignore storage errors.
     }
@@ -206,7 +209,13 @@ export function InvoiceView({
               }}
               className="rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-sm font-bold text-emerald-800 hover:bg-emerald-100 disabled:opacity-60"
             >
-              {sharingImage ? "..." : "WhatsApp Invoice"}
+              {sharingImage
+                ? "..."
+                : locale === "si"
+                  ? "WhatsApp බිල"
+                  : locale === "ta"
+                    ? "WhatsApp பில்"
+                    : "WhatsApp Invoice"}
             </button>
             <MessageSendButton
               phone={customerPhone}

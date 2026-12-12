@@ -345,6 +345,8 @@ export interface Sale {
   customerName?: string;
   creditAmount: number;
   chequeId?: string;
+  /** Optional normalized tender breakdown (cash / card / bank_transfer / cheque / credit) from sale_tenders */
+  tenders?: { kind: string; amount: number }[];
 }
 
 /** Immutable owner audit entry for a sale explicitly identified as a test. */

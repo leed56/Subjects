@@ -63,7 +63,7 @@ export function recordMixedSaleCashPortion(orgId: string, saleId: string, cashAm
   }
 }
 
-function readMixedSaleCashMap(orgId: string): Record<string, number> {
+export function readMixedSaleCashMap(orgId: string): Record<string, number> {
   if (typeof window === "undefined" || !orgId) return {};
   try {
     const raw = window.localStorage.getItem(`${MIXED_CASH_PREFIX}${orgId}`);

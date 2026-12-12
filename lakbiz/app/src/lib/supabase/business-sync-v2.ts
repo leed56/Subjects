@@ -12,6 +12,7 @@ export * from "./business-sync";
 type TenderPaymentRow = {
   sale_id: string;
   kind: string;
+  amount?: number | string | null;
 };
 
 function tenderKindPaymentMethod(kind: string): PaymentMethod | null {
@@ -53,14 +54,18 @@ export function applyTenderPaymentMethods(
     sales: data.sales.map((sale) => {
       const rows = rowsBySale.get(sale.id);
       if (!rows?.length) return sale;
-      if (rows.length > 1) return { ...sale, paymentMethod: "mixed" as const };
+      const parsedTenders = rows
+        .map((r) => ({ kind: r.kind, amount: Number(r.amount) }))
+        .filter((t) => Number.isFinite(t.amount) && t.amount > 0);
+      const tendersField = parsedTenders.length > 0 ? { tenders: parsedTenders } : {};
+      if (rows.length > 1) return { ...sale, ...tendersField, paymentMethod: "mixed" as const };
 
       const singleMethod = tenderKindPaymentMethod(rows[0].kind);
-      if (singleMethod) return { ...sale, paymentMethod: singleMethod };
+      if (singleMethod) return { ...sale, ...tendersField, paymentMethod: singleMethod };
 
       // A sale fully settled by return credit has no legacy PaymentMethod
       // equivalent. Treat it as normalized/mixed rather than lying as cash.
-      return { ...sale, paymentMethod: "mixed" as const };
+      return { ...sale, ...tendersField, paymentMethod: "mixed" as const };
     }),
   };
 }
@@ -83,7 +88,7 @@ export async function pullBusinessData(
   const result = await fetchAllPages<TenderPaymentRow>((from, to) =>
     supabase
       .from("sale_tenders")
-      .select("sale_id, kind")
+      .select("sale_id, kind, amount")
       .eq("organization_id", organizationId)
       .range(from, to),
   );

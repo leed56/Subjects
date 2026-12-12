@@ -45,7 +45,8 @@ export function printThermalElement(
     .join("\n");
 
   const pageWidthMm = width === "58mm" ? "58mm" : "80mm";
-  const contentWidthMm = width === "58mm" ? "55mm" : "76mm";
+  const contentWidthMm = width === "58mm" ? "52mm" : "76mm";
+  const padRule = width === "58mm" ? "1.5mm 0.5mm" : "2mm 1mm";
 
   doc.open();
   doc.write(`<!DOCTYPE html>
@@ -76,7 +77,8 @@ export function printThermalElement(
       width: ${contentWidthMm} !important;
       max-width: ${contentWidthMm} !important;
       margin: 0 auto !important;
-      padding: 2mm 1mm !important;
+      padding: ${padRule} !important;
+      box-sizing: border-box !important;
       box-shadow: none !important;
       border: none !important;
       border-radius: 0 !important;

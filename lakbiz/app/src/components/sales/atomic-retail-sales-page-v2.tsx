@@ -86,7 +86,17 @@ import {
 } from "@/lib/supabase/sale-drafts";
 import { loadAppData, saveAppData } from "@/lib/store/storage";
 import { useSubscription } from "@/lib/subscription/subscription-provider";
-import { pullBusinessData } from "@/lib/supabase/business-sync";
+import { pullBusinessData } from "@/lib/supabase/business-sync-v2";
+import {
+  drainPendingPostSaleTasks,
+  enqueuePostSaleTask,
+  readPendingPostSaleTasks,
+  writePendingPostSaleTasks,
+} from "@/lib/offline/post-sale-tasks";
+import {
+  readSaleRetailPrices,
+  recordSaleRetailPrices,
+} from "@/lib/receipt-snapshot-store";
 import {
   finalizeSaleWithTenders,
   type AtomicSaleLine,
@@ -375,6 +385,31 @@ export function AtomicRetailSalesPageV2() {
   const [parkedBills, setParkedBills] = useState<ParkedBill[]>([]);
   const isOnline = useOnlineStatus();
   const [offlineQueue, setOfflineQueue] = useState<OfflineAtomicSaleEntry[]>([]);
+  const postSaleDrainLockRef = useRef(false);
+
+  // Recover any pending post-sale Naya settlements or held-draft deletions
+  // left behind if the user closed the browser tab or lost internet right after checkout.
+  useEffect(() => {
+    if (!ready || !data || !org.id || !isOnline) return;
+    const pending = readPendingPostSaleTasks(org.id);
+    if (pending.length === 0 || postSaleDrainLockRef.current) return;
+    postSaleDrainLockRef.current = true;
+    const currentOrgId = org.id;
+    const currentPayments = data.customerPayments;
+    void drainPendingPostSaleTasks({
+      orgId: currentOrgId,
+      tasks: pending,
+      existingPayments: currentPayments,
+      recordPayment: recordCustomerPaymentToCloud,
+      deleteDraft: deleteSaleDraft,
+    })
+      .then(({ remaining }) => {
+        writePendingPostSaleTasks(currentOrgId, remaining);
+      })
+      .finally(() => {
+        postSaleDrainLockRef.current = false;
+      });
+  }, [ready, data, org.id, isOnline, recordCustomerPaymentToCloud]);
   const [syncingOfflineQueue, setSyncingOfflineQueue] = useState(false);
   const closeHeldBills = useCallback(() => setDraftDialogOpen(false), []);
 
@@ -1797,6 +1832,7 @@ export function AtomicRetailSalesPageV2() {
         customerId: customerId || undefined,
         customerName: buyerName || undefined,
         creditAmount: tenderPlan.creditTenderAmount,
+        tenders: tenderPlan.tenders.map((td) => ({ kind: td.kind, amount: td.amount })),
       };
       const updatedProducts = data.products.map((p) => {
         const soldLine = lines.find((l) => l.product.id === p.id);
@@ -1828,6 +1864,7 @@ export function AtomicRetailSalesPageV2() {
           Number.isFinite(mrp) && mrp > 0 ? mrp : line.product.sellPrice;
         sinhalaNameByProductId[line.product.id] = groceryProductLabel(line.product, "si");
       }
+      recordSaleRetailPrices(org.id!, saleId, retailPriceByProductId);
       setCompletedReceipt({
         sale: offlineSale,
         cashReceived: cashReceived === "" ? null : Number(cashReceived),
@@ -1917,7 +1954,9 @@ export function AtomicRetailSalesPageV2() {
       customerId: customerId || undefined,
       customerName: buyerName || undefined,
       creditAmount: tenderPlan.creditTenderAmount,
+      tenders: tenderPlan.tenders.map((td) => ({ kind: td.kind, amount: td.amount })),
     };
+    recordSaleRetailPrices(org.id, committedSaleId, retailPriceByProductId);
     const receiptSnapshot: CompletedPosReceiptSnapshot = {
       sale: receiptSaleSnapshot,
       cashReceived: cashReceived === "" ? null : Number(cashReceived),
@@ -1985,34 +2024,59 @@ export function AtomicRetailSalesPageV2() {
         ? `විකිණීම සම්පූර්ණයි${billSuffix}${paymentNote}.`
         : `Sale completed${billSuffix}${paymentNote}.`;
 
+    // Persist post-sale Naya repayment + held-draft deletion BEFORE running them
+    // in the background so closing the tab or dropping internet never loses them
+    // and never records a duplicate Naya repayment on recovery.
+    const needsRecoveryTask = Boolean((nayaCustomerId && nayaAmount > 0) || draftIdToDelete);
+    if (needsRecoveryTask) {
+      enqueuePostSaleTask(orgIdSnapshot, {
+        saleId: committedSaleId,
+        billNo: committedBillNo,
+        createdAt: new Date().toISOString(),
+        ...(nayaCustomerId && nayaAmount > 0
+          ? {
+              nayaSettlement: {
+                customerId: nayaCustomerId,
+                amount: nayaAmount,
+                method: nayaMethod,
+                note: `Settled at POS with Bill ${committedBillNo} [sale:${committedSaleId}]`,
+                bankAccountId: nayaNeedsBank ? nayaBankId : undefined,
+                done: false,
+              },
+            }
+          : {}),
+        draftIdToDelete: draftIdToDelete ?? null,
+        draftDone: !draftIdToDelete,
+      });
+    }
+
     setSaving(false);
     resetBill();
     setLastBillId(committedSaleId);
     setMessage(completionMessage);
     setCompletedReceipt(receiptSnapshot);
 
-    // Run non-blocking background settlement, draft cleanup, and cloud sync
+    // Run recoverable non-blocking background settlement, draft cleanup, and cloud sync
+    const paymentsSnapshot = data.customerPayments;
     void (async () => {
-      if (nayaCustomerId && nayaAmount > 0) {
+      if (needsRecoveryTask && !postSaleDrainLockRef.current) {
+        postSaleDrainLockRef.current = true;
         try {
-          const settleRes = await recordCustomerPaymentToCloud(
-            nayaCustomerId,
-            nayaAmount,
-            nayaMethod,
-            `Settled at POS with Bill ${committedBillNo}`,
-            nayaNeedsBank ? nayaBankId : undefined,
-          );
-          if (!settleRes.ok) {
-            const errText = settleRes.error ?? "Settlement save failed";
-            setMessage((prev) => `${prev} ⚠️ Previous credit (Naya) deduction did not save (${errText}).`);
+          const pending = readPendingPostSaleTasks(orgIdSnapshot);
+          const { remaining, errors } = await drainPendingPostSaleTasks({
+            orgId: orgIdSnapshot,
+            tasks: pending,
+            existingPayments: paymentsSnapshot,
+            recordPayment: recordCustomerPaymentToCloud,
+            deleteDraft: deleteSaleDraft,
+          });
+          writePendingPostSaleTasks(orgIdSnapshot, remaining);
+          if (errors.length > 0) {
+            setMessage((prev) => `${prev} ⚠️ Pending sync will retry automatically (${errors[0]}).`);
           }
-        } catch (err) {
-          const errText = err instanceof Error ? err.message : "Network error";
-          setMessage((prev) => `${prev} ⚠️ Previous credit (Naya) deduction did not save (${errText}).`);
+        } finally {
+          postSaleDrainLockRef.current = false;
         }
-      }
-      if (draftIdToDelete) {
-        await deleteSaleDraft(orgIdSnapshot, draftIdToDelete).catch(() => null);
       }
       const fresh = await pullBusinessData(orgIdSnapshot, businessSnapshot).catch(() => null);
       if (fresh) {
@@ -3664,7 +3728,7 @@ export function AtomicRetailSalesPageV2() {
                             sale: latestSale,
                             cashReceived: null,
                             changeDue: null,
-                            retailPriceByProductId,
+                            retailPriceByProductId: readSaleRetailPrices(org.id, latestSale.id) ?? {},
                             sinhalaNameByProductId,
                             customerPhone: latestCust?.phone,
                             isDraftPreview: false,
