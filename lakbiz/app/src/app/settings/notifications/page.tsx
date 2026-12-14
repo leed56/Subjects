@@ -5,6 +5,7 @@ import { AppShell } from "@/components/shell/app-shell";
 import { SettingsNav } from "@/components/settings/settings-nav";
 import { PageHeader } from "@/components/ui/primitives";
 import { ProMain } from "@/components/ui/pro-shell";
+import { withBasePath } from "@/lib/base-path";
 import { useLocale } from "@/lib/i18n/locale-provider";
 import {
   defaultNotificationSettings,
@@ -129,7 +130,7 @@ export default function NotificationsSettingsPage() {
         }
       }
 
-      const res = await fetch("/api/cron/service-due-reminders", {
+      const res = await fetch(withBasePath("/api/cron/service-due-reminders"), {
         method: "POST",
       });
       const data = (await res.json()) as {

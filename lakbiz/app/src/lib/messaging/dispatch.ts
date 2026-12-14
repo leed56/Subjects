@@ -1,3 +1,4 @@
+import { withBasePath } from "@/lib/base-path";
 import type { MessageChannel, SendMessageResult } from "./types";
 import { normalizeSlPhone } from "./phone";
 import { openMessageChannel } from "./channels";
@@ -20,7 +21,7 @@ export async function sendApiSms(
   }
 
   try {
-    const res = await fetch("/api/messages/send", {
+    const res = await fetch(withBasePath("/api/messages/send"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ...payload, phone }),
@@ -63,7 +64,7 @@ export async function sendApiWhatsApp(
   }
 
   try {
-    const res = await fetch("/api/messages/send-whatsapp", {
+    const res = await fetch(withBasePath("/api/messages/send-whatsapp"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ...payload, phone }),

@@ -1,5 +1,6 @@
 "use client";
 
+import { withBasePath } from "@/lib/base-path";
 import { parseNotificationSettings } from "@/lib/messaging/settings";
 import { toShopNotificationPayload } from "@/lib/messaging/platform-policy";
 import type { NotificationSettings } from "@/lib/messaging/types";
@@ -11,7 +12,7 @@ export async function fetchOrgNotificationSettings(
 ): Promise<NotificationSettings | null> {
   if (!organizationId) return null;
   try {
-    const res = await fetch("/api/settings/notifications", { credentials: "same-origin" });
+    const res = await fetch(withBasePath("/api/settings/notifications"), { credentials: "same-origin" });
     if (res.ok) {
       const json = (await res.json()) as { ok?: boolean; settings?: NotificationSettings };
       if (json.ok && json.settings) return json.settings;
@@ -30,7 +31,7 @@ export async function saveOrgNotificationSettings(
   const payload = toShopNotificationPayload(settings);
 
   try {
-    const res = await fetch("/api/settings/notifications", {
+    const res = await fetch(withBasePath("/api/settings/notifications"), {
       method: "PUT",
       credentials: "same-origin",
       headers: { "Content-Type": "application/json" },

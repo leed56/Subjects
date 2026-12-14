@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import Link from "next/link";
+import { APP_BASE_PATH, withBasePath } from "@/lib/base-path";
 import { useLocale } from "@/lib/i18n/locale-provider";
 import { isStaleSupabaseRefreshError } from "@/lib/supabase/session-error";
 
@@ -17,15 +18,18 @@ export default function ErrorPage({
   useEffect(() => {
     console.error("LakBiz route error", error);
     if (!isStaleSupabaseRefreshError(error)) return;
-    if (window.location.pathname === "/login") return;
+    if (window.location.pathname === withBasePath("/login")) return;
 
     // Do not call Supabase Auth from the error boundary: it can wait on the
     // same stalled auth lock that caused this route failure. The navigation
     // passes through middleware, which clears stale Supabase auth cookies.
-    const loginUrl = new URL("/login", window.location.origin);
+    const loginUrl = new URL(withBasePath("/login"), window.location.origin);
+    const strippedPath = APP_BASE_PATH && window.location.pathname.startsWith(APP_BASE_PATH)
+      ? window.location.pathname.slice(APP_BASE_PATH.length) || "/"
+      : window.location.pathname;
     loginUrl.searchParams.set(
       "next",
-      window.location.pathname + window.location.search,
+      strippedPath + window.location.search,
     );
     window.location.replace(loginUrl.toString());
   }, [error]);

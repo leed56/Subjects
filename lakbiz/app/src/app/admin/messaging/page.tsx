@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import { withBasePath } from "@/lib/base-path";
 import { useLocale } from "@/lib/i18n/locale-provider";
 import {
   DEFAULT_PLATFORM_MESSAGING_POLICY,
@@ -21,7 +22,7 @@ export default function AdminMessagingPage() {
 
   const load = useCallback(() => {
     setLoading(true);
-    void fetch("/api/admin/messaging")
+    void fetch(withBasePath("/api/admin/messaging"))
       .then((r) => r.json())
       .then(
         (json: {
@@ -46,7 +47,7 @@ export default function AdminMessagingPage() {
   const save = async (next: PlatformMessagingPolicy) => {
     setSaving(true);
     setMessage(null);
-    const res = await fetch("/api/admin/messaging", {
+    const res = await fetch(withBasePath("/api/admin/messaging"), {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(next),
@@ -67,7 +68,7 @@ export default function AdminMessagingPage() {
 
   const resetDefaults = async () => {
     setSaving(true);
-    const res = await fetch("/api/admin/messaging", { method: "POST" });
+    const res = await fetch(withBasePath("/api/admin/messaging"), { method: "POST" });
     const json = (await res.json()) as {
       ok?: boolean;
       policy?: PlatformMessagingPolicy;
@@ -107,7 +108,7 @@ export default function AdminMessagingPage() {
   const runRenewalCron = async () => {
     setSaving(true);
     setMessage(null);
-    const res = await fetch("/api/cron/subscription-renewal-reminders", {
+    const res = await fetch(withBasePath("/api/cron/subscription-renewal-reminders"), {
       method: "POST",
     });
     const json = (await res.json()) as {

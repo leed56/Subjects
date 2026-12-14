@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { useAuth } from "@/components/auth-provider";
 import { SiteHeader } from "@/components/site-header";
 import { SignOutButton } from "@/components/sign-out-button";
+import { withBasePath } from "@/lib/base-path";
 import { useLocale } from "@/lib/i18n/locale-provider";
 import { isSupabaseConfigured } from "@/lib/supabase/client";
 import {
@@ -63,7 +64,7 @@ export default function LoginPage() {
     if (!supabase) return;
 
     void isPlatformAdminClient(supabase).then((isAdmin) => {
-      if (isAdmin) window.location.replace(safeNextPath() ?? "/admin");
+      if (isAdmin) window.location.replace(withBasePath(safeNextPath() ?? "/admin"));
     });
   }, [adminLogin, configured, authLoading, user]);
 
@@ -75,7 +76,7 @@ export default function LoginPage() {
     const next = new URLSearchParams(window.location.search).get("next");
     if (isAdminDestination(next)) return;
     const destination = safeNextPath() ?? "/dashboard";
-    window.location.replace(destination);
+    window.location.replace(withBasePath(destination));
   }, [adminLogin, authLoading, user]);
 
   const alreadySignedIn = !!user && !authLoading;
@@ -84,7 +85,7 @@ export default function LoginPage() {
   const startDemo = () => {
     const secure = window.location.protocol === "https:" ? "; Secure" : "";
     document.cookie = `lakbiz-demo-mode=1; Path=/; SameSite=Lax${secure}`;
-    window.location.assign(safeNextPath() ?? "/dashboard");
+    window.location.assign(withBasePath(safeNextPath() ?? "/dashboard"));
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -114,7 +115,7 @@ export default function LoginPage() {
         // Do not perform another Supabase query between successful auth and
         // navigation. Shop authorization has already been checked by the auth
         // action, while /admin has its own protected gate.
-        window.location.assign(safeNextPath() ?? "/dashboard");
+        window.location.assign(withBasePath(safeNextPath() ?? "/dashboard"));
         return;
       }
     } catch (err) {
@@ -227,7 +228,7 @@ export default function LoginPage() {
               <div className="mt-5 flex flex-col gap-2 sm:flex-row sm:justify-center">
                 <button
                   type="button"
-                  onClick={() => window.location.assign(continueDestination)}
+                  onClick={() => window.location.assign(withBasePath(continueDestination))}
                   className="inline-flex min-h-11 items-center justify-center rounded-lg bg-teal-600 px-4 text-sm font-semibold text-white hover:bg-teal-500"
                 >
                   {t("auth.continue_dashboard")}

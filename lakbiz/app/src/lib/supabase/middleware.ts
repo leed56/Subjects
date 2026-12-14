@@ -6,6 +6,7 @@ import {
   parseOrgRole,
 } from "@/lib/org-role/permissions";
 import type { OrgRole } from "@/lib/subscription/types";
+import { withBasePath } from "@/lib/base-path";
 import { isStaleSupabaseRefreshError } from "@/lib/supabase/session-error";
 
 const DEMO_MODE_COOKIE = "lakbiz-demo-mode";
@@ -151,7 +152,7 @@ export async function updateSession(request: NextRequest) {
             : canAccessShopRoute(role, pathname);
           if (!allowed) {
             const redirect = NextResponse.redirect(
-              new URL("/dashboard", request.url),
+              new URL(withBasePath("/dashboard"), request.url),
             );
             copyResponseCookies(supabaseResponse, redirect);
             if (demoModeEnabled) clearDemoModeCookie(redirect, request);
@@ -173,7 +174,7 @@ export async function updateSession(request: NextRequest) {
   }
 
   if (isRoleGuardedPath(pathname) && !demoModeEnabled) {
-    const loginUrl = new URL("/login", request.url);
+    const loginUrl = new URL(withBasePath("/login"), request.url);
     loginUrl.searchParams.set(
       "next",
       `${pathname}${request.nextUrl.search}`,

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { APP_BASE_PATH, withBasePath } from "@/lib/base-path";
 
 let registrationPromise: Promise<ServiceWorkerRegistration | null> | null = null;
 
@@ -10,8 +11,9 @@ export function registerServiceWorker(): Promise<ServiceWorkerRegistration | nul
   if (!("serviceWorker" in navigator)) return Promise.resolve(null);
 
   if (!registrationPromise) {
+    const scope = APP_BASE_PATH ? `${APP_BASE_PATH}/` : "/";
     registrationPromise = navigator.serviceWorker
-      .register("/sw.js", { scope: "/", updateViaCache: "none" })
+      .register(withBasePath("/sw.js"), { scope, updateViaCache: "none" })
       .catch(() => null);
   }
 

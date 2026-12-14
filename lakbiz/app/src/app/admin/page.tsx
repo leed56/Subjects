@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { countTrialsExpiringSoon } from "@/lib/admin/trial-ops";
+import { withBasePath } from "@/lib/base-path";
 import { useLocale } from "@/lib/i18n/locale-provider";
 
 type ShopRow = {
@@ -21,7 +22,7 @@ export default function AdminDashboardPage() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    void fetch("/api/admin/shops")
+    void fetch(withBasePath("/api/admin/shops"))
       .then((r) => r.json())
       .then((json: { ok?: boolean; shops?: ShopRow[]; error?: string }) => {
         if (json.ok && json.shops) setShops(json.shops);
@@ -30,7 +31,7 @@ export default function AdminDashboardPage() {
   }, [t]);
 
   useEffect(() => {
-    void fetch("/api/admin/templates")
+    void fetch(withBasePath("/api/admin/templates"))
       .then((r) => r.json())
       .then((json: { ok?: boolean; templates?: unknown[]; source?: string }) => {
         if (json.templates) setTemplateCount(json.templates.length);

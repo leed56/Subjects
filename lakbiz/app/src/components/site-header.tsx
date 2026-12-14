@@ -8,6 +8,7 @@ import { CloudSyncBanner } from "@/components/cloud-sync-banner";
 import { OfflineBanner } from "@/components/offline-banner";
 import { AcAlertsBell } from "@/components/ac-alerts-bell";
 import { useAuth } from "@/components/auth-provider";
+import { withBasePath } from "@/lib/base-path";
 import { useAppStore } from "@/lib/store/use-app-store";
 import { useLocale } from "@/lib/i18n/locale-provider";
 import { LOCALE_NAMES, nextLocale } from "@/lib/i18n/translations";
@@ -46,7 +47,7 @@ export function SiteHeader({ sticky = true }: { sticky?: boolean }) {
       if (!window.confirm(t("offline.logout_syncing_confirm"))) return;
     }
     await logout();
-    window.location.href = "/login";
+    window.location.href = withBasePath("/login");
   };
 
   // Guarded on `user`, not just canAccessShopRoute: the default/unauthenticated

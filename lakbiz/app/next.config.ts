@@ -33,8 +33,20 @@ const SECURITY_HEADERS = [
 ];
 
 const nextConfig: NextConfig = {
+  basePath: "/lakbiz",
   env: {
+    NEXT_PUBLIC_BASE_PATH: "/lakbiz",
     NEXT_PUBLIC_ADMIN_ONLY: process.env.NEXT_PUBLIC_ADMIN_ONLY ?? "true",
+  },
+  async redirects() {
+    return [
+      {
+        source: "/",
+        destination: "/lakbiz",
+        basePath: false,
+        permanent: false,
+      },
+    ];
   },
   async headers() {
     return [
@@ -51,7 +63,7 @@ const nextConfig: NextConfig = {
           },
           {
             key: "Service-Worker-Allowed",
-            value: "/",
+            value: "/lakbiz/",
           },
         ],
       },

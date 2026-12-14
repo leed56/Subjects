@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { withBasePath } from "@/lib/base-path";
 
 // Reported: the Messages tab's "Automatic SMS" panel got permanently
 // stuck on "Checking SMS..." on one tenant while another resolved fine
@@ -19,7 +20,7 @@ const STATUS_TIMEOUT_MS = 8000;
 function fetchStatusWithTimeout(): Promise<Response> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), STATUS_TIMEOUT_MS);
-  return fetch("/api/messages/status", { signal: controller.signal }).finally(() =>
+  return fetch(withBasePath("/api/messages/status"), { signal: controller.signal }).finally(() =>
     clearTimeout(timer),
   );
 }

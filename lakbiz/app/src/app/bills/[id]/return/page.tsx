@@ -6,6 +6,7 @@ import { useParams } from "next/navigation";
 import { AppShell } from "@/components/shell/app-shell";
 import { ProLoadingState, ProMain } from "@/components/ui/pro-shell";
 import { EmptyState, PageHeader, StatusBadge } from "@/components/ui/primitives";
+import { withBasePath } from "@/lib/base-path";
 import { formatLkr } from "@/lib/format";
 import { useLocale } from "@/lib/i18n/locale-provider";
 import type { InventoryTrackingMode } from "@/lib/inventory-tracking";
@@ -344,7 +345,7 @@ export default function BillReturnPage() {
     // Full navigation is intentional: process_sale_return increments the cloud
     // sync generation. Reloading lets AppStore pull the authoritative product
     // quantity before any older local snapshot can be pushed back over it.
-    window.location.assign(`/bills/${sale.id}?return=${encodeURIComponent(result.returnNo ?? id)}`);
+    window.location.assign(withBasePath(`/bills/${sale.id}?return=${encodeURIComponent(result.returnNo ?? id)}`));
   };
 
   return (

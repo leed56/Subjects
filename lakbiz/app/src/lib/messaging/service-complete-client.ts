@@ -1,5 +1,6 @@
 "use client";
 
+import { withBasePath } from "@/lib/base-path";
 import { composeMessage } from "@/lib/messaging/compose";
 import { loadNotificationSettings } from "@/lib/messaging/settings";
 import type { NotificationSettings } from "@/lib/messaging/types";
@@ -37,7 +38,7 @@ export async function sendServiceCompleteSms(
       },
     );
 
-    const res = await fetch("/api/messages/send", {
+    const res = await fetch(withBasePath("/api/messages/send"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({

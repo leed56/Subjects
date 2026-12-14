@@ -1,6 +1,7 @@
 "use client";
 
 import { useAuth } from "@/components/auth-provider";
+import { withBasePath } from "@/lib/base-path";
 import { useLocale } from "@/lib/i18n/locale-provider";
 
 const DEMO_ORG_KEY = "lakbiz-org-demo";
@@ -35,7 +36,7 @@ export function SignOutButton({
   const handleClick = async () => {
     clearLocalSession();
     await logout();
-    window.location.href = redirectTo;
+    window.location.href = withBasePath(redirectTo);
   };
 
   return (

@@ -4,11 +4,16 @@
  * user (or the same user in a different org) see stale tenant data while
  * offline. See docs/ARCHITECTURE_AUDIT.md, "Service worker" section.
  */
-const CACHE_VERSION = "lakbiz-v6";
+const CACHE_VERSION = "lakbiz-v7";
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const PAGE_CACHE = `${CACHE_VERSION}-pages`;
+const BASE_PATH = self.location.pathname.replace(/\/sw\.js$/, "");
 
-const PRECACHE_URLS = ["/manifest.webmanifest", "/icon", "/apple-icon"];
+const PRECACHE_URLS = [
+  `${BASE_PATH}/manifest.webmanifest`,
+  `${BASE_PATH}/icon`,
+  `${BASE_PATH}/apple-icon`,
+];
 
 /**
  * Only these documents may ever be cached and replayed offline. Every entry
@@ -16,7 +21,9 @@ const PRECACHE_URLS = ["/manifest.webmanifest", "/icon", "/apple-icon"];
  * per-org/per-user data). Do not add a shop/admin/settings route to this
  * list — those render tenant-specific content server-side.
  */
-const PUBLIC_DOCUMENT_ALLOWLIST = ["/", "/login"];
+const PUBLIC_DOCUMENT_ALLOWLIST = BASE_PATH
+  ? [BASE_PATH, `${BASE_PATH}/`, `${BASE_PATH}/login`]
+  : ["/", "/login"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -56,7 +63,7 @@ self.addEventListener("fetch", (event) => {
 
   if (shouldBypassCache(request, url)) return;
 
-  if (url.pathname.startsWith("/_next/static/")) {
+  if (url.pathname.startsWith(`${BASE_PATH}/_next/static/`)) {
     event.respondWith(cacheFirst(request, STATIC_CACHE));
     return;
   }
@@ -66,7 +73,7 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  if (url.pathname.startsWith("/_next/")) {
+  if (url.pathname.startsWith(`${BASE_PATH}/_next/`)) {
     event.respondWith(staleWhileRevalidate(request, STATIC_CACHE));
     return;
   }
@@ -89,11 +96,11 @@ self.addEventListener("fetch", (event) => {
 });
 
 function shouldBypassCache(request, url) {
-  if (url.pathname.startsWith("/api/")) return true;
+  if (url.pathname.startsWith(`${BASE_PATH}/api/`)) return true;
   if (url.hostname.includes("supabase")) return true;
   if (request.headers.get("RSC") === "1") return true;
   if (request.headers.get("Next-Router-Prefetch")) return true;
-  if (url.pathname.startsWith("/_next/data")) return true;
+  if (url.pathname.startsWith(`${BASE_PATH}/_next/data`)) return true;
   return false;
 }
 

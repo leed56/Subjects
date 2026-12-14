@@ -14,6 +14,7 @@ import {
 import { ConfirmDialog, Dialog } from "@/components/ui/overlay";
 import { useToast } from "@/components/ui/toast";
 import { useAuth } from "@/components/auth-provider";
+import { withBasePath } from "@/lib/base-path";
 import { useLocale } from "@/lib/i18n/locale-provider";
 import { useSubscription } from "@/lib/subscription/subscription-provider";
 import type { OrgRole } from "@/lib/subscription/types";
@@ -89,7 +90,7 @@ export default function TeamSettingsPage() {
 
   const load = useCallback(() => {
     setLoading(true);
-    void fetch("/api/settings/team")
+    void fetch(withBasePath("/api/settings/team"))
       .then((r) => r.json())
       .then((json: { ok?: boolean; members?: MemberRow[]; error?: string }) => {
         if (json.ok && json.members) setMembers(json.members);
@@ -115,7 +116,7 @@ export default function TeamSettingsPage() {
     }
     setSubmitting(true);
     setMessage("");
-    const res = await fetch("/api/settings/team", {
+    const res = await fetch(withBasePath("/api/settings/team"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ email, password, role }),
@@ -136,7 +137,7 @@ export default function TeamSettingsPage() {
   const handleRoleChange = async (memberUserId: string, nextRole: OrgRole) => {
     if (updatingUserId) return;
     setUpdatingUserId(memberUserId);
-    const res = await fetch("/api/settings/team", {
+    const res = await fetch(withBasePath("/api/settings/team"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action: "update_role", userId: memberUserId, role: nextRole }),
@@ -154,7 +155,7 @@ export default function TeamSettingsPage() {
   const confirmRemove = async () => {
     if (!removeTarget || removing) return;
     setRemoving(true);
-    const res = await fetch("/api/settings/team", {
+    const res = await fetch(withBasePath("/api/settings/team"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action: "remove_member", userId: removeTarget.userId }),
@@ -189,7 +190,7 @@ export default function TeamSettingsPage() {
     }
     setResettingPassword(true);
     setResetError("");
-    const res = await fetch("/api/settings/team", {
+    const res = await fetch(withBasePath("/api/settings/team"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action: "reset_password", email: resetTarget.email, password: resetPassword }),

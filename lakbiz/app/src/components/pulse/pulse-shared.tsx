@@ -12,6 +12,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useAuth } from "@/components/auth-provider";
+import { withBasePath } from "@/lib/base-path";
 import { BellIcon, ChevronDownIcon, SignOutIcon, CheckIcon } from "@/components/ui/icons";
 import { initialsFor } from "@/lib/format";
 import { useLocale } from "@/lib/i18n/locale-provider";
@@ -223,7 +224,7 @@ export function PulseShell({
 
   const handleLogout = async () => {
     await logout();
-    window.location.href = "/login";
+    window.location.href = withBasePath("/login");
   };
 
   const accountPanel = accountOpen && (

@@ -7,6 +7,7 @@ import { setBottomBarOccupied } from "@/components/shell/bottom-bar-overlay";
 import { ProBadge, ProButton, ProCard, ProEmptyState, ProLoadingState, ProMain, ProPageHeader } from "@/components/ui/pro-shell";
 import { WriteDisabledHint } from "@/components/write-disabled-hint";
 import { LK_BANKS } from "@/lib/banks";
+import { withBasePath } from "@/lib/base-path";
 import { formatLkr } from "@/lib/format";
 import { useLocale } from "@/lib/i18n/locale-provider";
 import { buildQuoteTextFromLines, whatsappShareUrl } from "@/lib/invoice";
@@ -263,7 +264,7 @@ export function TextileSalesPage() {
     const fresh = await pullBusinessData(org.id, data.business).catch(() => null);
     if (fresh) saveAppData(fresh, org.id);
     sessionStorage.setItem("lakbiz-textile-sale-success", JSON.stringify({ billNo: result.billNo, saleId: result.saleId }));
-    window.location.replace("/sales");
+    window.location.replace(withBasePath("/sales"));
   }
 
   useEffect(() => {

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { AppShell } from "@/components/shell/app-shell";
+import { withBasePath } from "@/lib/base-path";
 import { setBottomBarOccupied } from "@/components/shell/bottom-bar-overlay";
 import { ProductConditionBadge } from "@/components/product-condition-badge";
 import { AdvancedSaleSelector, type AdvancedSaleLineState } from "@/components/sales/advanced-sale-selector";
@@ -379,7 +380,7 @@ export function AtomicRetailSalesPage() {
       SUCCESS_STORAGE_KEY,
       JSON.stringify({ saleId: result.saleId, billNo: result.billNo }),
     );
-    window.location.replace("/sales");
+    window.location.replace(withBasePath("/sales"));
   };
 
   return (

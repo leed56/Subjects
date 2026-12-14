@@ -12,6 +12,7 @@ import {
 import { sectorById } from "@/lib/sectors";
 import { SectorIcon } from "@/components/sector-icon";
 import { ShopIcon } from "@/components/ui/icons";
+import { withBasePath } from "@/lib/base-path";
 import { useLocale } from "@/lib/i18n/locale-provider";
 import type { Locale } from "@/lib/i18n/translations";
 import type { SectorId } from "@/lib/types";
@@ -52,7 +53,7 @@ export default function AdminShopsPage() {
 
   const load = () => {
     setLoading(true);
-    void fetch("/api/admin/shops")
+    void fetch(withBasePath("/api/admin/shops"))
       .then((r) => r.json())
       .then((json: { ok?: boolean; shops?: ShopRow[]; error?: string }) => {
         if (json.ok && json.shops) {
@@ -77,7 +78,7 @@ export default function AdminShopsPage() {
     successMsg: string,
   ) => {
     setSavingTrialId(id);
-    const res = await fetch(`/api/admin/shops/${id}`, {
+    const res = await fetch(withBasePath(`/api/admin/shops/${id}`), {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),

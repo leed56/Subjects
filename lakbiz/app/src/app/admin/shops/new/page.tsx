@@ -7,6 +7,7 @@ import type { BusinessTemplate } from "@/lib/admin/templates";
 import { BUSINESS_TEMPLATES } from "@/lib/admin/templates";
 import { adminPlanLabel, adminSectorLabel, adminTemplateLabel } from "@/lib/admin/admin-labels";
 import { SectorIcon } from "@/components/sector-icon";
+import { withBasePath } from "@/lib/base-path";
 import { useLocale } from "@/lib/i18n/locale-provider";
 import type { PlanId } from "@/lib/subscription/types";
 
@@ -35,7 +36,7 @@ export default function AdminCreateShopPage() {
   } | null>(null);
 
   useEffect(() => {
-    void fetch("/api/admin/templates")
+    void fetch(withBasePath("/api/admin/templates"))
       .then((r) => r.json())
       .then((json: {
         ok?: boolean;
@@ -66,7 +67,7 @@ export default function AdminCreateShopPage() {
     setError(null);
     setCreated(null);
 
-    const res = await fetch("/api/admin/shops", {
+    const res = await fetch(withBasePath("/api/admin/shops"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({

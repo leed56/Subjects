@@ -5,10 +5,11 @@ import { useEffect, useState, type ReactNode } from "react";
 import { AdminNav } from "@/components/admin/admin-nav";
 import { SignedInBanner } from "@/components/sign-out-button";
 import { useAuth } from "@/components/auth-provider";
+import { withBasePath } from "@/lib/base-path";
 import { useLocale } from "@/lib/i18n/locale-provider";
 
 async function fetchAdminMe(retry = 0): Promise<Response> {
-  const res = await fetch("/api/admin/me", { credentials: "same-origin" });
+  const res = await fetch(withBasePath("/api/admin/me"), { credentials: "same-origin" });
   if (res.status === 401 && retry < 4) {
     await new Promise((r) => setTimeout(r, 200 * (retry + 1)));
     return fetchAdminMe(retry + 1);
