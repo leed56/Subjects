@@ -58,13 +58,13 @@ export function Sidebar() {
     .sort((a, b) => b.href.length - a.href.length)[0]?.href;
 
   return (
-    <aside className={`sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-white/[0.06] lg:flex ${org.sector === "grocery" ? "bg-[radial-gradient(circle_at_top_left,_rgba(37,99,235,0.24),transparent_30%),linear-gradient(160deg,#071327,#08111f_55%,#111239)]" : "bg-[#08111f]"}`}>
-      <div className="flex h-20 items-center gap-2 border-b border-white/[0.06] px-5">
+    <aside className={`sticky top-0 hidden h-screen shrink-0 flex-col border-r border-white/[0.06] lg:flex ${org.sector === "grocery" ? "w-[220px] bg-[#0b1729]" : "w-64 bg-[#08111f]"}`}>
+      <div className={`flex shrink-0 items-center gap-2 border-b border-white/[0.06] ${org.sector === "grocery" ? "h-[72px] px-3.5" : "h-20 px-5"}`}>
         <Link href={isPlatformAdmin ? "/admin" : "/dashboard"} className="flex min-w-0 flex-1 items-center gap-3">
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-teal-400 to-teal-600 text-sm font-bold text-white shadow-lg shadow-teal-950/30">L</span>
           <div className="min-w-0 leading-tight">
             <span className="block truncate text-lg font-bold tracking-tight text-white">LakBiz</span>
-            <span className="mt-0.5 block truncate text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500">{org.sector === "grocery" ? "Grocery retail POS" : "Business workspace"}</span>
+            <span className="mt-0.5 block truncate text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500">{org.sector === "grocery" ? "Retail POS" : "Business workspace"}</span>
           </div>
         </Link>
         {/* Persistent, header-level alert badge — expired lots, blocked
