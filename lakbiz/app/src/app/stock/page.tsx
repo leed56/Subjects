@@ -352,10 +352,12 @@ export default function StockPage() {
       header: t("stock.item_name"),
       render: (p) => {
         const badge = formatProductFieldBadge(p);
+        const barcode = typeof p.customFields.barcode === "string" ? p.customFields.barcode.trim() : "";
+        const identifiers = [...new Set([p.sku?.trim(), barcode, badge?.trim()].filter(Boolean))];
         return (
           <div className="flex min-w-0 items-center gap-3">
-            {org.sector === "grocery" && (
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-sky-100 bg-sky-50 p-1.5">
+            {org.sector === "grocery" && typeof p.customFields.imageUrl === "string" && p.customFields.imageUrl.trim() && (
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white p-1">
                 <GroceryProductArt
                   name={p.name}
                   sku={p.sku}
@@ -375,12 +377,9 @@ export default function StockPage() {
                 {!p.active && <StatusBadge tone="neutral">{t("stock.inactive_badge")}</StatusBadge>}
               </div>
               <p className="mt-0.5 text-xs text-slate-500">
-                {p.sku ? `${p.sku} · ` : ""}
-                {org.sector === "grocery" ? groceryCategoryLabel(p.category, locale) : p.category || "General"}
-                {badge ? ` · ${badge}` : ""}
-                {org.sector === "grocery" && typeof p.customFields.barcode === "string" && p.customFields.barcode.trim()
-                  ? ` · ${p.customFields.barcode}`
-                  : ""}
+                {org.sector === "grocery"
+                  ? [groceryCategoryLabel(p.category, locale), ...identifiers].join(" · ")
+                  : [p.sku, p.category || "General", badge].filter(Boolean).join(" · ")}
               </p>
               {showLowStockOnly && (() => {
                 const suggestion = reorderByProductId.get(p.id);
@@ -409,7 +408,8 @@ export default function StockPage() {
         return (
           <div className="text-right">
             <p className={low ? "font-semibold text-amber-700" : "font-semibold text-slate-900"}>
-              {p.stockQty} {unit}
+              <span className="tabular-nums">{p.stockQty}</span>
+              <span className="block text-xs font-normal text-slate-500">{unit}</span>
             </p>
             {low && <StatusBadge tone="warning">{t("common.low")}</StatusBadge>}
           </div>
@@ -442,7 +442,7 @@ export default function StockPage() {
       align: "right",
       render: (p) => (
         <div className="text-right">
-          <span className="font-mono font-semibold text-teal-700">{formatLkr(p.sellPrice)}</span>
+          <span className="tabular-nums font-semibold text-teal-700">{formatLkr(p.sellPrice)}</span>
           {p.sellPrice <= 0 && (
             <div className="mt-0.5">
               <StatusBadge tone="danger">{t("stock.zero_price_badge")}</StatusBadge>
@@ -457,14 +457,14 @@ export default function StockPage() {
       align: "right",
       render: (p) => (
         <div className="flex items-center justify-end gap-1.5">
-          <button type="button" onClick={() => openStockIn(p.id)} className="rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-200">
+          <button type="button" onClick={() => openStockIn(p.id)} className="whitespace-nowrap rounded-lg bg-slate-100 px-2.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-200">
             {t("stock.stock_in")}
           </button>
           <button
             type="button"
             onClick={() => openStockOut(p.id)}
             disabled={p.stockQty <= 0}
-            className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-40"
+            className="whitespace-nowrap rounded-lg bg-amber-50 px-2.5 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-40"
           >
             {t("stock.stock_out")}
           </button>
