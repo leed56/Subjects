@@ -415,7 +415,7 @@ export default function ReportsPage() {
         {periodReturns.length > 0 && (
           <div className="mb-4 flex flex-col gap-2 rounded-xl border border-teal-100 bg-teal-50 px-4 py-3 text-xs font-semibold text-teal-900 sm:flex-row sm:items-center sm:justify-between">
             <span>{periodReturns.length} issued return credit note{periodReturns.length === 1 ? "" : "s"} included in this period</span>
-            <span className="font-mono">Revenue reversal −{formatLkr(returnRevenueReversal)} · Profit reversal −{formatLkr(returnProfitReversal)}</span>
+            <span className="tabular-nums">Revenue reversal −{formatLkr(returnRevenueReversal)} · Profit reversal −{formatLkr(returnProfitReversal)}</span>
           </div>
         )}
 
@@ -508,19 +508,19 @@ export default function ReportsPage() {
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-lg" aria-hidden="true">{dept.meta.icon}</span>
-                          <span className="rounded-full bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-bold text-slate-600">
+                          <span className="rounded-full bg-slate-100 px-2 py-0.5 tabular-nums text-[11px] font-bold text-slate-600">
                             {dept.sharePct.toFixed(1)}%
                           </span>
                         </div>
                         <p className="mt-2 truncate text-sm font-extrabold text-slate-900">{label}</p>
-                        <p className="mt-1 font-mono text-xl font-black text-slate-950">
+                        <p className="mt-1 tabular-nums text-xl font-black text-slate-950">
                           {formatLkr(dept.revenue)}
                         </p>
                         <div className="mt-2 flex items-center justify-between text-[11px] font-semibold text-slate-500">
                           <span>
                             {dept.items.length} {locale === "si" ? "භාණ්ඩ" : locale === "ta" ? "பொருட்கள்" : "sold"} · {Math.round(dept.qty * 100) / 100} qty
                           </span>
-                          <span className="font-mono text-emerald-700">
+                          <span className="tabular-nums text-emerald-700">
                             +{formatLkr(dept.profit)}
                           </span>
                         </div>
@@ -576,7 +576,7 @@ export default function ReportsPage() {
                 }
                 return (
                   <div className="overflow-x-auto rounded-xl border border-slate-200">
-                    <table className="w-full text-left text-sm">
+                    <table className="w-full min-w-[560px] text-left text-sm">
                       <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase text-slate-500">
                         <tr>
                           <th className="px-3.5 py-2.5">{t("common.name")}</th>
@@ -605,13 +605,13 @@ export default function ReportsPage() {
                                   <span>{deptLabel}</span>
                                 </span>
                               </td>
-                              <td className="px-3.5 py-2.5 text-right font-mono text-slate-700">
+                              <td className="px-3.5 py-2.5 text-right tabular-nums text-slate-700">
                                 {Math.round(item.qty * 1000) / 1000}
                               </td>
-                              <td className="px-3.5 py-2.5 text-right font-mono font-bold text-slate-950">
+                              <td className="px-3.5 py-2.5 text-right tabular-nums font-bold text-slate-950">
                                 {formatLkr(item.revenue)}
                               </td>
-                              <td className="px-3.5 py-2.5 text-right font-mono font-semibold text-emerald-700">
+                              <td className="px-3.5 py-2.5 text-right tabular-nums font-semibold text-emerald-700">
                                 {formatLkr(item.profit)}
                               </td>
                             </tr>
@@ -643,28 +643,28 @@ export default function ReportsPage() {
           {trendValues.every((v) => v === 0) ? (
             <EmptyState title={t("reports.no_sales")} description={t("reports.no_sales_hint")} />
           ) : (
-            <div className="flex h-48 items-end gap-1.5 overflow-x-auto pb-1">
-              {trendDays.map((iso, i) => (
-                <div key={iso} className="flex min-w-8 flex-1 flex-col items-center gap-1.5">
-                  {/* This inner div is the percentage-height basis for the bar
-                      below. A percentage height only resolves against a
-                      parent with a *definite* height — this flex item had
-                      none (its height was content-auto, only bottom-aligned
-                      via the grandparent's `items-end`), so every bar's
-                      `height: N%` was resolving to 0 regardless of the real
-                      value: axis labels rendered (they size from their own
-                      text), bars never did. `h-40` gives it a real height to
-                      be a percentage of. */}
-                  <div className="flex h-40 w-full items-end">
-                    <div
-                      title={`${dayLabel(iso, locale)}: ${formatLkr(trendValues[i])}`}
-                      className={`w-full rounded-t ${trendValues[i] > 0 ? "bg-teal-500" : "bg-slate-100"}`}
-                      style={{ height: `${(trendValues[i] / trendMax) * 100}%` }}
-                    />
-                  </div>
-                  <span className="text-[10px] text-slate-400">{dayLabel(iso, locale)}</span>
+            <div className="flex min-w-0 gap-3">
+              <div className="flex h-40 shrink-0 flex-col justify-between text-right text-[10px] tabular-nums text-slate-500" aria-hidden="true">
+                {[1, 0.75, 0.5, 0.25, 0].map((fraction) => (
+                  <span key={fraction}>{formatLkr(trendMax * fraction)}</span>
+                ))}
+              </div>
+              <div className="min-w-0 flex-1 overflow-x-auto pb-2">
+                <div className="flex items-end gap-2" style={{ minWidth: Math.max(0, trendDays.length * 48) }}>
+                  {trendDays.map((iso, i) => (
+                    <div key={iso} className="group flex min-w-0 flex-1 flex-col items-center gap-2">
+                      <div tabIndex={0} aria-label={`${dayLabel(iso, locale)}: ${formatLkr(trendValues[i])}`} title={`${dayLabel(iso, locale)}: ${formatLkr(trendValues[i])}`} className="relative flex h-40 w-full items-end justify-center border-b border-slate-200 outline-none focus-visible:ring-2 focus-visible:ring-teal-500">
+                        <div className="absolute inset-0 pointer-events-none flex flex-col justify-between" aria-hidden="true">
+                          {[0, 1, 2, 3].map((line) => <span key={line} className="border-t border-slate-100" />)}
+                        </div>
+                        <div className="relative w-full max-w-14 rounded-t-md bg-teal-600" style={{ height: `${(trendValues[i] / trendMax) * 100}%` }} />
+                        <span className="absolute top-1 z-10 hidden whitespace-nowrap rounded bg-slate-900 px-2 py-1 text-[10px] text-white group-hover:block group-focus-within:block">{formatLkr(trendValues[i])}</span>
+                      </div>
+                      <span className="whitespace-nowrap text-[10px] text-slate-500">{dayLabel(iso, locale)}</span>
+                    </div>
+                  ))}
                 </div>
-              ))}
+              </div>
             </div>
           )}
         </div>
@@ -687,7 +687,7 @@ export default function ReportsPage() {
                       <p className="truncate font-semibold text-slate-900">{p.name}</p>
                       <p className="text-xs text-slate-500">{p.qty} {t("common.qty")}</p>
                     </div>
-                    <span className="shrink-0 font-mono font-semibold text-teal-700">{formatLkr(p.revenue)}</span>
+                    <span className="shrink-0 tabular-nums font-semibold text-teal-700">{formatLkr(p.revenue)}</span>
                   </li>
                 ))}
               </ul>
@@ -709,7 +709,7 @@ export default function ReportsPage() {
                       <p className="truncate font-semibold text-slate-900">{c.name}</p>
                       <p className="text-xs text-slate-500">{c.orders} {t("reports.orders")}</p>
                     </div>
-                    <span className="shrink-0 font-mono font-semibold text-teal-700">{formatLkr(c.total)}</span>
+                    <span className="shrink-0 tabular-nums font-semibold text-teal-700">{formatLkr(c.total)}</span>
                   </li>
                 ))}
               </ul>
@@ -745,7 +745,7 @@ export default function ReportsPage() {
                         <p className="text-xs text-slate-500">{job.jobNo}</p>
                       </div>
                       <div className="shrink-0 text-right">
-                        <p className="font-mono font-semibold text-rose-700">{formatLkr(profit.grossProfit)}</p>
+                        <p className="tabular-nums font-semibold text-rose-700">{formatLkr(profit.grossProfit)}</p>
                         <p className="text-xs text-rose-600">{profit.grossMarginPct!.toFixed(1)}%</p>
                       </div>
                     </li>
