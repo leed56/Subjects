@@ -1242,12 +1242,9 @@ export function AtomicRetailSalesPageV2() {
       .slice(0, 12);
 
   const visibleProducts = fastRetail ? filtered.slice(0, resultLimit) : filtered;
-  // Grocery POS is search-first: the product wall only appears when the cashier
+  // Grocery POS is search-first: the product grid only appears when the cashier
   // types/scans a query or picks a category chip.
   const groceryBrowseActive = !groceryPos || query.length > 0 || categoryFilter !== "all";
-  const recentBills = groceryPos
-    ? [...data.sales].sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 5)
-    : [];
   const exactMatch = query
     ? filtered.find((product) =>
         (product.sku ?? "").trim().toLowerCase() === query ||
@@ -2794,36 +2791,7 @@ export function AtomicRetailSalesPageV2() {
               </ProCard>
               )}
 
-                {groceryPos && !groceryBrowseActive ? (
-                  <ProCard>
-                    <div className="py-6 text-center">
-                      <p className="text-sm font-bold text-slate-800">
-                        {si ? "භාණ්ඩය සොයන්න හෝ barcode scan කරන්න" : locale === "ta" ? "பொருளைத் தேடுங்கள் அல்லது பார்கோடு ஸ்கேன் செய்யுங்கள்" : "Search a product or scan a barcode"}
-                      </p>
-                      <p className="mt-1 text-xs text-slate-500">
-                        {si ? "හෝ ඉහත කාණ්ඩයක් තෝරන්න." : locale === "ta" ? "அல்லது மேலே ஒரு வகையைத் தேர்ந்தெடுக்கவும்." : "Or pick a category above to browse."}
-                      </p>
-                    </div>
-                    {recentBills.length > 0 && (
-                      <div className="border-t border-slate-100 pt-3">
-                        <p className="mb-2 text-[11px] font-extrabold uppercase tracking-wide text-slate-400">
-                          {si ? "අවසාන බිල්පත්" : locale === "ta" ? "சமீபத்திய பில்கள்" : "Recent bills"}
-                        </p>
-                        <ul className="divide-y divide-slate-100">
-                          {recentBills.map((bill) => (
-                            <li key={bill.id} className="flex items-center justify-between gap-3 py-2 text-sm">
-                              <span className="min-w-0 truncate font-semibold text-slate-700">
-                                {bill.billNo ?? bill.id.slice(0, 8)}
-                                <span className="ml-2 text-xs font-medium capitalize text-slate-400">{String(bill.paymentMethod).replace("_", " ")}</span>
-                              </span>
-                              <span className="font-mono font-extrabold text-slate-900">{formatLkr(bill.total)}</span>
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
-                  </ProCard>
-                ) : filtered.length === 0 ? (
+                {groceryPos && !groceryBrowseActive ? null : filtered.length === 0 ? (
                   <ProCard><ProEmptyState title={groceryPos ? categoryFilter === "all" ? grocery("noMatchingProducts") : grocery("emptyCategory") : t("sales.no_match")} description={groceryPos ? grocery("emptyCategoryHint") : t("sales.search_no_match_desc")} /></ProCard>
               ) : (
                 <div className={fastRetail ? groceryPos ? "grid gap-3 sm:grid-cols-2 2xl:grid-cols-3" : "grid gap-2 md:grid-cols-2 2xl:grid-cols-3" : "grid gap-3 md:grid-cols-2"}>
@@ -3820,27 +3788,29 @@ export function AtomicRetailSalesPageV2() {
         {data.sales.length > 0 && (
           <section className="mt-6">
             <ProCard title={t("sales.recent")} action={<ProBadge tone="slate">Latest 10</ProBadge>}>
-              <div className="hidden overflow-hidden rounded-xl border border-slate-200 md:block">
+              <div className="hidden overflow-x-auto rounded-xl border border-slate-200 md:block">
                 <table className="w-full text-left text-sm">
-                  <thead className="border-b bg-slate-50 text-xs font-bold uppercase tracking-wide text-slate-500">
+                  <thead className="border-b bg-slate-50 text-[11px] font-bold uppercase tracking-wide text-slate-500">
                     <tr>
-                      <th className="px-4 py-3">{t("common.date")}</th>
-                      <th className="px-4 py-3">{t("common.customer")}</th>
-                      <th className="px-4 py-3">{t("common.payment")}</th>
-                      <th className="px-4 py-3">{t("common.total")}</th>
-                      {canSeeFinancials && <th className="px-4 py-3">{t("sales.profit")}</th>}
-                      <th className="px-4 py-3" />
+                      <th className="whitespace-nowrap px-3 py-2.5">{t("common.date")}</th>
+                      <th className="whitespace-nowrap px-3 py-2.5">{t("common.customer")}</th>
+                      <th className="whitespace-nowrap px-3 py-2.5">{t("common.payment")}</th>
+                      <th className="whitespace-nowrap px-3 py-2.5 text-right">{t("common.total")}</th>
+                      {canSeeFinancials && <th className="whitespace-nowrap px-3 py-2.5 text-right">{t("sales.profit")}</th>}
+                      <th className="whitespace-nowrap px-3 py-2.5" />
                     </tr>
                   </thead>
                   <tbody>
                     {data.sales.slice(0, 10).map((sale) => (
-                      <tr key={sale.id} className="border-b last:border-0">
-                        <td className="px-4 py-3 font-semibold text-slate-600">{new Date(sale.date).toLocaleString("en-LK")}</td>
-                        <td className="px-4 py-3 font-bold text-slate-900">{sale.customerName || "—"}</td>
-                        <td className="px-4 py-3"><ProBadge tone="slate">{sale.paymentMethod === "mixed" ? (si ? "බෙදා ගෙවීම" : "Mixed") : paymentLabel(t, sale.paymentMethod)}</ProBadge></td>
-                        <td className="px-4 py-3 font-mono font-bold text-slate-900">{formatLkr(sale.total)}</td>
-                        {canSeeFinancials && <td className="px-4 py-3 font-mono font-bold text-teal-700">{formatLkr(sale.profit)}</td>}
-                        <td className="px-4 py-3 text-right"><Link href={`/bills/${sale.id}`} className="font-bold text-teal-700 hover:underline">{t("sales.bill")}</Link></td>
+                      <tr key={sale.id} className="border-b last:border-0 hover:bg-slate-50/70">
+                        <td className="whitespace-nowrap px-3 py-2.5 text-xs font-semibold text-slate-600">
+                          {new Date(sale.date).toLocaleString("en-LK", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}
+                        </td>
+                        <td className="max-w-[140px] truncate px-3 py-2.5 font-bold text-slate-900">{sale.customerName || "—"}</td>
+                        <td className="whitespace-nowrap px-3 py-2.5"><ProBadge tone="slate">{sale.paymentMethod === "mixed" ? (si ? "බෙදා ගෙවීම" : "Mixed") : paymentLabel(t, sale.paymentMethod)}</ProBadge></td>
+                        <td className="whitespace-nowrap px-3 py-2.5 text-right font-mono font-bold text-slate-900">{formatLkr(sale.total)}</td>
+                        {canSeeFinancials && <td className="whitespace-nowrap px-3 py-2.5 text-right font-mono font-bold text-teal-700">{formatLkr(sale.profit)}</td>}
+                        <td className="whitespace-nowrap px-3 py-2.5 text-right"><Link href={`/bills/${sale.id}`} className="rounded-lg border border-teal-200 bg-teal-50 px-2.5 py-1 text-xs font-bold text-teal-700 hover:bg-teal-100">{t("sales.bill")}</Link></td>
                       </tr>
                     ))}
                   </tbody>
