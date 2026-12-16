@@ -186,6 +186,19 @@ export default function BillsPage() {
         )}
 
         {data.sales.length > 0 && (
+          <section className="mb-4 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4" aria-label={t("bills.archive_eyebrow")}>
+            <ProStatCard label={t("bills.count")} value={String(data.sales.length)} hint={t("bills.invoices_issued")} icon={<BillsIcon className="h-5 w-5" />} tone="teal" />
+            <ProStatCard label={t("common.total")} value={formatLkr(salesTotal)} hint={t("bills.total_billed")} icon={<CostingIcon className="h-5 w-5" />} tone="emerald" />
+            {canSeeFinancials && (
+              <ProStatCard label={t("common.profit")} value={formatLkr(profitTotal)} hint={t("bills.recorded_profit")} icon={<ReportsIcon className="h-5 w-5" />} tone="blue" />
+            )}
+            {canSeeFinancials && (
+              <ProStatCard label={t("bills.credit_bills")} value={formatLkr(creditTotal)} hint={t("bills.credit_sales")} icon={<CustomersIcon className="h-5 w-5" />} tone="amber" />
+            )}
+          </section>
+        )}
+
+        {data.sales.length > 0 && (
           <section>
             <ProCard title={t("bills.find_invoices")} eyebrow={t("bills.search_archive_eyebrow")} action={<ProBadge tone={bills.length === data.sales.length ? "slate" : "teal"}>{bills.length} {t("bills.shown")}</ProBadge>}>
               <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_12rem_12rem]">
@@ -195,7 +208,7 @@ export default function BillsPage() {
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder={t("bills.search_placeholder")}
-                  className="h-12 w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 pl-11 text-sm font-semibold text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-teal-300 focus:bg-white focus:ring-4 focus:ring-teal-100"
+                  className="h-12 w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 pl-11 text-sm font-semibold text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-teal-300 focus:bg-white focus:ring-2 focus:ring-teal-100"
                 />
                 <SearchIcon className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
               </div>
@@ -208,12 +221,12 @@ export default function BillsPage() {
                 <span className="flex items-center gap-2"><FilterIcon className="h-4 w-4" />{t("jobs.filters")}</span>
                 <span>{activeFilterCount > 0 ? activeFilterCount : "+"}</span>
               </button>
-              <select value={invoiceType} onChange={(event) => setInvoiceType(event.target.value as typeof invoiceType)} className={`${showMobileFilters ? "block" : "hidden"} h-12 rounded-2xl border border-slate-200 bg-slate-50 px-4 text-sm font-semibold text-slate-800 outline-none focus:border-teal-300 focus:bg-white focus:ring-4 focus:ring-teal-100 lg:block`}>
+              <select value={invoiceType} onChange={(event) => setInvoiceType(event.target.value as typeof invoiceType)} className={`${showMobileFilters ? "block" : "hidden"} h-12 rounded-2xl border border-slate-200 bg-slate-50 px-4 text-sm font-semibold text-slate-800 outline-none focus:border-teal-300 focus:bg-white focus:ring-2 focus:ring-teal-100 lg:block`}>
                 <option value="all">{t("bills.all_invoice_types")}</option>
                 <option value="vehicle">{t("bills.vehicle_invoices")}</option>
                 <option value="retail">{t("bills.retail_service")}</option>
               </select>
-              <select value={paymentFilter} onChange={(event) => setPaymentFilter(event.target.value as PaymentMethod | "all")} className={`${showMobileFilters ? "block" : "hidden"} h-12 rounded-2xl border border-slate-200 bg-slate-50 px-4 text-sm font-semibold text-slate-800 outline-none focus:border-teal-300 focus:bg-white focus:ring-4 focus:ring-teal-100 lg:block`}>
+              <select value={paymentFilter} onChange={(event) => setPaymentFilter(event.target.value as PaymentMethod | "all")} className={`${showMobileFilters ? "block" : "hidden"} h-12 rounded-2xl border border-slate-200 bg-slate-50 px-4 text-sm font-semibold text-slate-800 outline-none focus:border-teal-300 focus:bg-white focus:ring-2 focus:ring-teal-100 lg:block`}>
                 <option value="all">{t("bills.all_payment_methods")}</option>
                 {PAYMENT_OPTIONS.map((method) => <option key={method} value={method}>{paymentLabel(t, method)}</option>)}
               </select>
@@ -241,9 +254,9 @@ export default function BillsPage() {
             </ProCard>
           ) : (
             <ProCard title={t("bills.invoice_history")} action={<ProBadge tone="teal">{bills.length} {t("bills.invoices_count")}</ProBadge>}>
-              <div className="mb-4 rounded-2xl border border-amber-200 bg-amber-50/70 p-4">
+              <div className="mb-3 rounded-xl border border-amber-200 bg-amber-50/70 p-3">
                 <p className="text-sm font-bold text-slate-900">{invoiceManagementCopy.guidanceTitle}</p>
-                <p className="mt-1 text-sm leading-6 text-slate-600">{invoiceManagementCopy.guidance}</p>
+                <p className="mt-1 text-xs leading-5 text-slate-600">{invoiceManagementCopy.guidance}</p>
               </div>
               <div className="mb-3">
                 <Pagination
@@ -257,8 +270,8 @@ export default function BillsPage() {
                   onPageChange={setPage}
                 />
               </div>
-              <div className="hidden overflow-hidden rounded-2xl border border-slate-200 lg:block">
-                <table className="w-full text-left text-sm">
+              <div className="hidden overflow-x-auto rounded-xl border border-slate-200 lg:block">
+                <table className="w-full min-w-[760px] text-left text-sm">
                   <thead className="border-b border-slate-200 bg-slate-50 text-xs font-bold uppercase tracking-wide text-slate-500">
                     <tr>
                       <th className="px-4 py-3">{t("bills.bill_no")}</th>
@@ -343,12 +356,12 @@ export default function BillsPage() {
                               {isVehicle && <ProBadge tone="teal">{t("nav.vehicles")}</ProBadge>}
                             </div>
                             <p className="mt-2 text-base font-bold text-slate-950">{s.customerName || t("bills.walk_in_customer")}</p>
-                            <p className="mt-1 text-xs font-semibold text-slate-500">{new Date(s.date).toLocaleString("en-LK")}</p>
+                            <p className="mt-1 text-xs font-semibold text-slate-500">{new Date(s.date).toLocaleString("en-LK", { timeZone: "Asia/Colombo", day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true })}</p>
                           </div>
                           <ProBadge tone="slate">{paymentLabel(t, s.paymentMethod)}</ProBadge>
                         </div>
                         <div className="mt-4 flex items-end justify-between">
-                          <p className="font-mono text-xl font-bold text-slate-950">{formatLkr(s.total)}</p>
+                          <p className="tabular-nums text-xl font-semibold text-slate-950">{formatLkr(s.total)}</p>
                           <span className="text-xs font-bold text-teal-700">{t("common.view_print")} →</span>
                         </div>
                       </Link>
@@ -430,7 +443,7 @@ export default function BillsPage() {
                     <div className="min-w-0">
                       <p className="font-mono text-sm font-bold text-slate-900">{sale.billNo ?? sale.id}</p>
                       <p className="mt-1 truncate text-sm font-semibold text-slate-700">{sale.lines.map((line) => line.productName).join(", ")}</p>
-                      <p className="mt-1 text-xs text-slate-500">{new Date(sale.voidedAt).toLocaleString(voidDateLocale)} · {sale.voidReason}</p>
+                      <p className="mt-1 text-xs text-slate-500">{new Date(sale.voidedAt).toLocaleString(voidDateLocale, { timeZone: "Asia/Colombo" })} · {sale.voidReason}</p>
                     </div>
                     <div className="flex shrink-0 items-center justify-between gap-4 sm:justify-end">
                       <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-800">{voidCopy.badge}</span>
@@ -444,18 +457,6 @@ export default function BillsPage() {
           );
         })()}
 
-        {data.sales.length > 0 && (
-          <section className="mt-5 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4" aria-label={t("bills.archive_eyebrow")}>
-            <ProStatCard label={t("bills.count")} value={String(data.sales.length)} hint={t("bills.invoices_issued")} icon={<BillsIcon className="h-5 w-5" />} tone="teal" />
-            <ProStatCard label={t("common.total")} value={formatLkr(salesTotal)} hint={t("bills.total_billed")} icon={<CostingIcon className="h-5 w-5" />} tone="emerald" />
-            {canSeeFinancials && (
-              <ProStatCard label={t("common.profit")} value={formatLkr(profitTotal)} hint={t("bills.recorded_profit")} icon={<ReportsIcon className="h-5 w-5" />} tone="blue" />
-            )}
-            {canSeeFinancials && (
-              <ProStatCard label={t("bills.credit_bills")} value={formatLkr(creditTotal)} hint={t("bills.credit_sales")} icon={<CustomersIcon className="h-5 w-5" />} tone="amber" />
-            )}
-          </section>
-        )}
       </ProMain>
     </AppShell>
   );
