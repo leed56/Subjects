@@ -252,12 +252,12 @@ function RecentTransactions({ data }: { data: AppData }) {
   );
 }
 
-function InventorySnapshot({ intel, canSeeFinancials }: { intel: RetailDashboardIntelligence; canSeeFinancials: boolean }) {
+function InventorySnapshot({ intel, canSeeFinancials, data }: { intel: RetailDashboardIntelligence; canSeeFinancials: boolean; data: AppData }) {
   const { locale } = useLocale();
   const text = (key: Parameters<typeof groceryUi>[1]) => groceryUi(locale, key);
   const total = Math.max(1, intel.activeSkuCount);
-  const sellable = Math.max(0, intel.activeSkuCount - intel.outOfStockCount);
-  const ready = Math.round((sellable / total) * 100);
+  const sellable = data.products.filter((p) => p.active && p.stockQty > 0 && p.sellPrice > 0).length;
+  const ready = Math.floor((sellable / total) * 1000) / 10;
   const columns = [
     { label: text("activeItems"), value: intel.activeSkuCount, tone: "text-blue-700" },
     { label: text("readyToSell"), value: sellable, tone: "text-emerald-700" },
@@ -365,7 +365,7 @@ export function GroceryCommandCenter({ data }: { data: AppData }) {
       </div>
 
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1.5fr)_minmax(320px,0.8fr)]">
-        <div className="space-y-5"><InventorySnapshot intel={intel} canSeeFinancials={canSeeFinancials} /></div>
+        <div className="space-y-5"><InventorySnapshot intel={intel} canSeeFinancials={canSeeFinancials} data={data} /></div>
         <div className="space-y-5"><RecentTransactions data={data} /><CheckoutStation intel={intel} shopName={shopName} /></div>
       </div>
     </div>
