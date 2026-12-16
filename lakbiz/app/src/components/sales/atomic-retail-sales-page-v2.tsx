@@ -2689,7 +2689,7 @@ export function AtomicRetailSalesPageV2() {
                       title={locale === "si" ? "පෙර කාණ්ඩ" : locale === "ta" ? "முந்தைய வகைகள்" : "Previous categories"}
                       aria-controls="grocery-pos-category-strip"
                       onClick={() => categoryScrollerRef.current?.scrollBy({ left: -240, behavior: "smooth" })}
-                      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-blue-100 bg-white text-sm font-bold text-blue-700 shadow-sm transition hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-blue-200"
+                      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-sm font-bold text-teal-700 transition hover:bg-teal-50 focus:outline-none focus:ring-2 focus:ring-teal-200"
                     >
                       <span aria-hidden="true">←</span>
                     </button>
@@ -2703,8 +2703,9 @@ export function AtomicRetailSalesPageV2() {
                   >
                     <button
                       type="button"
+                      aria-pressed={categoryFilter === "all"}
                       onClick={() => { setCategoryFilter("all"); setResultLimit(30); }}
-                      className={`shrink-0 rounded-xl px-3 py-1.5 text-xs font-bold transition ${categoryFilter === "all" ? "bg-gradient-to-r from-blue-600 to-violet-600 text-white shadow-sm shadow-blue-200" : "border border-slate-200 bg-white text-slate-600 hover:border-blue-200"}`}
+                      className={`shrink-0 whitespace-nowrap rounded-lg px-3 py-2 text-xs font-semibold transition ${categoryFilter === "all" ? "border border-teal-700 bg-teal-700 text-white" : "border border-slate-200 bg-white text-slate-600 hover:border-teal-400"}`}
                     >
                       {grocery("allProducts")} <span className="opacity-70">{inStock.length}</span>
                     </button>
@@ -2712,8 +2713,9 @@ export function AtomicRetailSalesPageV2() {
                       <button
                         key={category.name}
                         type="button"
+                        aria-pressed={categoryFilter === category.name}
                         onClick={() => { setCategoryFilter(category.name); setResultLimit(30); }}
-                        className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition ${categoryFilter === category.name ? "bg-gradient-to-r from-blue-600 to-violet-600 text-white shadow-sm shadow-blue-200" : "border border-slate-200 bg-white text-slate-600 hover:border-blue-200"}`}
+                        className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-2 text-xs font-semibold transition ${categoryFilter === category.name ? "border border-teal-700 bg-teal-700 text-white" : "border border-slate-200 bg-white text-slate-600 hover:border-teal-400"}`}
                       >
                         <GroceryCategoryArt label={category.name} className="h-4 w-4" />
                         {groceryCategoryLabel(category.name, locale)} <span className="opacity-70">{category.count}</span>
@@ -2727,7 +2729,7 @@ export function AtomicRetailSalesPageV2() {
                       title={locale === "si" ? "තවත් කාණ්ඩ" : locale === "ta" ? "மேலும் வகைகள்" : "More categories"}
                       aria-controls="grocery-pos-category-strip"
                       onClick={() => categoryScrollerRef.current?.scrollBy({ left: 240, behavior: "smooth" })}
-                      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-blue-100 bg-white text-sm font-bold text-blue-700 shadow-sm transition hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-blue-200"
+                      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-sm font-bold text-teal-700 transition hover:bg-teal-50 focus:outline-none focus:ring-2 focus:ring-teal-200"
                     >
                       <span aria-hidden="true">→</span>
                     </button>
@@ -3813,7 +3815,7 @@ export function AtomicRetailSalesPageV2() {
             <ProCard title={t("sales.recent")} action={<ProBadge tone="slate">Latest 10</ProBadge>}>
               <div className="hidden overflow-x-auto rounded-xl border border-slate-200 md:block">
                 <table className="w-full text-left text-sm">
-                  <thead className="border-b bg-slate-50 text-[11px] font-bold uppercase tracking-wide text-slate-500">
+                  <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase tracking-wide text-slate-500">
                     <tr>
                       <th className="whitespace-nowrap px-3 py-2.5">{t("common.date")}</th>
                       <th className="whitespace-nowrap px-3 py-2.5">{t("common.customer")}</th>
@@ -3824,15 +3826,15 @@ export function AtomicRetailSalesPageV2() {
                     </tr>
                   </thead>
                   <tbody>
-                    {data.sales.slice(0, 10).map((sale) => (
-                      <tr key={sale.id} className="border-b last:border-0 hover:bg-slate-50/70">
+                    {[...data.sales].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()).slice(0, 10).map((sale) => (
+                      <tr key={sale.id} className="border-b border-slate-200 last:border-0 hover:bg-slate-50/70">
                         <td className="whitespace-nowrap px-3 py-2.5 text-xs font-semibold text-slate-600">
                           {new Date(sale.date).toLocaleString("en-LK", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}
                         </td>
                         <td className="max-w-[140px] truncate px-3 py-2.5 font-bold text-slate-900">{sale.customerName || "—"}</td>
                         <td className="whitespace-nowrap px-3 py-2.5"><ProBadge tone="slate">{sale.paymentMethod === "mixed" ? (si ? "බෙදා ගෙවීම" : "Mixed") : paymentLabel(t, sale.paymentMethod)}</ProBadge></td>
-                        <td className="whitespace-nowrap px-3 py-2.5 text-right font-mono font-bold text-slate-900">{formatLkr(sale.total)}</td>
-                        {canSeeFinancials && <td className="whitespace-nowrap px-3 py-2.5 text-right font-mono font-bold text-teal-700">{formatLkr(sale.profit)}</td>}
+                        <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums font-semibold text-slate-900">{formatLkr(sale.total)}</td>
+                        {canSeeFinancials && <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums font-semibold text-teal-700">{formatLkr(sale.profit)}</td>}
                         <td className="whitespace-nowrap px-3 py-2.5 text-right"><Link href={`/bills/${sale.id}`} className="rounded-lg border border-teal-200 bg-teal-50 px-2.5 py-1 text-xs font-bold text-teal-700 hover:bg-teal-100">{t("sales.bill")}</Link></td>
                       </tr>
                     ))}
