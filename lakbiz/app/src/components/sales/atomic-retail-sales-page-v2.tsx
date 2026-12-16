@@ -228,6 +228,21 @@ function productSearchText(product: Product, includeGroceryAliases = false): str
   return includeGroceryAliases ? `${source} ${groceryProductSearchText(product)}` : source;
 }
 
+function productSearchRank(product: Product, query: string): number {
+  const sku = (product.sku ?? "").trim().toLowerCase();
+  const barcode = String(product.customFields.barcode ?? "").trim().toLowerCase();
+  if ((sku && sku === query) || (barcode && barcode === query)) return 0;
+  if ((sku && sku.endsWith(query)) || (barcode && barcode.endsWith(query))) return 1;
+  if (
+    (sku && sku.startsWith(query)) ||
+    (barcode && barcode.startsWith(query)) ||
+    product.name.toLowerCase().startsWith(query)
+  ) {
+    return 2;
+  }
+  return 3;
+}
+
 function boolField(value: unknown): boolean {
   return value === true || (typeof value === "string" && value.trim().toLowerCase() === "true");
 }
@@ -1223,7 +1238,9 @@ export function AtomicRetailSalesPageV2() {
         if (aPoultry !== bPoultry) return aPoultry - bPoultry;
         return a.name.localeCompare(b.name);
       })
-    : filteredRaw;
+    : query
+      ? [...filteredRaw].sort((a, b) => productSearchRank(a, query) - productSearchRank(b, query))
+      : filteredRaw;
   const categoryCounts = new Map<string, number>();
   if (fastRetail) {
     for (const product of inStock) {
@@ -2188,6 +2205,11 @@ export function AtomicRetailSalesPageV2() {
                                     {groceryProductLabel(product, locale)}
                                   </p>
                                   <p className="truncate text-[11px] font-medium text-slate-500">
+                                    {(product.customFields.barcode || product.sku) ? (
+                                      <span className="mr-1.5 font-mono font-bold text-slate-700">
+                                        {String(product.customFields.barcode || product.sku)}
+                                      </span>
+                                    ) : null}
                                     {product.category} · {Math.round(product.stockQty * 100) / 100} {unit} {grocery("inStock")}
                                   </p>
                                 </div>

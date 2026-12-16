@@ -49,6 +49,11 @@ describe("department-revenue", () => {
     expect(classifyRevenueDepartment("Edinborough Chilli Paste")).toBe("edinburgh");
     expect(classifyRevenueDepartment("Red Rice 1kg")).toBe("rice_dry");
     expect(classifyRevenueDepartment("Roasted Chilli Powder 100g")).toBe("spices");
+    expect(classifyRevenueDepartment("Elephant House EGB 400ml")).toBe("beverages");
+    expect(classifyRevenueDepartment("Sunquick Orange 330ml")).toBe("beverages");
+    expect(classifyRevenueDepartment("Big Onion 1kg")).toBe("vegetables");
+    expect(classifyRevenueDepartment("අර්තාපල් (Potato) 1kg")).toBe("vegetables");
+    expect(classifyRevenueDepartment("Carrot 500g", makeProduct({ category: "Vegetables" }))).toBe("vegetables");
   });
 
   it("rolls up Chicken cuts and Grinding services into department revenue with proportional discounts", () => {

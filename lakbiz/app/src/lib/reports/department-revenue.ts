@@ -11,6 +11,7 @@ export type RevenueDepartmentId =
   | "rice_dry"
   | "dairy_eggs"
   | "beverages"
+  | "vegetables"
   | "household"
   | "other";
 
@@ -31,7 +32,8 @@ export const REVENUE_DEPARTMENTS: readonly RevenueDepartmentMeta[] = [
   { id: "edinburgh", en: "Edinburgh (ED) Products", si: "එඩින්බරෝ (ED) නිෂ්පාදන", ta: "எடின்பரோ (ED) பொருட்கள்", icon: "🥫" },
   { id: "rice_dry", en: "Rice, Flour & Dry Goods", si: "හාල්, පිටි සහ වියළි ආහාර", ta: "அரிசி, மாவு & உலர் பொருட்கள்", icon: "🌾" },
   { id: "dairy_eggs", en: "Dairy & Eggs", si: "කිරි සහ බිත්තර", ta: "பால் & முட்டை", icon: "🥛" },
-  { id: "beverages", en: "Beverages & Tea", si: "පාන වර්ග සහ තේ", ta: "பானங்கள் & தேநீர்", icon: "☕" },
+  { id: "beverages", en: "Beverages & Tea", si: "පාන වර්ග සහ තේ", ta: "பானங்கள் & தேநீர்", icon: "🥤" },
+  { id: "vegetables", en: "Vegetables & Produce", si: "එළවළු සහ පලතුරු", ta: "காய்கறிகள் & பழங்கள்", icon: "🥬" },
   { id: "household", en: "Household & Care", si: "ගෘහ භාණ්ඩ සහ පිරිසිදුකාරක", ta: "வீட்டுப் பொருட்கள்", icon: "🧼" },
   { id: "other", en: "Other Grocery", si: "වෙනත් සිල්ලර භාණ්ඩ", ta: "பிற மளிகைப் பொருட்கள்", icon: "🛒" },
 ] as const;
@@ -93,7 +95,13 @@ const DAIRY_EGGS_RE =
   /\b(milk|curd|yoghurt|yogurt|butter|cheese|egg|eggs|anchor|ratthi|pelwatte|highland|kotmale|ambewela)\b|කිරි|බිත්තර|මුදවපු/i;
 
 const BEVERAGES_RE =
-  /\b(tea|coffee|soda|water|juice|drink|beverage|milo|nestomalt|coca\s*cola|pepsi|sprite|fanta|elephant\s*house|necto|ginger\s*beer|egb)\b|තේ|කෝපි|පාන/i;
+  /\b(tea|coffee|nescafe|dilmah|watawala|zesta|laojee|soda|water|juice|drink|beverage|beverages|cordial|sunquick|kist|ribena|faluda|milo|nestomalt|coca\s*cola|cola|pepsi|sprite|fanta|7up|mountain\s*dew|red\s*bull|elephant\s*house|necto|ginger\s*beer|egb)\b|තේ|කෝපි|පාන|தேநீர்|பானம்/i;
+
+const VEGETABLES_RE =
+  /\b(vegetable|vegetables|produce|potato|potatoes|onion|onions|garlic|ginger|tomato|tomatoes|carrot|carrots|leeks?|cabbage|beans?|brinjal|eggplant|pumpkin|okra|bandakka|dambala|beetroot|radish|cucumber|capsicum|green\s*chilli|lime|lemon|banana|plantain|papaya|mango|pineapple|gotukola|mukunuwenna|kankun|spinach|curry\s*leaves|karapincha|rampe|pandan|pol|coconut)\b|එළවළු|අර්තාපල්|ලූනු|සුදු\s*ලූනු|තක්කාලි|කැරට්|බෝංචි|ගෝවා|වට්ටක්කා|බණ්ඩක්කා|වම්බටු|දෙහි|පොල්|காய்கறி|உருளை|வெங்காயம்|தக்காளி|கரட்/i;
+
+const NON_PRODUCE_EXCLUDE_RE =
+  /\b(sauce|sause|paste|chips|crisp|powder|biscuit|cracker|jam|cordial|juice|oil|milk|soap)\b/i;
 
 const HOUSEHOLD_RE =
   /\b(soap|detergent|shampoo|toothpaste|sunlight|lifebuoy|signal|clogr|vim|harpic|dettol|tissue|diaper|pampers|clean|wash|dishwash|coil|mosquito)\b|සබන්|දත්\s*බෙහෙත්/i;
@@ -113,6 +121,7 @@ export function classifyRevenueDepartment(
     explicit === "rice_dry" ||
     explicit === "dairy_eggs" ||
     explicit === "beverages" ||
+    explicit === "vegetables" ||
     explicit === "household"
   ) {
     return explicit;
@@ -151,7 +160,12 @@ export function classifyRevenueDepartment(
   // 6. Beverages
   if (BEVERAGES_RE.test(combined)) return "beverages";
 
-  // 7. Rice, Flour & Dry Goods
+  // 7. Vegetables & Produce (exclude processed sauces, oils, chips, powders)
+  if (!NON_PRODUCE_EXCLUDE_RE.test(productName) && VEGETABLES_RE.test(combined)) {
+    return "vegetables";
+  }
+
+  // 8. Rice, Flour & Dry Goods
   if (RICE_DRY_RE.test(combined)) return "rice_dry";
 
   // 8. Household & Personal Care
