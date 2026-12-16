@@ -76,7 +76,6 @@ export function PaymentMixSummary({
   }, [sales, activeDay]);
 
   const cashRow = summary.mix.find((m) => m.kind === "cash")!;
-  const netCashAfterReturns = Math.max(0, cashRow.amount - returnRevenueReversal);
 
   const copy = {
     mixTitle:
@@ -90,7 +89,7 @@ export function PaymentMixSummary({
         ? "මුදල්, කාඩ්/බැංකු සහ ණය බිල්පත් වෙන් වෙන්ව — මිශ්‍ර බිල්පත්ද නිවැරදිව බෙදා ඇත."
         : locale === "ta"
           ? "பணம், கார்டு/வங்கி மற்றும் கடன் பில்கள் — கலப்பு பில்களும் சரியாகப் பிரிக்கப்பட்டுள்ளன."
-          : "Cash, Card/Bank, and Credit split — including mixed/split-tender bills.",
+          : "Cash, card/bank, cheque and credit, including split payments.",
     dailyTitle:
       locale === "si"
         ? "දිනපතා සාරාංශය"
@@ -107,16 +106,14 @@ export function PaymentMixSummary({
       locale === "si" ? "බිල්" : locale === "ta" ? "பில்கள்" : "bills",
     cashCollectedTitle:
       locale === "si"
-        ? "ලාච්චුවේ අපේක්ෂිත මුදල්"
+        ? "මුදල් විකුණුම් සාරාංශය"
         : locale === "ta"
-          ? "கல்லாவில் எதிர்பார்க்கப்படும் பணம்"
-          : "Cash Drawer Check",
+          ? "பண விற்பனை சுருக்கம்"
+          : "Cash Sales Summary",
     cashSalesLabel:
       locale === "si" ? "මුදල් විකුණුම්" : locale === "ta" ? "பண விற்பனை" : "Cash sales",
     returnsLabel:
-      locale === "si" ? "ආපසු ගෙවීම්" : locale === "ta" ? "திரும்பல்கள்" : "Credit notes",
-    expectedCashLabel:
-      locale === "si" ? "ශුද්ධ මුදල්" : locale === "ta" ? "நிகர பணம்" : "Net cash",
+      locale === "si" ? "ආපසු ගෙවීම්" : locale === "ta" ? "திரும்பல்கள்" : "Credit notes (all methods)",
     noBills:
       locale === "si"
         ? "මෙම කාලසීමාවේ විකුණුම් නොමැත"
@@ -136,7 +133,7 @@ export function PaymentMixSummary({
 
   return (
     <div className="mb-5 space-y-5">
-      <div className="grid gap-4 lg:grid-cols-[1.65fr_1fr]">
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
         {/* Payment Mix Card */}
         <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_8px_30px_rgba(15,23,42,0.04)]">
           <div className="mb-3">
@@ -175,7 +172,7 @@ export function PaymentMixSummary({
                       {row.bills} {copy.billsLabel} · {row.pct.toFixed(1)}%
                     </p>
                   </div>
-                  <span className="shrink-0 font-mono text-sm font-extrabold">
+                  <span className="shrink-0 tabular-nums text-sm font-extrabold">
                     {formatLkr(row.amount)}
                   </span>
                 </div>
@@ -191,26 +188,22 @@ export function PaymentMixSummary({
             <dl className="mt-3 space-y-2 text-sm">
               <div className="flex items-center justify-between text-slate-600">
                 <dt>{copy.cashSalesLabel}</dt>
-                <dd className="font-mono font-bold text-slate-900">{formatLkr(cashRow.amount)}</dd>
+                <dd className="tabular-nums font-bold text-slate-900">{formatLkr(cashRow.amount)}</dd>
               </div>
               {returnRevenueReversal > 0 && (
                 <div className="flex items-center justify-between text-rose-700">
                   <dt>{copy.returnsLabel}</dt>
-                  <dd className="font-mono font-bold">−{formatLkr(returnRevenueReversal)}</dd>
+                  <dd className="tabular-nums font-bold">{formatLkr(returnRevenueReversal)}</dd>
                 </div>
               )}
-              <div className="flex items-center justify-between border-t border-slate-100 pt-2 text-base font-extrabold text-emerald-700">
-                <dt>{copy.expectedCashLabel}</dt>
-                <dd className="font-mono">{formatLkr(netCashAfterReturns)}</dd>
-              </div>
             </dl>
           </div>
           <p className="mt-3 text-[11px] font-medium text-slate-400">
             {locale === "si"
-              ? "ණය (Credit) විකුණුම් මුදල් ලාච්චුවට එකතු නොවේ."
+              ? "මෙය මුදල් විකුණුම් පමණි. ආපසු ගෙවීම් ක්‍රමය, ආරම්භක මුදල් සහ අනෙකුත් මුදල් චලනයන් නොමැතිව ලාච්චු ශේෂය ගණනය කළ නොහැක."
               : locale === "ta"
-                ? "கடன் விற்பனை கல்லாப் பணத்தில் சேர்க்கப்படாது."
-                : "Credit sales are tracked separately and excluded from drawer cash."}
+                ? "இது பண விற்பனை மட்டும். திருப்பிச் செலுத்தும் முறை, தொடக்க இருப்பு மற்றும் பிற பண இயக்கங்கள் இல்லாமல் கல்லா இருப்பைக் கணக்கிட முடியாது."
+                : "Gross cash tenders only. Credit notes are shown separately because their refund method is not established here. Opening float and other cash movements are not included; this is not a drawer balance."}
           </p>
         </section>
       </div>
@@ -223,13 +216,14 @@ export function PaymentMixSummary({
         </div>
 
         <div className="overflow-x-auto rounded-xl border border-slate-200">
-          <table className="w-full text-left text-xs sm:text-sm">
+          <table className="w-full min-w-[760px] text-left text-xs sm:text-sm">
             <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase text-slate-500">
               <tr>
                 <th className="px-3 py-2.5">{locale === "si" ? "දිනය" : locale === "ta" ? "தேதி" : "Day"}</th>
                 <th className="px-3 py-2.5 text-right">{copy.billsLabel}</th>
                 <th className="px-3 py-2.5 text-right text-emerald-700">{KIND_STYLE.cash.label[locale]}</th>
                 <th className="px-3 py-2.5 text-right text-blue-700">{KIND_STYLE.digital.label[locale]}</th>
+                <th className="px-3 py-2.5 text-right text-violet-700">{KIND_STYLE.cheque.label[locale]}</th>
                 <th className="px-3 py-2.5 text-right text-amber-700">{KIND_STYLE.credit.label[locale]}</th>
                 <th className="px-3 py-2.5 text-right">{locale === "si" ? "මුළු" : locale === "ta" ? "மொத்தம்" : "Total"}</th>
                 <th className="px-3 py-2.5 text-right">{locale === "si" ? "ලාභය" : locale === "ta" ? "லாபம்" : "Profit"}</th>
@@ -247,20 +241,21 @@ export function PaymentMixSummary({
                     <td className="px-3 py-2.5 font-bold text-slate-900">
                       {formatDayHeading(row.day, locale)}
                     </td>
-                    <td className="px-3 py-2.5 text-right font-mono text-slate-600">{row.bills}</td>
-                    <td className="px-3 py-2.5 text-right font-mono font-semibold text-emerald-700">
+                    <td className="px-3 py-2.5 text-right tabular-nums text-slate-600">{row.bills}</td>
+                    <td className="px-3 py-2.5 text-right tabular-nums font-semibold text-emerald-700">
                       {formatLkr(row.cashTotal)}
                     </td>
-                    <td className="px-3 py-2.5 text-right font-mono font-semibold text-blue-700">
+                    <td className="px-3 py-2.5 text-right tabular-nums font-semibold text-blue-700">
                       {formatLkr(row.digitalTotal)}
                     </td>
-                    <td className="px-3 py-2.5 text-right font-mono font-semibold text-amber-700">
+                    <td className="px-3 py-2.5 text-right tabular-nums font-semibold text-violet-700">{formatLkr(row.chequeTotal)}</td>
+                    <td className="px-3 py-2.5 text-right tabular-nums font-semibold text-amber-700">
                       {formatLkr(row.creditTotal)}
                     </td>
-                    <td className="px-3 py-2.5 text-right font-mono font-extrabold text-slate-950">
+                    <td className="px-3 py-2.5 text-right tabular-nums font-extrabold text-slate-950">
                       {formatLkr(row.total)}
                     </td>
-                    <td className="px-3 py-2.5 text-right font-mono font-semibold text-teal-700">
+                    <td className="px-3 py-2.5 text-right tabular-nums font-semibold text-teal-700">
                       {formatLkr(row.profit)}
                     </td>
                   </tr>
@@ -295,7 +290,7 @@ export function PaymentMixSummary({
                       {String(bill.paymentMethod).replace("_", " ")}
                     </span>
                   </div>
-                  <span className="shrink-0 font-mono font-extrabold text-slate-900">
+                  <span className="shrink-0 tabular-nums font-extrabold text-slate-900">
                     {formatLkr(bill.total)}
                   </span>
                 </li>
