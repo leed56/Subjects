@@ -235,7 +235,7 @@ export function resolvePeriodRange(period: DashboardPeriod, referenceDate: Date)
     const daysSoFar = Math.round((endAtMidnight.getTime() - start.getTime()) / DAY_MS) + 1;
     const priorMonthStart = startOfMonth(addDays(start, -1));
     const priorStart = priorMonthStart;
-    const priorEnd = addDays(priorMonthStart, daysSoFar - 1);
+    const priorEnd = new Date(Math.min(addDays(priorMonthStart, daysSoFar - 1).getTime(), addDays(start, -1).getTime()));
     return { startKey: dayKey(start), endKey: dayKey(end), priorStartKey: dayKey(priorStart), priorEndKey: dayKey(priorEnd), label: "This month", comparisonLabel: "vs same days last month" };
   }
   if (period === "last_month") {
@@ -262,10 +262,12 @@ export function isPharmacyMedicine(product: Product): boolean {
   return Boolean(product.customFields.genericName || product.customFields.dosageForm || product.customFields.strength);
 }
 
-function buildTrend(sales: Sale[], canSeeFinancials: boolean, referenceDate: Date): RetailTrendPoint[] {
-  return Array.from({ length: 7 }, (_, index) => {
-    const date = new Date(referenceDate);
-    date.setUTCDate(referenceDate.getUTCDate() - (6 - index));
+function buildTrend(sales: Sale[], canSeeFinancials: boolean, range: ResolvedPeriodRange): RetailTrendPoint[] {
+  const start = new Date(`${range.startKey}T00:00:00Z`);
+  const end = new Date(`${range.endKey}T00:00:00Z`);
+  const length = Math.max(0, Math.round((end.getTime() - start.getTime()) / DAY_MS) + 1);
+  return Array.from({ length }, (_, index) => {
+    const date = addDays(start, index);
     const key = dayKey(date);
     const rows = sales.filter((sale) => sale.date.startsWith(key));
     return {
@@ -494,7 +496,7 @@ export function buildRetailDashboardIntelligence(
   const periodSales = recentSales.reduce((sum, sale) => sum + sale.total, 0);
   const periodProfit = canSeeFinancials ? recentSales.reduce((sum, sale) => sum + sale.profit, 0) : null;
   const periodChangePct = priorPeriodSalesTotal > 0 ? ((periodSales - priorPeriodSalesTotal) / priorPeriodSalesTotal) * 100 : null;
-  const averageBase = todaySalesRows.length ? todaySalesRows : recentSales;
+  const averageBase = todaySalesRows;
   const averageTotal = averageBase.reduce((sum, sale) => sum + sale.total, 0);
   const medicines = sector === "pharmacy" ? activeProducts.filter(isPharmacyMedicine).length : 0;
   const expiry = buildExpiryMetrics(products, lots, referenceDate);
@@ -521,9 +523,9 @@ export function buildRetailDashboardIntelligence(
     medicineCount: medicines,
     nonMedicineCount: sector === "pharmacy" ? Math.max(0, activeProducts.length - medicines) : 0,
     ...expiry,
-    trend: buildTrend(data.sales, canSeeFinancials, referenceDate),
+    trend: buildTrend(data.sales, canSeeFinancials, range),
     topMovers: buildTopMovers(products, rankingSales),
-    categoryMix: buildCategoryMix(products, rankingSales),
+    categoryMix: buildCategoryMix(products, recentSales),
     reorderQueue: buildReorderQueue(products),
     slowMovers: buildSlowMovers(products, rankingSales),
     recentActivity: buildRecentActivity(data, canSeeFinancials),
