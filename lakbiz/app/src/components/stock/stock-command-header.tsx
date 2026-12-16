@@ -12,6 +12,7 @@ export function StockCommandHeader({
   shopName,
   itemCount,
   readyCount,
+  activeCount,
   lowStockCount,
   outOfStockCount,
   costValue,
@@ -27,6 +28,7 @@ export function StockCommandHeader({
   shopName: string;
   itemCount: number;
   readyCount: number;
+  activeCount?: number;
   lowStockCount: number;
   outOfStockCount: number;
   costValue: number;
@@ -41,8 +43,9 @@ export function StockCommandHeader({
   const { locale } = useLocale();
   const grocery = sector === "grocery";
   const text = (key: Parameters<typeof groceryUi>[1], fallback: string) => grocery ? groceryUi(locale, key) : fallback;
+  const activeTotal = activeCount ?? itemCount;
   const health = grocery
-    ? itemCount > 0 ? Math.max(0, Math.min(100, Math.round((readyCount / itemCount) * 100))) : 0
+    ? activeTotal > 0 ? Math.max(0, Math.min(100, Math.floor((readyCount / activeTotal) * 1000) / 10)) : 0
     : itemCount > 0 ? Math.max(0, Math.round(((itemCount - lowStockCount) / itemCount) * 100)) : 100;
   const sectorCopy = grocery
     ? (locale === "si" ? "වේගයෙන් අලෙවි වන සිල්ලර තොගය, කාණ්ඩ අනුව නැවත පිරවීම සහ පැහැදිලි තොග දෘශ්‍යතාව සමඟ." : locale === "ta" ? "விரைவாக விற்பனையாகும் மளிகை சரக்கை வகைப்படி நிரப்பவும் அதன் நிலையைத் தெளிவாகப் பார்க்கவும்." : "Fast-moving grocery inventory with category-led replenishment and stock visibility.")
@@ -83,19 +86,20 @@ export function StockCommandHeader({
           <div className={`rounded-2xl border p-4 ${grocery ? "border-white bg-white/80 shadow-sm" : "border-white/[0.08] bg-white/[0.045]"}`}>
             <div className="flex items-center justify-between gap-3"><p className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">{grocery ? (locale === "si" ? "තොග සූදානම" : locale === "ta" ? "சரக்கு தயார்நிலை" : "Inventory readiness") : "Inventory readiness"}</p><CheckIcon className="h-4 w-4 text-emerald-300" /></div>
             <p className={`mt-3 text-2xl font-semibold tracking-[-0.04em] tabular-nums ${grocery ? "text-emerald-700" : "text-emerald-300"}`}>{health}%</p>
+            {grocery && <p className="mt-1 text-xs text-slate-500">{readyCount} / {activeTotal} {text("readyToSell", "ready to sell")}</p>}
             <div className={`mt-2 h-1.5 overflow-hidden rounded-full ${grocery ? "bg-slate-100" : "bg-white/[0.08]"}`}><div className="h-full rounded-full bg-emerald-400" style={{ width: `${health}%` }} /></div>
           </div>
           {canSeeFinancials && (
             <div className={`rounded-2xl border p-4 ${grocery ? "border-emerald-100 bg-emerald-50/80" : "border-teal-300/10 bg-teal-400/[0.055]"}`}>
               <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">{grocery ? (locale === "si" ? "පිරිවැය · හිමිකරු" : locale === "ta" ? "செலவு மதிப்பு · உரிமையாளர்" : "Cost value · owner") : "Cost value · owner"}</p>
               <p className={`mt-3 truncate text-xl font-semibold tracking-[-0.035em] tabular-nums ${grocery ? "text-teal-800" : "text-teal-200"}`}>{formatLkr(costValue)}</p>
-              <p className="mt-1 text-xs text-slate-500">{grocery ? (locale === "si" ? "අභ්‍යන්තර මිලදී ගැනීමේ පදනම" : locale === "ta" ? "உள் கொள்முதல் செலவு அடிப்படை" : "Internal buy-cost basis") : "Internal buy-cost basis"}</p>
+              <p className="mt-1 text-xs text-slate-500">{grocery ? (locale === "si" ? "අභ්‍යන්තර මිලදී ගැනීමේ පදනම" : locale === "ta" ? "உள் கொள்முதல் செலவு அடிப்படை" : "Active stock · buy-cost basis") : "Internal buy-cost basis"}</p>
             </div>
           )}
           <div className={`rounded-2xl border p-4 ${grocery ? "border-white bg-white/80 shadow-sm" : "border-white/[0.08] bg-white/[0.045]"}`}>
             <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">{grocery ? (locale === "si" ? "සිල්ලර තොග වටිනාකම" : locale === "ta" ? "சில்லறை சரக்கு மதிப்பு" : "Retail stock value") : "Retail stock value"}</p>
             <p className="mt-3 truncate text-xl font-semibold tracking-[-0.035em] tabular-nums">{formatLkr(sellValue)}</p>
-            <p className="mt-1 text-xs text-slate-500">{grocery ? (locale === "si" ? "වත්මන් විකුණුම් මිලට" : locale === "ta" ? "தற்போதைய விற்பனை விலையில்" : "At current sell prices") : "At current sell prices"}</p>
+            <p className="mt-1 text-xs text-slate-500">{grocery ? (locale === "si" ? "වත්මන් විකුණුම් මිලට" : locale === "ta" ? "தற்போதைய விற்பனை விலையில்" : "Active stock · current sell prices") : "At current sell prices"}</p>
           </div>
         </div>
       </div>
@@ -107,7 +111,7 @@ export function StockCommandHeader({
               type="button"
               aria-pressed={selectedCategory === "all"}
               onClick={() => onCategoryChange("all")}
-              className={`inline-flex max-w-full items-center gap-1.5 rounded-xl px-3 py-2 text-left text-xs font-semibold leading-snug transition ${selectedCategory === "all" ? grocery ? "bg-gradient-to-r from-blue-600 to-violet-600 text-white shadow-sm" : "bg-teal-500 text-white" : grocery ? "border border-slate-200 bg-white text-slate-600 hover:border-blue-200 hover:text-blue-700" : "border border-white/[0.08] bg-white/[0.035] text-slate-400 hover:bg-white/[0.07] hover:text-white"}`}
+              className={`inline-flex max-w-full items-center gap-1.5 rounded-xl px-3 py-2 text-left text-xs font-semibold leading-snug transition ${selectedCategory === "all" ? grocery ? "bg-teal-700 text-white shadow-sm" : "bg-teal-500 text-white" : grocery ? "border border-slate-200 bg-white text-slate-600 hover:border-blue-200 hover:text-blue-700" : "border border-white/[0.08] bg-white/[0.035] text-slate-400 hover:bg-white/[0.07] hover:text-white"}`}
             >
               <span>{grocery ? groceryCategoryLabel("All Products", locale) : "All"}</span>
               <span className="shrink-0 opacity-70">{itemCount}</span>
@@ -118,7 +122,7 @@ export function StockCommandHeader({
                 type="button"
                 aria-pressed={selectedCategory === category.name}
                 onClick={() => onCategoryChange(category.name)}
-                className={`inline-flex max-w-full items-center gap-1.5 rounded-xl px-3 py-2 text-left text-xs font-semibold leading-snug transition ${selectedCategory === category.name ? grocery ? "bg-gradient-to-r from-blue-600 to-violet-600 text-white shadow-sm" : "bg-teal-500 text-white" : grocery ? "border border-slate-200 bg-white text-slate-600 hover:border-blue-200 hover:text-blue-700" : "border border-white/[0.08] bg-white/[0.035] text-slate-400 hover:bg-white/[0.07] hover:text-white"}`}
+                className={`inline-flex max-w-full items-center gap-1.5 rounded-xl px-3 py-2 text-left text-xs font-semibold leading-snug transition ${selectedCategory === category.name ? grocery ? "bg-teal-700 text-white shadow-sm" : "bg-teal-500 text-white" : grocery ? "border border-slate-200 bg-white text-slate-600 hover:border-blue-200 hover:text-blue-700" : "border border-white/[0.08] bg-white/[0.035] text-slate-400 hover:bg-white/[0.07] hover:text-white"}`}
               >
                 <span className="min-w-0">{grocery ? groceryCategoryLabel(category.name, locale) : category.name}</span>
                 <span className="shrink-0 opacity-70">{category.count}</span>
