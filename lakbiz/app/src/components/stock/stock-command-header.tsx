@@ -13,6 +13,7 @@ export function StockCommandHeader({
   itemCount,
   readyCount,
   activeCount,
+  totalCount,
   lowStockCount,
   outOfStockCount,
   costValue,
@@ -29,6 +30,7 @@ export function StockCommandHeader({
   itemCount: number;
   readyCount: number;
   activeCount?: number;
+  totalCount?: number;
   lowStockCount: number;
   outOfStockCount: number;
   costValue: number;
@@ -72,11 +74,12 @@ export function StockCommandHeader({
           <div className="flex flex-wrap items-center gap-2.5">{actions}</div>
         </div>
 
-        <div className="relative mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
+        <div className={`relative mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3 ${canSeeFinancials ? "xl:grid-cols-5" : "xl:grid-cols-4"}`}>
           <div className={`min-w-0 rounded-xl border p-3 ${grocery ? "border-slate-200 bg-slate-50/50" : "border-white/[0.08] bg-white/[0.045]"}`}>
             <div className="flex items-center justify-between gap-3"><p className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">{grocery ? (locale === "si" ? "භාණ්ඩ නාමාවලිය" : locale === "ta" ? "பொருள் பட்டியல்" : "Product catalogue") : "Active catalogue"}</p><StockIcon className="h-4 w-4 text-slate-500" /></div>
-            <p className="mt-2 text-2xl font-semibold tracking-[-0.04em] tabular-nums">{itemCount.toLocaleString()}</p>
-            <p className="mt-1 text-xs text-slate-500">{filteredCount === itemCount ? (grocery ? (locale === "si" ? "සම්පූර්ණ තොගය" : locale === "ta" ? "முழு சரக்கு" : "Complete inventory") : "Complete inventory") : `${filteredCount.toLocaleString()} ${grocery ? (locale === "si" ? "වත්මන් දර්ශනයේ" : locale === "ta" ? "தற்போதைய காட்சியில்" : "in current view") : "in current view"}`}</p>
+            <p className="mt-2 text-2xl font-semibold tracking-[-0.04em] tabular-nums">{(grocery ? totalCount ?? itemCount : itemCount).toLocaleString()}</p>
+            {grocery && totalCount !== undefined && <p className="mt-1 text-xs text-slate-500">{activeTotal} {locale === "si" ? "සක්‍රීය" : locale === "ta" ? "செயலில்" : "active"} · {Math.max(0, totalCount - activeTotal)} {locale === "si" ? "අක්‍රීය" : locale === "ta" ? "செயலற்ற" : "inactive"}</p>}
+            <p className="mt-1 text-xs text-slate-500">{filteredCount === itemCount && !grocery ? (grocery ? (locale === "si" ? "සම්පූර්ණ තොගය" : locale === "ta" ? "முழு சரக்கு" : "Complete inventory") : "Complete inventory") : `${filteredCount.toLocaleString()} ${grocery ? (locale === "si" ? "වත්මන් දර්ශනයේ" : locale === "ta" ? "தற்போதைய காட்சியில்" : "in current view") : "in current view"}`}</p>
           </div>
           <div className={`min-w-0 rounded-xl border p-3 ${grocery ? lowStockCount > 0 ? "border-amber-200 bg-amber-50" : "border-slate-200 bg-slate-50/50" : lowStockCount > 0 ? "border-amber-300/15 bg-amber-400/[0.07]" : "border-white/[0.08] bg-white/[0.045]"}`}>
             <div className="flex items-center justify-between gap-3"><p className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">{text("lowStock", "Low stock")}</p><AlertTriangleIcon className={`h-4 w-4 ${lowStockCount > 0 ? "text-amber-300" : "text-slate-500"}`} /></div>
