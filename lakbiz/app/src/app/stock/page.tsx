@@ -189,6 +189,9 @@ export default function StockPage() {
   const isZeroPriced = (p: Product) => p.sellPrice <= 0 || (canSeeFinancials && p.buyPrice <= 0);
   const zeroPriced = data.products.filter((p) => p.active && isZeroPriced(p));
   const zeroPricedIds = new Set(zeroPriced.map((p) => p.id));
+  // Missing cost is an accounting issue, not necessarily a checkout blocker.
+  const missingSellPriceCount = zeroPriced.filter((p) => p.sellPrice <= 0).length;
+  const missingCostCount = canSeeFinancials ? zeroPriced.filter((p) => p.buyPrice <= 0).length : 0;
   const byLowStock = showLowStockOnly ? byCategory.filter((p) => lowStockIds.has(p.id)) : byCategory;
   const products = showZeroPriceOnly ? byLowStock.filter((p) => zeroPricedIds.has(p.id)) : byLowStock;
   const totalPages = Math.max(1, Math.ceil(products.length / STOCK_PAGE_SIZE));
@@ -606,10 +609,12 @@ export default function StockPage() {
               {t("stock.filter_inactive")} <span className="opacity-70">({inactiveCount})</span>
             </button>
           )}
-          {canSeeFinancials && zeroPriced.length > 0 && (
+          {zeroPriced.length > 0 && (
             <button
               type="button"
               onClick={() => setShowZeroPriceOnly((v) => !v)}
+              aria-pressed={showZeroPriceOnly}
+              title={locale === "en" ? `${missingSellPriceCount} missing selling price${canSeeFinancials ? `; ${missingCostCount} missing cost price` : ""}. Missing cost alone does not prevent checkout.` : undefined}
               className={`rounded-lg px-3 py-1.5 text-sm font-medium transition ${
                 showZeroPriceOnly ? "bg-rose-600 text-white" : "border border-rose-200 bg-rose-50 text-rose-800 hover:border-rose-300"
               }`}
@@ -618,6 +623,11 @@ export default function StockPage() {
             </button>
           )}
         </FilterBar>
+        {org.sector === "grocery" && zeroPriced.length > 0 && locale === "en" && (
+          <p className="mb-3 text-xs leading-5 text-slate-600">
+            Pricing review: {missingSellPriceCount} missing selling price{canSeeFinancials ? ` · ${missingCostCount} missing cost price` : ""}. Sale readiness measures active items with positive stock and selling price; missing cost affects accounting accuracy, not sale readiness.
+          </p>
+        )}
 
         {data.products.length === 0 ? (
           <EmptyState
