@@ -96,6 +96,12 @@ const categoryLabels: Record<string, Localized> = {
   "Coconut Products": { en: "Coconut Products", si: "පොල් නිෂ්පාදන", ta: "தேங்காய்ப் பொருட்கள்" },
   Eggs: { en: "Dairy", si: "කිරි නිෂ්පාදන", ta: "பால் பொருட்கள்" },
   "Milk & Dairy": { en: "Dairy", si: "කිරි නිෂ්පාදන", ta: "பால் பொருட்கள்" },
+  "Soya & Dry Foods": { en: "Soya & Dry Foods", si: "සෝයා සහ වියළි ආහාර", ta: "சோயா மற்றும் உலர் உணவுகள்" },
+  "Household Electrical": { en: "Household Electrical", si: "ගෘහස්ථ විදුලි උපකරණ", ta: "வீட்டு மின் பொருட்கள்" },
+  Stationery: { en: "Stationery", si: "ලිපිද්‍රව්‍ය", ta: "எழுதுபொருட்கள்" },
+  "Sauces & Condiments": { en: "Sauces & Condiments", si: "සෝස් සහ රසකාරක", ta: "சாஸ் மற்றும் சுவையூட்டிகள்" },
+  "Water & Soft Drinks": { en: "Water & Soft Drinks", si: "ජලය සහ සිසිල් බීම", ta: "நீர் மற்றும் குளிர்பானங்கள்" },
+  "Biscuits & Crackers": { en: "Biscuits & Crackers", si: "බිස්කට් සහ ක්‍රැකර්", ta: "பிஸ்கட் மற்றும் கிராக்கர்" },
 };
 
 const unitLabels: Record<string, Localized> = {

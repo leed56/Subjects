@@ -49,6 +49,34 @@ export interface ItemRevenueRow {
   lineCount: number;
 }
 
+export type CategoryChange = {
+  id: string;
+  productId: string;
+  previousCategory: string | null;
+  recordedAt: string;
+};
+
+/** Changes are ordered by time so the first change after a sale supplies its prior category. */
+export function categoryAtSale(
+  productId: string,
+  saleDate: string,
+  currentCategory: string,
+  changes: readonly CategoryChange[],
+): string {
+  const saleTime = Date.parse(saleDate);
+  if (!Number.isFinite(saleTime)) return currentCategory;
+  let earliest: CategoryChange | undefined;
+  let earliestTime = Infinity;
+  for (const change of changes) {
+    const time = Date.parse(change.recordedAt);
+    if (change.productId === productId && time >= saleTime && time < earliestTime) {
+      earliest = change;
+      earliestTime = time;
+    }
+  }
+  return earliest ? earliest.previousCategory ?? "General" : currentCategory;
+}
+
 export interface DepartmentRevenueSummary {
   meta: RevenueDepartmentMeta;
   revenue: number;
@@ -177,6 +205,7 @@ export function classifyRevenueDepartment(
 export function buildDepartmentRevenueReport(
   sales: Sale[],
   products: Product[],
+  categoryChanges: readonly CategoryChange[] = [],
 ): {
   totalRevenue: number;
   totalProfit: number;
@@ -184,6 +213,12 @@ export function buildDepartmentRevenueReport(
   items: ItemRevenueRow[];
 } {
   const productById = new Map(products.map((p) => [p.id, p]));
+  const changesByProduct = new Map<string, CategoryChange[]>();
+  for (const change of categoryChanges) {
+    const list = changesByProduct.get(change.productId) ?? [];
+    list.push(change);
+    changesByProduct.set(change.productId, list);
+  }
   const itemMap = new Map<string, ItemRevenueRow>();
 
   for (const sale of sales) {
@@ -194,11 +229,14 @@ export function buildDepartmentRevenueReport(
         : 1;
 
     for (const line of sale.lines) {
-      const product = productById.get(line.productId);
+      const currentProduct = productById.get(line.productId);
+      const category = categoryAtSale(line.productId, sale.date, currentProduct?.category ?? "General", changesByProduct.get(line.productId) ?? []);
+      const product = currentProduct ? { ...currentProduct, category } : undefined;
       const lineRevenue = line.unitPrice * line.qty * discountRatio;
       const lineCost = (line.buyPrice || 0) * line.qty;
       const lineProfit = lineRevenue - lineCost;
-      const key = line.productId || line.productName.toLowerCase();
+      const department = classifyRevenueDepartment(line.productName, product);
+      const key = JSON.stringify([line.productId || line.productName.toLowerCase(), category, department]);
       const existing = itemMap.get(key);
       if (existing) {
         existing.qty += line.qty;
@@ -209,8 +247,8 @@ export function buildDepartmentRevenueReport(
         itemMap.set(key, {
           productId: line.productId,
           productName: line.productName,
-          category: product?.category ?? "General",
-          department: classifyRevenueDepartment(line.productName, product),
+          category,
+          department,
           qty: line.qty,
           revenue: lineRevenue,
           profit: lineProfit,

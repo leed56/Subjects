@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { ProductForm } from "@/components/product-form";
 import { StockCommandHeader } from "@/components/stock/stock-command-header";
+import { GroceryCategoryReview } from "@/components/stock/grocery-category-review";
 import { ScanStockSheet } from "@/components/stock/scan-stock-sheet";
 import { ReceivingBasketSheet, readGrnDraftCount } from "@/components/stock/receiving-basket-sheet";
 import { useHardwareBarcodeScanner } from "@/hooks/use-hardware-barcode-scanner";
@@ -45,6 +46,7 @@ export default function StockPage() {
     data,
     ready,
     saveProductToCloud,
+    reviewGroceryCategoryToCloud,
     deleteProductToCloud,
     stockInToCloud,
     stockOutToCloud,
@@ -59,6 +61,7 @@ export default function StockPage() {
 
   // Create/edit drawer — form only exists in the DOM while open.
   const [formOpen, setFormOpen] = useState(false);
+  const [categoryReviewOpen, setCategoryReviewOpen] = useState(false);
   const [scanStockOpen, setScanStockOpen] = useState(false);
   const [grnOpen, setGrnOpen] = useState(false);
   const [grnDraftCount, setGrnDraftCount] = useState(0);
@@ -520,6 +523,12 @@ export default function StockPage() {
                   }
                 />
               )}
+              {org.sector === "grocery" && canWrite && (
+                <button type="button" onClick={() => setCategoryReviewOpen(true)}
+                  className="inline-flex h-11 items-center rounded-xl border border-teal-200 bg-white px-4 text-sm font-semibold text-teal-800 shadow-sm hover:bg-teal-50">
+                  {locale === "si" ? "කාණ්ඩ සමාලෝචනය" : locale === "ta" ? "வகை மதிப்பாய்வு" : "Review categories"}
+                </button>
+              )}
               <button
                 type="button"
                 disabled={!canWrite}
@@ -562,6 +571,10 @@ export default function StockPage() {
         />
 
         <WriteDisabledHint className="mb-4" />
+        {org.sector === "grocery" && canWrite && (
+          <GroceryCategoryReview open={categoryReviewOpen} onClose={() => setCategoryReviewOpen(false)}
+            organizationId={org.id ?? null} products={data.products} onReview={reviewGroceryCategoryToCloud} />
+        )}
 
         <FilterBar>
           <SearchInput value={search} onChange={setSearch} placeholder={t("stock.search_placeholder")} className="min-w-[220px] flex-1" />

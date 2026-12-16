@@ -90,6 +90,7 @@ const GROCERY_BLUEPRINT: readonly SectorCategoryBlueprint[] = [
   { department: "Grocery & Staples", category: "Spices & Seasoning", subcategory: "Seasoning" },
   { department: "Grocery & Staples", category: "Coconut Products", subcategory: "Coconut Milk & Cream" },
   { department: "Grocery & Staples", category: "Oil & Fats", subcategory: "Cooking Oil" },
+  { department: "Grocery & Staples", category: "Soya & Dry Foods", subcategory: "Soya Products" },
   { department: "Packaged Food", category: "Biscuits & Crackers", subcategory: "Biscuits" },
   { department: "Packaged Food", category: "Biscuits & Crackers", subcategory: "Crackers & Cookies" },
   { department: "Packaged Food", category: "Noodles & Pasta", subcategory: "Noodles" },
@@ -144,6 +145,8 @@ const GROCERY_BLUEPRINT: readonly SectorCategoryBlueprint[] = [
   { department: "Household", category: "Home Care", subcategory: "Air Fresheners" },
   { department: "Household", category: "Home Care", subcategory: "Pest Control" },
   { department: "Household", category: "General Merchandise", subcategory: "Batteries & Consumables" },
+  { department: "Household", category: "Household Electrical", subcategory: "Lighting" },
+  { department: "Household", category: "Stationery", subcategory: "Writing & School Supplies" },
   { department: "Pet Care", category: "Pet Food & Care", subcategory: "Pet Food & Care" },
 ];
 

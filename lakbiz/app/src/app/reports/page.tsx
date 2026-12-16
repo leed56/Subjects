@@ -13,6 +13,7 @@ import { formatLkr } from "@/lib/format";
 import type { Sale } from "@/lib/store/types";
 import { computeJobProfitability, isLowMarginJob, type JobLinkedExpense } from "@/lib/job-profitability";
 import { fetchOrgExpenses } from "@/lib/supabase/expenses-client";
+import { fetchGroceryCategoryAudit } from "@/lib/supabase/grocery-category-review-client";
 import {
   fetchOrgReturnAccountingAdjustments,
   returnAccountingSchemaUnavailable,
@@ -23,6 +24,7 @@ import { groceryWorkspaceCopy } from "@/lib/grocery-localization";
 import {
   buildDepartmentRevenueReport,
   type RevenueDepartmentId,
+  type CategoryChange,
 } from "@/lib/reports/department-revenue";
 import { slDayKey } from "@/lib/reports/sales-summary";
 import { PaymentMixSummary } from "@/components/reports/payment-mix-summary";
@@ -105,6 +107,23 @@ export default function ReportsPage() {
   // return intake alone must not reduce revenue/profit in this report.
   const [returnAdjustments, setReturnAdjustments] = useState<ReturnAccountingAdjustment[] | null>(null);
   const [returnAccountingError, setReturnAccountingError] = useState<string | null>(null);
+  const [categoryHistory, setCategoryHistory] = useState<{
+    organizationId: string; changes: CategoryChange[]; unavailable: boolean;
+  } | null>(null);
+  useEffect(() => {
+    if (org.sector !== "grocery" || !canSeeFinancials || !org.isAuthenticated || !org.id) return;
+    const organizationId = org.id;
+    let cancelled = false;
+    void fetchGroceryCategoryAudit(organizationId).then((result) => {
+      if (!cancelled) setCategoryHistory({
+        organizationId, changes: result.data.filter((row) => row.eventType === "changed"),
+        unavailable: Boolean(result.error),
+      });
+    }).catch(() => {
+      if (!cancelled) setCategoryHistory({ organizationId, changes: [], unavailable: true });
+    });
+    return () => { cancelled = true; };
+  }, [org.sector, org.isAuthenticated, org.id, canSeeFinancials]);
   useEffect(() => {
     if (!canSeeFinancials || !org.isAuthenticated || !org.id) {
       setReturnAdjustments([]);
@@ -161,7 +180,8 @@ export default function ReportsPage() {
   };
   const sales: Sale[] = localData.sales.filter((s) => inPeriod(s.date));
   const periodReturns = returnAdjustments.filter((adjustment) => inPeriod(adjustment.issuedAt));
-  const deptReport = buildDepartmentRevenueReport(sales, localData.products);
+  const history = categoryHistory?.organizationId === org.id ? categoryHistory : null;
+  const deptReport = buildDepartmentRevenueReport(sales, localData.products, history?.changes ?? []);
 
   const grossRevenue = sales.reduce((sum, s) => sum + s.total, 0);
   const grossProfit = sales.reduce((sum, s) => sum + s.profit, 0);
@@ -450,6 +470,15 @@ export default function ReportsPage() {
 
         {org.sector === "grocery" && activeView === "departments" && (
           <div className="space-y-5">
+            {!history ? (
+              <p role="status" className="rounded-xl bg-slate-100 p-3 text-sm text-slate-600">{t("common.loading")}</p>
+            ) : history.unavailable && (
+              <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                {locale === "si" ? "කාණ්ඩ ඉතිහාසය ලබාගත නොහැක. වාර්තාවේ වත්මන් කාණ්ඩ භාවිත වේ." :
+                  locale === "ta" ? "வகை வரலாறு கிடைக்கவில்லை. அறிக்கை தற்போதைய வகைகளைப் பயன்படுத்துகிறது." :
+                    "Category history is unavailable. This report currently uses the latest product categories."}
+              </p>
+            )}
             {/* Department Rollup Cards */}
             <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_8px_30px_rgba(15,23,42,0.04)]">
               <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
@@ -598,7 +627,7 @@ export default function ReportsPage() {
                                 : deptMeta.en
                             : item.department;
                           return (
-                            <tr key={item.productId || item.productName} className="hover:bg-slate-50/70">
+                            <tr key={JSON.stringify([item.productId || item.productName, item.category, item.department])} className="hover:bg-slate-50/70">
                               <td className="px-3.5 py-2.5 font-semibold text-slate-900">{item.productName}</td>
                               <td className="px-3.5 py-2.5 text-xs text-slate-600">
                                 <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 font-semibold">

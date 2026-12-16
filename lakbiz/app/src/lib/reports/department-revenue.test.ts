@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildDepartmentRevenueReport,
+  categoryAtSale,
   classifyRevenueDepartment,
 } from "./department-revenue";
 import type { Sale } from "@/lib/store/types";
@@ -100,5 +101,32 @@ describe("department-revenue", () => {
     expect(grinding?.qty).toBe(0.5);
     expect(maliban?.revenue).toBe(280);
     expect(report.totalRevenue).toBe(4205);
+  });
+});
+
+describe("historical grocery categories", () => {
+  const changes = [
+    { id: "a", productId: "p1", previousCategory: "Vegetables", recordedAt: "2026-12-03T10:00:00Z" },
+    { id: "b", productId: "p1", previousCategory: "Milk & Dairy", recordedAt: "2026-12-05T10:00:00Z" },
+  ];
+
+  it("uses the category in effect at each sale, independent of input order", () => {
+    expect(categoryAtSale("p1", "2026-12-02T10:00:00Z", "Stationery", [...changes].reverse())).toBe("Vegetables");
+    expect(categoryAtSale("p1", "2026-12-04T10:00:00Z", "Stationery", changes)).toBe("Milk & Dairy");
+    expect(categoryAtSale("p1", "2026-12-06T10:00:00Z", "Stationery", changes)).toBe("Stationery");
+    expect(categoryAtSale("p2", "2026-12-02T10:00:00Z", "Other", changes)).toBe("Other");
+  });
+
+  it("keeps the same product in separate historical department rows", () => {
+    const product = makeProduct({ id: "p1", name: "Item", category: "Stationery" });
+    const sale = (id: string, date: string): Sale => ({
+      id, date, lines: [{ productId: "p1", productName: "Item", qty: 1, unitPrice: 100, buyPrice: 50 }],
+      total: 100, profit: 50, paymentMethod: "cash", creditAmount: 0,
+    });
+    const report = buildDepartmentRevenueReport([
+      sale("s1", "2026-12-02T10:00:00Z"), sale("s2", "2026-12-06T10:00:00Z"),
+    ], [product], changes);
+    expect(report.items.map((item) => item.category).sort()).toEqual(["Stationery", "Vegetables"]);
+    expect(report.totalRevenue).toBe(200);
   });
 });

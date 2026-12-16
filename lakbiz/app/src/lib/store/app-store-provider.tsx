@@ -25,6 +25,8 @@ import {
 import { stripFinancialData } from "@/lib/org-role/strip-financials";
 import { getPlan } from "@/lib/subscription/plans";
 import { useSubscription } from "@/lib/subscription/subscription-provider";
+import { submitGroceryCategoryReview } from "@/lib/supabase/grocery-category-review-client";
+import type { CategorySuggestion } from "@/lib/grocery-category-review";
 import { saveOrgShopSettings } from "@/lib/supabase/org-settings";
 import {
   pushBusinessData,
@@ -191,6 +193,10 @@ export type AppStoreValue = {
   saveProductToCloud: (
     input: ProductInput,
     existingId?: string,
+  ) => Promise<{ ok: boolean; error?: string }>;
+  reviewGroceryCategoryToCloud: (
+    suggestion: CategorySuggestion,
+    decision: "approve" | "reject",
   ) => Promise<{ ok: boolean; error?: string }>;
   deleteProductToCloud: (id: string) => Promise<{ ok: boolean; error?: string }>;
   stockInToCloud: (
@@ -1056,6 +1062,42 @@ function useAppStoreState(): AppStoreValue {
       return current.products.length < plan.maxProducts;
     },
     [subscription.planId],
+  );
+
+  const reviewGroceryCategoryToCloud = useCallback(
+    async (suggestion: CategorySuggestion, decision: "approve" | "reject") => {
+      if (!org.id || !org.isAuthenticated || org.sector !== "grocery" || !user ||
+          isReadOnly || !can("write") || !isOnline || syncConflict) {
+        return { ok: false, error: "An authorized online shop session is required." };
+      }
+      if (pushTimerRef.current || cloudSyncing || offlinePendingSync || cloudSyncError) {
+        return { ok: false, error: "Wait for cloud synchronization before reviewing categories." };
+      }
+      try {
+        const result = await submitGroceryCategoryReview({
+          organizationId: org.id, productId: suggestion.productId,
+          currentCategory: suggestion.currentCategory, suggestedCategory: suggestion.suggestedCategory, decision,
+        });
+        if (!result.ok) return result;
+        if (decision === "approve") {
+          const current = latestDataRef.current;
+          if (current) {
+            const next = {
+              ...current,
+              products: current.products.map((product) =>
+                product.id === suggestion.productId ? { ...product, category: suggestion.suggestedCategory } : product),
+            };
+            latestDataRef.current = next;
+            setData(next);
+            saveAppData(next, org.id);
+          }
+        }
+        return { ok: true };
+      } catch {
+        return { ok: false, error: "Category review could not be saved. Please try again." };
+      }
+    },
+    [org.id, org.isAuthenticated, org.sector, user, isReadOnly, can, isOnline, syncConflict, cloudSyncing, offlinePendingSync, cloudSyncError],
   );
 
   const saveProductToCloud = useCallback(
@@ -3832,6 +3874,7 @@ function useAppStoreState(): AppStoreValue {
       resolveSyncConflict,
       dismissCloudRemoteNotice,
       saveProductToCloud,
+      reviewGroceryCategoryToCloud,
       deleteProductToCloud,
       stockInToCloud,
       stockOutToCloud,
@@ -3894,6 +3937,7 @@ function useAppStoreState(): AppStoreValue {
     saveCustomerToCloud,
     deleteCustomerToCloud,
     saveProductToCloud,
+    reviewGroceryCategoryToCloud,
     deleteProductToCloud,
     stockInToCloud,
     stockOutToCloud,
