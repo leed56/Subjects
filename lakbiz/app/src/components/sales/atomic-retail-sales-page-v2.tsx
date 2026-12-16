@@ -2957,7 +2957,7 @@ export function AtomicRetailSalesPageV2() {
               id={groceryPos ? "grocery-checkout" : undefined}
               className={groceryPos ? "scroll-mt-24 lg:fixed lg:bottom-3 lg:right-4 lg:top-10 lg:z-10 lg:w-[392px]" : "scroll-mt-24 lg:sticky lg:top-3 lg:self-start"}
             >
-              <div className={`flex flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-[0_14px_40px_rgba(15,23,42,0.08)] ${groceryPos ? "lg:h-full" : "lg:max-h-[calc(100vh-1.5rem)]"}`}>
+              <div className={`flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm ${groceryPos ? "lg:h-full" : "lg:max-h-[calc(100vh-1.5rem)]"}`}>
                 {/* Pinned Checkout Header */}
                 <div className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-100 bg-white px-4 py-2.5">
                   <div>
@@ -2975,14 +2975,14 @@ export function AtomicRetailSalesPageV2() {
                   </div>
                   <div className="text-right">
                     <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{t("common.total")}</p>
-                    <p className="font-mono text-lg font-black text-slate-950">{formatLkr(netTotal)}</p>
+                    <p className={`${groceryPos ? "text-3xl font-bold tracking-tight tabular-nums" : "font-mono text-lg font-black"} text-slate-950`}>{formatLkr(netTotal)}</p>
                   </div>
                 </div>
 
                 {/* Independently Scrollable Checkout Body */}
-                <div className="flex-1 overflow-y-auto px-3.5 py-2.5">
+                <div className="min-h-0 flex-1 overflow-y-auto px-3.5 py-2.5">
                 {lines.length === 0 ? (
-                  <ProEmptyState title={groceryPos ? grocery("noItemsSelected") : t("sales.no_selected")} description={groceryPos ? grocery("chooseProducts") : t("sales.choose_products_desc")} />
+                  <ProEmptyState title={groceryPos ? grocery("noItemsSelected") : t("sales.no_selected")} description={groceryPos ? (locale === "si" ? "බිල්පත ආරම්භ කිරීමට භාණ්ඩයක් සොයන්න හෝ ස්කෑන් කරන්න." : locale === "ta" ? "பில்லிங் தொடங்க பொருளைத் தேடவும் அல்லது ஸ்கேன் செய்யவும்." : "Search or scan a product to start billing.") : t("sales.choose_products_desc")} />
                 ) : (
                   <div className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">
                     {lines.map((line) => {
@@ -3008,7 +3008,7 @@ export function AtomicRetailSalesPageV2() {
                               <p className="truncate text-xs font-bold text-slate-950">{groceryPos ? groceryProductLabel(line.product, locale) : line.product.name}</p>
                             )}
                           </div>
-                          <p className="shrink-0 font-mono text-xs font-black text-slate-950">{formatLkr(line.unitPrice * line.qty)}</p>
+                          <p className="shrink-0 text-sm font-bold tabular-nums text-slate-950">{formatLkr(line.unitPrice * line.qty)}</p>
                           {groceryPos && (
                             <button
                               type="button"
@@ -3041,7 +3041,7 @@ export function AtomicRetailSalesPageV2() {
                                   });
                                   setQty(line.product.id, Math.max(0, Math.round((line.qty - 1) * 1000) / 1000), testMode ? Number.MAX_SAFE_INTEGER : line.product.stockQty);
                                 }}
-                                className="flex h-6 w-6 items-center justify-center text-xs font-bold text-slate-600 hover:bg-slate-50"
+                                className="flex h-8 w-8 items-center justify-center text-sm font-bold text-slate-600 hover:bg-slate-50"
                               >−</button>
                               <input
                                 type="number"
@@ -3067,7 +3067,7 @@ export function AtomicRetailSalesPageV2() {
                                     return next;
                                   });
                                 }}
-                                className="h-6 w-14 border-x border-slate-200 bg-white px-1 text-center font-mono text-xs font-bold text-slate-900 outline-none [appearance:textfield] focus:bg-teal-50/40 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                                className="h-8 w-14 border-x border-slate-200 bg-white px-1 text-center font-mono text-xs font-bold text-slate-900 outline-none [appearance:textfield] focus:bg-teal-50/40 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                               />
                               <button
                                 type="button"
@@ -3081,7 +3081,7 @@ export function AtomicRetailSalesPageV2() {
                                   });
                                   setQty(line.product.id, Math.round((line.qty + 1) * 1000) / 1000, testMode ? Number.MAX_SAFE_INTEGER : line.product.stockQty);
                                 }}
-                                className="flex h-6 w-6 items-center justify-center text-xs font-bold text-teal-700 hover:bg-teal-50"
+                                className="flex h-8 w-8 items-center justify-center text-sm font-bold text-teal-700 hover:bg-teal-50"
                               >+</button>
                             </div>
                           ) : (
@@ -3462,7 +3462,8 @@ export function AtomicRetailSalesPageV2() {
                             }
                             setPendingSaleId(null);
                           }}
-                          className={`truncate rounded-lg border px-1 py-1.5 text-[11px] font-bold transition ${payment === method ? "border-teal-400 bg-teal-50 text-teal-800 ring-1 ring-teal-200" : "border-slate-200 bg-white text-slate-600 hover:border-teal-200"}`}
+                          aria-pressed={payment === method}
+                          className={`min-h-10 break-words rounded-lg border px-1 py-2 text-[11px] font-semibold transition ${payment === method ? "border-teal-700 bg-teal-700 text-white" : "border-slate-200 bg-white text-slate-700 hover:border-teal-400 hover:bg-teal-50"}`}
                           title={paymentLabel(t, method)}
                         >
                           {method === "bank_transfer"
@@ -3474,7 +3475,7 @@ export function AtomicRetailSalesPageV2() {
                   </div>
 
                   {splitPayment && (
-                    <div className="rounded-xl border border-teal-200 bg-gradient-to-br from-teal-50 to-white p-4">
+                    <div className="rounded-xl border border-teal-200 bg-teal-50 p-4">
                       <div className="flex items-center justify-between gap-3">
                         <div>
                           <p className="text-xs font-bold uppercase tracking-[0.14em] text-teal-700">{si ? "දෙවන ගෙවීම" : "Second payment"}</p>
@@ -3795,7 +3796,7 @@ export function AtomicRetailSalesPageV2() {
                         disabled={lines.length === 0 || !canWrite || saving || identityBlocked || netTotal <= 0}
                         title={!canWrite ? (disabledHint ?? undefined) : identityBlocked ? (si ? "Prescription / batch / variant / IMEI අවශ්‍යතා සම්පූර්ණ කරන්න" : "Complete prescription / inventory requirements") : "F9"}
                         onClick={() => void handleSale()}
-                        className="flex-1 rounded-xl bg-teal-600 py-3.5 text-sm font-extrabold text-white shadow-[0_8px_20px_rgba(13,148,136,0.22)] transition hover:bg-teal-700 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-600 disabled:opacity-100 disabled:shadow-none disabled:hover:bg-slate-100"
+                        className="flex-1 rounded-xl bg-teal-700 py-3.5 text-sm font-bold text-white transition hover:bg-teal-800 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-600 disabled:opacity-100 disabled:shadow-none disabled:hover:bg-slate-100"
                       >
                         {saving ? t("common.saving") : identityBlocked ? (si ? "Checkout අවශ්‍යතා සම්පූර්ණ කරන්න" : "Complete checkout requirements") : groceryPos ? grocery("completed") : splitPayment ? (si ? "බෙදා ගෙවීමෙන් විකිණීම සම්පූර්ණ කරන්න" : "Complete split-payment sale") : t("sales.complete")}
                       </button>
