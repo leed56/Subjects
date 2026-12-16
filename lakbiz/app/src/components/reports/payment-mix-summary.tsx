@@ -169,7 +169,7 @@ export function PaymentMixSummary({
                       <span className="truncate text-xs font-extrabold">{style.label[locale]}</span>
                     </div>
                     <p className="mt-0.5 text-[11px] font-semibold opacity-80">
-                      {row.bills} {copy.billsLabel} · {row.pct.toFixed(1)}%
+                      {row.bills} {locale === "en" && row.bills === 1 ? "bill" : copy.billsLabel} · {row.pct.toFixed(1)}%
                     </p>
                   </div>
                   <span className="shrink-0 tabular-nums text-sm font-extrabold">
@@ -270,7 +270,7 @@ export function PaymentMixSummary({
           <div className="mt-4 rounded-xl border border-slate-200/80 bg-slate-50/60 p-3.5">
             <div className="mb-2 flex items-center justify-between gap-2">
               <p className="text-xs font-extrabold text-slate-800">
-                {formatDayHeading(activeDay, locale)} · {dayBills.length} {copy.billsLabel}
+                {formatDayHeading(activeDay, locale)} · {dayBills.length} {locale === "en" && dayBills.length === 1 ? "bill" : copy.billsLabel}
               </p>
             </div>
             <ul className="divide-y divide-slate-200/70">
