@@ -19,7 +19,6 @@ import {
   type ReturnAccountingAdjustment,
 } from "@/lib/supabase/return-accounting-client";
 import { exportReportsCsv, printReportsSummary, type ReportsExportData } from "@/lib/export";
-import { GroceryWorkspaceHeader } from "@/components/grocery/grocery-workspace-header";
 import { groceryWorkspaceCopy } from "@/lib/grocery-localization";
 import {
   buildDepartmentRevenueReport,
@@ -343,12 +342,14 @@ export default function ReportsPage() {
       <ProMain>
         {org.sector === "grocery" ? (
           <>
-            <GroceryWorkspaceHeader
-              eyebrow={groceryWorkspaceCopy(locale, "reports").eyebrow}
-              title={groceryWorkspaceCopy(locale, "reports").title}
-              description={groceryWorkspaceCopy(locale, "reports").description}
-              actions={
-                <>
+            <section className="mb-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div className="min-w-0">
+                  <p className="text-[10px] font-semibold uppercase tracking-widest text-teal-700">{groceryWorkspaceCopy(locale, "reports").eyebrow}</p>
+                  <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-950">{groceryWorkspaceCopy(locale, "reports").title}</h1>
+                  <p className="mt-1 text-sm text-slate-600">{groceryWorkspaceCopy(locale, "reports").description}</p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
                   <SelectInput
                     value={period}
                     onChange={(v) => setPeriod(v as Period)}
@@ -362,12 +363,12 @@ export default function ReportsPage() {
                       onPrintPdf={() => printReportsSummary(localData.business, reportsExportData, reportsExportLabels, t("reports.title"))}
                     />
                   )}
-                </>
-              }
-            />
+                </div>
+              </div>
+            </section>
             <div className="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
               <MetricCard label={t("reports.total_revenue")} value={formatLkr(totalRevenue)} />
-              <MetricCard label={t("reports.total_profit")} value={formatLkr(totalProfit)} hint={`${profitMarginPct.toFixed(1)}% ${t("reports.margin_pct")}`} tone={totalProfit < 0 ? "danger" : "positive"} />
+              <MetricCard label={t("reports.total_profit")} value={formatLkr(totalProfit)} hint={`${profitMarginPct.toFixed(1)}% ${locale === "en" ? "profit margin" : t("reports.margin_pct")}`} tone={totalProfit < 0 ? "danger" : "positive"} />
               <MetricCard label={t("reports.sales_count")} value={String(sales.length)} />
               <MetricCard label={t("reports.avg_sale")} value={formatLkr(avgSale)} />
             </div>
@@ -419,7 +420,7 @@ export default function ReportsPage() {
           </div>
         )}
 
-        <div className="mb-5">
+        <div className="mb-4 [&_[role=tab][aria-selected=true]]:bg-teal-700 [&_[role=tab][aria-selected=true]]:text-white [&_[role=tab][aria-selected=true]]:ring-teal-700">
           <Tabs
             value={activeView}
             onChange={(value) => {
