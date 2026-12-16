@@ -344,8 +344,6 @@ export function AtomicRetailSalesPageV2() {
   const [nameOverrides, setNameOverrides] = useState<Record<string, string>>({});
   const [qtyDrafts, setQtyDrafts] = useState<Record<string, string>>({});
   const [priceDrafts, setPriceDrafts] = useState<Record<string, string>>({});
-  const [amountInputs, setAmountInputs] = useState<Record<string, string>>({});
-  const [weightHelperOpen, setWeightHelperOpen] = useState<Record<string, boolean>>({});
   const [syncingCatalogueId, setSyncingCatalogueId] = useState<string | null>(null);
   const [inventoryStates, setInventoryStates] = useState<Record<string, AdvancedSaleLineState>>({});
   const [search, setSearch] = useState("");
@@ -878,8 +876,6 @@ export function AtomicRetailSalesPageV2() {
     setNameOverrides({});
     setQtyDrafts({});
     setPriceDrafts({});
-    setAmountInputs({});
-    setWeightHelperOpen({});
     setInventoryStates({});
     setDiscount(0);
     setCashReceived("");
@@ -1246,6 +1242,12 @@ export function AtomicRetailSalesPageV2() {
       .slice(0, 12);
 
   const visibleProducts = fastRetail ? filtered.slice(0, resultLimit) : filtered;
+  // Grocery POS is search-first: the product wall only appears when the cashier
+  // types/scans a query or picks a category chip.
+  const groceryBrowseActive = !groceryPos || query.length > 0 || categoryFilter !== "all";
+  const recentBills = groceryPos
+    ? [...data.sales].sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 5)
+    : [];
   const exactMatch = query
     ? filtered.find((product) =>
         (product.sku ?? "").trim().toLowerCase() === query ||
@@ -1549,19 +1551,6 @@ export function AtomicRetailSalesPageV2() {
           ? `${cleanName} (${formatLkr(cleanPrice)}) சரக்குப் பட்டியலில் சேமிக்கப்பட்டது.`
           : `Saved ${cleanName} (${formatLkr(cleanPrice)}) to Stock catalogue.`,
     );
-  };
-
-  const applyRupeeAmountAsWeight = (productId: string, rupeeRaw: string, unitPrice: number, maxQty: number) => {
-    setAmountInputs((current) => ({ ...current, [productId]: rupeeRaw }));
-    const rupee = Number(rupeeRaw);
-    if (!Number.isFinite(rupee) || rupee <= 0 || unitPrice <= 0) return;
-    const computedQty = Math.max(0.001, Math.round((rupee / unitPrice) * 1000) / 1000);
-    setQty(productId, computedQty, maxQty);
-  };
-
-  const isWeightUnit = (product: Product): boolean => {
-    const raw = String(product.customFields.unit ?? product.customFields.unitVariant ?? "").trim().toLowerCase();
-    return raw === "kg" || raw === "g";
   };
 
   const resetPricingForCustomer = (id: string) => {
@@ -2805,7 +2794,36 @@ export function AtomicRetailSalesPageV2() {
               </ProCard>
               )}
 
-                {filtered.length === 0 ? (
+                {groceryPos && !groceryBrowseActive ? (
+                  <ProCard>
+                    <div className="py-6 text-center">
+                      <p className="text-sm font-bold text-slate-800">
+                        {si ? "භාණ්ඩය සොයන්න හෝ barcode scan කරන්න" : locale === "ta" ? "பொருளைத் தேடுங்கள் அல்லது பார்கோடு ஸ்கேன் செய்யுங்கள்" : "Search a product or scan a barcode"}
+                      </p>
+                      <p className="mt-1 text-xs text-slate-500">
+                        {si ? "හෝ ඉහත කාණ්ඩයක් තෝරන්න." : locale === "ta" ? "அல்லது மேலே ஒரு வகையைத் தேர்ந்தெடுக்கவும்." : "Or pick a category above to browse."}
+                      </p>
+                    </div>
+                    {recentBills.length > 0 && (
+                      <div className="border-t border-slate-100 pt-3">
+                        <p className="mb-2 text-[11px] font-extrabold uppercase tracking-wide text-slate-400">
+                          {si ? "අවසාන බිල්පත්" : locale === "ta" ? "சமீபத்திய பில்கள்" : "Recent bills"}
+                        </p>
+                        <ul className="divide-y divide-slate-100">
+                          {recentBills.map((bill) => (
+                            <li key={bill.id} className="flex items-center justify-between gap-3 py-2 text-sm">
+                              <span className="min-w-0 truncate font-semibold text-slate-700">
+                                {bill.billNo ?? bill.id.slice(0, 8)}
+                                <span className="ml-2 text-xs font-medium capitalize text-slate-400">{String(bill.paymentMethod).replace("_", " ")}</span>
+                              </span>
+                              <span className="font-mono font-extrabold text-slate-900">{formatLkr(bill.total)}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                  </ProCard>
+                ) : filtered.length === 0 ? (
                   <ProCard><ProEmptyState title={groceryPos ? categoryFilter === "all" ? grocery("noMatchingProducts") : grocery("emptyCategory") : t("sales.no_match")} description={groceryPos ? grocery("emptyCategoryHint") : t("sales.search_no_match_desc")} /></ProCard>
               ) : (
                 <div className={fastRetail ? groceryPos ? "grid gap-3 sm:grid-cols-2 2xl:grid-cols-3" : "grid gap-2 md:grid-cols-2 2xl:grid-cols-3" : "grid gap-3 md:grid-cols-2"}>
@@ -3142,37 +3160,6 @@ export function AtomicRetailSalesPageV2() {
                           )}
                         </div>
 
-                        {groceryPos && (weightHelperOpen[line.product.id] ?? isWeightUnit(line.product)) && (
-                          <div className="mt-1.5 flex flex-wrap items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 p-1.5">
-                            {[
-                              { label: "100g", qtyVal: 0.1 },
-                              { label: "250g", qtyVal: 0.25 },
-                              { label: "500g", qtyVal: 0.5 },
-                              { label: "1kg", qtyVal: 1 },
-                            ].map((preset) => (
-                              <button
-                                key={preset.label}
-                                type="button"
-                                onClick={() => setQty(line.product.id, preset.qtyVal, testMode ? Number.MAX_SAFE_INTEGER : line.product.stockQty)}
-                                className="rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-bold text-slate-700 hover:border-teal-300 hover:bg-teal-50 hover:text-teal-800"
-                              >
-                                {preset.label}
-                              </button>
-                            ))}
-                            <label className="ml-auto flex items-center gap-1 text-[10px] font-bold text-slate-500">
-                              <span>{locale === "si" ? "රු." : "Rs."}</span>
-                              <input
-                                type="number"
-                                min={1}
-                                step="any"
-                                placeholder="150"
-                                value={amountInputs[line.product.id] ?? ""}
-                                onChange={(event) => applyRupeeAmountAsWeight(line.product.id, event.target.value, line.unitPrice, testMode ? Number.MAX_SAFE_INTEGER : line.product.stockQty)}
-                                className="h-6 w-14 rounded border border-slate-200 bg-white px-1 text-right font-mono text-[10px] font-bold text-slate-900 outline-none focus:border-teal-400"
-                              />
-                            </label>
-                          </div>
-                        )}
                         {advancedRetail && (
                           <AdvancedSaleSelector
                             productId={line.product.id}
@@ -3941,7 +3928,6 @@ export function AtomicRetailSalesPageV2() {
                 const hasCatalogueDiff =
                   (nameOverrides[line.product.id] !== undefined && editedName.trim() !== line.product.name) ||
                   line.unitPrice !== line.product.sellPrice;
-                const showWeightTools = weightHelperOpen[line.product.id] ?? isWeightUnit(line.product);
                 return (
                   <article key={line.product.id} className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm">
                     <div className="flex items-start gap-3">
@@ -4032,7 +4018,7 @@ export function AtomicRetailSalesPageV2() {
                     <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
                       <button
                         type="button"
-                        onClick={() => setWeightHelperOpen((current) => ({ ...current, [line.product.id]: !showWeightTools }))}
+                        onClick={() => setWeightDialogProduct(line.product)}
                         className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-bold text-slate-600 hover:border-teal-300 hover:text-teal-700"
                       >
                         {locale === "si" ? "බර / රුපියල් ගණන" : locale === "ta" ? "எடை / ரூபாய்" : "Weight / By Rs."}
@@ -4050,38 +4036,6 @@ export function AtomicRetailSalesPageV2() {
                         </button>
                       )}
                     </div>
-
-                    {showWeightTools && (
-                      <div className="mt-2 flex flex-wrap items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 p-2">
-                        {[
-                          { label: "100g", qtyVal: 0.1 },
-                          { label: "250g", qtyVal: 0.25 },
-                          { label: "500g", qtyVal: 0.5 },
-                          { label: "1kg", qtyVal: 1 },
-                        ].map((preset) => (
-                          <button
-                            key={preset.label}
-                            type="button"
-                            onClick={() => setQty(line.product.id, preset.qtyVal, maxQty)}
-                            className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:border-teal-300 hover:bg-teal-50"
-                          >
-                            {preset.label}
-                          </button>
-                        ))}
-                        <label className="ml-auto flex items-center gap-1.5 text-xs font-bold text-slate-600">
-                          <span>{locale === "si" ? "රු." : "Rs."}</span>
-                          <input
-                            type="number"
-                            min={1}
-                            step="any"
-                            placeholder="150"
-                            value={amountInputs[line.product.id] ?? ""}
-                            onChange={(event) => applyRupeeAmountAsWeight(line.product.id, event.target.value, line.unitPrice, maxQty)}
-                            className="h-8 w-20 rounded-lg border border-slate-200 bg-white px-2 text-right font-mono text-xs font-bold text-slate-900 outline-none focus:border-teal-400"
-                          />
-                        </label>
-                      </div>
-                    )}
                   </article>
                 );
               })}

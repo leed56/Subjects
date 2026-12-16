@@ -25,35 +25,38 @@ import {
   buildDepartmentRevenueReport,
   type RevenueDepartmentId,
 } from "@/lib/reports/department-revenue";
+import { slDayKey } from "@/lib/reports/sales-summary";
+import { PaymentMixSummary } from "@/components/reports/payment-mix-summary";
 
 type Period = "today" | "yesterday" | "7d" | "30d" | "month" | "all";
 type ReportView = "overview" | "departments" | "sales" | "jobs";
 
-/** Module-level so "today" isn't computed inline during render. */
+/** Module-level so "today" isn't computed inline during render (Sri Lanka UTC+5:30 day keys). */
 function periodBounds(period: Period, now: Date): { startIso: string | null; endIso: string | null } {
   if (period === "all") return { startIso: null, endIso: null };
-  if (period === "today") {
-    const today = now.toISOString().slice(0, 10);
-    return { startIso: today, endIso: null };
-  }
+  const todaySl = slDayKey(now.toISOString());
+  if (period === "today") return { startIso: todaySl, endIso: null };
   if (period === "yesterday") {
-    const y = new Date(now);
-    y.setDate(y.getDate() - 1);
-    const yIso = y.toISOString().slice(0, 10);
-    const todayIso = now.toISOString().slice(0, 10);
-    return { startIso: yIso, endIso: todayIso };
+    const y = new Date(now.getTime() - 86_400_000);
+    return { startIso: slDayKey(y.toISOString()), endIso: todaySl };
   }
   if (period === "month") {
-    return { startIso: new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10), endIso: null };
+    return { startIso: `${todaySl.slice(0, 7)}-01`, endIso: null };
   }
   const days = period === "7d" ? 7 : 30;
-  const start = new Date(now);
-  start.setDate(start.getDate() - (days - 1));
-  return { startIso: start.toISOString().slice(0, 10), endIso: null };
+  const start = new Date(now.getTime() - (days - 1) * 86_400_000);
+  return { startIso: slDayKey(start.toISOString()), endIso: null };
 }
 
 function dayLabel(iso: string, locale: "si" | "en" | "ta"): string {
   return new Date(iso).toLocaleDateString(locale === "si" ? "si-LK" : "en-LK", { day: "numeric", month: "short" });
+}
+
+function recentSlTrendDays(): string[] {
+  const nowMs = Date.now();
+  return Array.from({ length: 14 }, (_, i) =>
+    slDayKey(new Date(nowMs - (13 - i) * 86_400_000).toISOString()),
+  );
 }
 
 export default function ReportsPage() {
@@ -61,19 +64,11 @@ export default function ReportsPage() {
   const { org, can, canSeeFinancials } = useSubscription();
   const { data: localData, ready: localReady } = useAppStore();
 
-  const [period, setPeriod] = useState<Period>("30d");
-  const [activeView, setActiveView] = useState<ReportView>(() =>
-    org.sector === "grocery" ? "departments" : "overview",
-  );
+  const [period, setPeriod] = useState<Period>("7d");
+  const [activeView, setActiveView] = useState<ReportView>("overview");
   const userPickedTabRef = useRef(false);
   const [selectedDept, setSelectedDept] = useState<RevenueDepartmentId | "all">("all");
   const [itemRevenueSearch, setItemRevenueSearch] = useState("");
-
-  useEffect(() => {
-    if (!userPickedTabRef.current && org.sector === "grocery") {
-      setActiveView("departments");
-    }
-  }, [org.sector]);
 
   // `canSeeFinancials` is the same owner-only capability enforced by the DB.
   // Do not reintroduce the historical owner-or-manager shortcut here.
@@ -158,8 +153,10 @@ export default function ReportsPage() {
   }
 
   const { startIso, endIso } = periodBounds(period, new Date());
-  const inPeriod = (iso: string) =>
-    (!startIso || iso >= startIso) && (!endIso || iso < endIso);
+  const inPeriod = (iso: string) => {
+    const day = slDayKey(iso);
+    return (!startIso || day >= startIso) && (!endIso || day < endIso);
+  };
   const sales: Sale[] = localData.sales.filter((s) => inPeriod(s.date));
   const periodReturns = returnAdjustments.filter((adjustment) => inPeriod(adjustment.issuedAt));
   const deptReport = buildDepartmentRevenueReport(sales, localData.products);
@@ -191,14 +188,10 @@ export default function ReportsPage() {
   // above are the authoritative return-adjusted numbers.
   const byDay = new Map<string, number>();
   for (const s of sales) {
-    const day = s.date.slice(0, 10);
+    const day = slDayKey(s.date);
     byDay.set(day, (byDay.get(day) ?? 0) + s.total);
   }
-  const trendDays = Array.from({ length: 14 }, (_, i) => {
-    const d = new Date();
-    d.setDate(d.getDate() - (13 - i));
-    return d.toISOString().slice(0, 10);
-  });
+  const trendDays = recentSlTrendDays();
   const trendValues = trendDays.map((iso) => byDay.get(iso) ?? 0);
   const trendMax = Math.max(1, ...trendValues);
 
@@ -630,7 +623,14 @@ export default function ReportsPage() {
           </div>
         )}
 
-        {activeView === "overview" && <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_8px_30px_rgba(15,23,42,0.04)] sm:p-6">
+        {activeView === "overview" && (
+          <>
+            <PaymentMixSummary
+              sales={sales}
+              locale={locale}
+              returnRevenueReversal={returnRevenueReversal}
+            />
+            <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_8px_30px_rgba(15,23,42,0.04)] sm:p-6">
           <SectionHeader title={t("reports.trend_title")} />
           {periodReturns.length > 0 && (
             <p className="mb-3 text-[11px] font-medium leading-5 text-slate-500">
@@ -664,7 +664,9 @@ export default function ReportsPage() {
               ))}
             </div>
           )}
-        </div>}
+        </div>
+          </>
+        )}
 
         {activeView === "sales" && <div className="grid gap-4 lg:grid-cols-2">
           <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_8px_30px_rgba(15,23,42,0.04)] sm:p-6">
