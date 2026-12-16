@@ -30,10 +30,10 @@ function NavLink({ item, active, locale, t }: { item: NavItem; active: boolean; 
       className={`group flex min-h-10 items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${
         active
           ? "bg-teal-400/15 text-white ring-1 ring-inset ring-teal-300/15"
-          : "text-slate-400 hover:bg-white/[0.06] hover:text-white"
+          : "text-slate-300 hover:bg-white/[0.06] hover:text-white"
       }`}
     >
-      <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition ${active ? "bg-teal-400/15 text-teal-300" : "text-slate-500 group-hover:text-slate-300"}`}>
+      <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition ${active ? "bg-teal-400/15 text-teal-300" : "text-slate-400 group-hover:text-slate-200"}`}>
         <Icon className="h-4.5 w-4.5" />
       </span>
       <span className="truncate font-sinhala">{navLabel(item, locale, t)}</span>
@@ -58,10 +58,10 @@ export function Sidebar() {
     .sort((a, b) => b.href.length - a.href.length)[0]?.href;
 
   return (
-    <aside className={`sticky top-0 hidden h-screen shrink-0 flex-col border-r border-white/[0.06] lg:flex ${org.sector === "grocery" ? "w-[220px] bg-[#0b1729]" : "w-64 bg-[#08111f]"}`}>
+    <aside className={`sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-white/[0.06] lg:flex ${org.sector === "grocery" ? "w-[220px] bg-[#0b1729]" : "w-64 bg-[#08111f]"}`}>
       <div className={`flex shrink-0 items-center gap-2 border-b border-white/[0.06] ${org.sector === "grocery" ? "h-[72px] px-3.5" : "h-20 px-5"}`}>
         <Link href={isPlatformAdmin ? "/admin" : "/dashboard"} className="flex min-w-0 flex-1 items-center gap-3">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-teal-400 to-teal-600 text-sm font-bold text-white shadow-lg shadow-teal-950/30">L</span>
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-teal-600 text-sm font-bold text-white">L</span>
           <div className="min-w-0 leading-tight">
             <span className="block truncate text-lg font-bold tracking-tight text-white">LakBiz</span>
             <span className="mt-0.5 block truncate text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500">{org.sector === "grocery" ? "Retail POS" : "Business workspace"}</span>
@@ -92,7 +92,7 @@ export function Sidebar() {
         )}
       </div>
 
-      <div className="px-3.5 pt-3.5">
+      <div className="shrink-0 px-3.5 pt-3.5">
         <GlobalSearch />
       </div>
 
@@ -113,7 +113,7 @@ export function Sidebar() {
       >
         {sections.map((section, i) => (
           <div key={section.labelKey ?? "root"} className={i > 0 ? "mt-6" : ""}>
-            {section.labelKey && <p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-[0.18em] text-slate-600">{t(section.labelKey)}</p>}
+            {section.labelKey && <p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-[0.18em] text-slate-400">{t(section.labelKey)}</p>}
             <div className="space-y-1">
               {section.items.map((item) => <NavLink key={item.href} item={item} active={activeHref === item.href} locale={locale} t={t} />)}
             </div>
@@ -122,7 +122,7 @@ export function Sidebar() {
 
         {managementItems.length > 0 && (
           <div className="mt-6">
-            <p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-[0.18em] text-slate-600">{t("nav.section.management")}</p>
+            <p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-[0.18em] text-slate-400">{t("nav.section.management")}</p>
             <div className="space-y-1">
               {managementItems.map((item) => <NavLink key={item.href} item={item} active={activeHref === item.href} locale={locale} t={t} />)}
             </div>
@@ -137,14 +137,14 @@ export function Sidebar() {
       </nav>
       )}
 
-      <div className="border-t border-white/[0.06] p-3.5">
+      <div className="shrink-0 border-t border-white/[0.06] p-3.5">
         <WorkspaceProfileMenu />
         {/* Desktop had no language control at all before this — only the
             mobile top bar could switch locale. Cycles si → en → ta → si. */}
         <button
           type="button"
           onClick={() => setLocale(nextLocale(locale))}
-          className="mt-2.5 flex min-h-10 w-full items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium text-slate-500 transition hover:bg-white/[0.06] hover:text-slate-200"
+          className="mt-2.5 flex min-h-10 w-full items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium text-slate-300 transition hover:bg-white/[0.06] hover:text-white"
         >
           <span>{LOCALE_NAMES[locale]}</span>
           <span className="text-xs font-semibold text-teal-300/80">{LOCALE_NAMES[nextLocale(locale)]} →</span>
