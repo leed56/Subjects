@@ -87,7 +87,7 @@ export default function BillsPage() {
       paymentLabel(t, sale.paymentMethod).toLowerCase().includes(query) ||
       sale.lines.some((line) => line.productName.toLowerCase().includes(query))
     );
-  });
+  }).sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
 
   const totalPages = Math.max(1, Math.ceil(bills.length / BILLS_PAGE_SIZE));
   const currentPage = Math.min(page, totalPages);
@@ -259,13 +259,13 @@ export default function BillsPage() {
               </div>
               <div className="hidden overflow-hidden rounded-2xl border border-slate-200 lg:block">
                 <table className="w-full text-left text-sm">
-                  <thead className="border-b bg-slate-50 text-xs font-bold uppercase tracking-wide text-slate-500">
+                  <thead className="border-b border-slate-200 bg-slate-50 text-xs font-bold uppercase tracking-wide text-slate-500">
                     <tr>
                       <th className="px-4 py-3">{t("bills.bill_no")}</th>
-                      <th className="px-4 py-3">{t("common.date")}</th>
-                      <th className="px-4 py-3">{t("common.customer")}</th>
-                      <th className="px-4 py-3">{t("common.total")}</th>
-                      <th className="px-4 py-3">{t("common.payment")}</th>
+                      <th className="whitespace-nowrap px-4 py-3">{t("common.date")}</th>
+                      <th className="whitespace-nowrap px-4 py-3">{t("common.customer")}</th>
+                      <th className="whitespace-nowrap px-4 py-3">{t("common.total")}</th>
+                      <th className="whitespace-nowrap px-4 py-3">{t("common.payment")}</th>
                       <th className="px-4 py-3"></th>
                     </tr>
                   </thead>
@@ -274,14 +274,14 @@ export default function BillsPage() {
                       const isVehicle = vehicleSaleIds.has(s.id);
                       const phone = customerPhoneForSale(s, data.customers);
                       return (
-                      <tr key={s.id} className="border-b last:border-0">
+                      <tr key={s.id} className="border-b border-slate-200 last:border-0">
                         <td className="px-4 py-3">
                           <p className="font-mono text-xs font-bold text-slate-700">{s.billNo ?? s.id.slice(0, 8)}</p>
                           {isVehicle && <span className="mt-1 inline-flex rounded-full bg-teal-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-teal-700">{t("nav.vehicles")}</span>}
                         </td>
-                        <td className="px-4 py-3 font-semibold text-slate-600">{new Date(s.date).toLocaleString("en-LK")}</td>
+                        <td className="px-4 py-3 font-semibold text-slate-600">{new Date(s.date).toLocaleString("en-LK", { timeZone: "Asia/Colombo", day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true })}</td>
                         <td className="px-4 py-3 font-bold text-slate-900">{s.customerName || "—"}</td>
-                        <td className="px-4 py-3 font-mono font-bold text-slate-950">{formatLkr(s.total)}</td>
+                        <td className="whitespace-nowrap px-4 py-3 tabular-nums font-semibold text-slate-950">{formatLkr(s.total)}</td>
                         <td className="px-4 py-3"><ProBadge tone="slate">{paymentLabel(t, s.paymentMethod)}</ProBadge></td>
                         <td className="px-4 py-3 text-right">
                           {/* Was three separate WhatsApp entry points -- a raw
