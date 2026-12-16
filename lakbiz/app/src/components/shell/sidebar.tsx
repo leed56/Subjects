@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { useLocale } from "@/lib/i18n/locale-provider";
 import { LOCALE_NAMES, nextLocale } from "@/lib/i18n/translations";
@@ -46,6 +47,15 @@ function NavLink({ item, active, locale, t }: { item: NavItem; active: boolean; 
  * brand anchor and quiet inactive states so the content remains primary. */
 export function Sidebar() {
   const pathname = usePathname();
+  const [collapsed, setCollapsed] = useState(false);
+  useEffect(() => {
+    try { setCollapsed(localStorage.getItem("lakbiz.sidebar.collapsed") === "1"); } catch { /* storage unavailable */ }
+  }, []);
+  const toggleSidebar = () => {
+    const next = !collapsed;
+    setCollapsed(next);
+    try { localStorage.setItem("lakbiz.sidebar.collapsed", next ? "1" : "0"); } catch { /* session-only preference */ }
+  };
   const { locale, setLocale, t } = useLocale();
   const { isPlatformAdmin, org } = useSubscription();
   const { sections, managementItems } = useShopNav();
@@ -58,11 +68,11 @@ export function Sidebar() {
     .sort((a, b) => b.href.length - a.href.length)[0]?.href;
 
   return (
-    <aside className={`sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-white/[0.06] lg:flex ${org.sector === "grocery" ? "w-[220px] bg-[#0b1729]" : "w-64 bg-[#08111f]"}`}>
-      <div className={`flex shrink-0 items-center gap-2 border-b border-white/[0.06] ${org.sector === "grocery" ? "h-[72px] px-3.5" : "h-20 px-5"}`}>
-        <Link href={isPlatformAdmin ? "/admin" : "/dashboard"} className="flex min-w-0 flex-1 items-center gap-3">
+    <aside className={`sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-white/[0.06] lg:flex ${collapsed ? "w-[72px]" : org.sector === "grocery" ? "w-[220px]" : "w-64"} ${org.sector === "grocery" ? "bg-[#0b1729]" : "bg-[#08111f]"}`}>
+      <div className={collapsed ? "flex shrink-0 flex-col items-center gap-2 border-b border-white/[0.06] py-3" : `flex shrink-0 items-center gap-2 border-b border-white/[0.06] ${org.sector === "grocery" ? "h-[72px] px-3.5" : "h-20 px-5"}`}>
+        <Link href={isPlatformAdmin ? "/admin" : "/dashboard"} aria-label="LakBiz" className="flex min-w-0 flex-1 items-center gap-3">
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-teal-600 text-sm font-bold text-white">L</span>
-          <div className="min-w-0 leading-tight">
+          <div className={collapsed ? "hidden" : "min-w-0 leading-tight"}>
             <span className="block truncate text-lg font-bold tracking-tight text-white">LakBiz</span>
             <span className="mt-0.5 block truncate text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500">{org.sector === "grocery" ? "Retail POS" : "Business workspace"}</span>
           </div>
@@ -92,7 +102,10 @@ export function Sidebar() {
         )}
       </div>
 
-      <div className="shrink-0 px-3.5 pt-3.5">
+      <button type="button" onClick={toggleSidebar} aria-expanded={!collapsed} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} title={collapsed ? "Expand sidebar" : "Collapse sidebar"} className="mx-3 mt-2 flex min-h-9 shrink-0 items-center justify-center rounded-lg text-slate-300 hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-teal-400">
+        <span aria-hidden="true">{collapsed ? "»" : "«"}</span>
+      </button>
+      <div className={collapsed ? "shrink-0 px-3 pt-2 [&>button]:w-full [&>button]:justify-center [&>button>span]:sr-only [&>button>kbd]:hidden" : "shrink-0 px-3.5 pt-3.5"}>
         <GlobalSearch />
       </div>
 
@@ -104,7 +117,16 @@ export function Sidebar() {
           lands past the viewport (reported: "Inventory" cut off at some
           viewport heights). `overflow-y-auto` alone does nothing until
           the flex item is allowed to be smaller than its content. */}
-      {org.sector === "grocery" ? (
+      {collapsed ? (
+        <nav aria-label="Primary" className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 py-3">
+          {Array.from(new Map(allItems.map(item => [item.href, item])).values()).map(item => {
+            const Icon = NAV_ICON_BY_HREF[item.href] ?? SettingsIcon;
+            const label = navLabel(item, locale, t);
+            return <Link key={item.href} href={item.href} title={label} aria-label={label} aria-current={activeHref === item.href ? "page" : undefined} className={`flex min-h-11 items-center justify-center rounded-lg focus-visible:ring-2 focus-visible:ring-teal-400 ${activeHref === item.href ? "bg-teal-400/15 text-teal-200" : "text-slate-300 hover:bg-white/10"}`}><Icon className="h-5 w-5" /></Link>;
+          })}
+          {isPlatformAdmin && <Link href="/admin" title={t("admin.nav")} aria-label={t("admin.nav")} className="flex min-h-11 items-center justify-center rounded-lg text-teal-200 hover:bg-white/10"><SettingsIcon className="h-5 w-5" /></Link>}
+        </nav>
+      ) : org.sector === "grocery" ? (
         <GroceryRetailNavigation items={allItems} activeHref={activeHref} locale={locale} t={t} />
       ) : (
       <nav
@@ -137,7 +159,7 @@ export function Sidebar() {
       </nav>
       )}
 
-      <div className="shrink-0 border-t border-white/[0.06] p-3.5">
+      <div className={collapsed ? "shrink-0 border-t border-white/[0.06] p-2 [&>div>button]:justify-center [&>div>button]:px-0 [&>div>button>span:nth-child(2)]:hidden [&>div>button>svg]:hidden [&>div>section]:right-auto [&>div>section]:w-64" : "shrink-0 border-t border-white/[0.06] p-3.5"}>
         <WorkspaceProfileMenu />
         {/* Desktop had no language control at all before this — only the
             mobile top bar could switch locale. Cycles si → en → ta → si. */}
@@ -146,8 +168,8 @@ export function Sidebar() {
           onClick={() => setLocale(nextLocale(locale))}
           className="mt-2.5 flex min-h-10 w-full items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium text-slate-300 transition hover:bg-white/[0.06] hover:text-white"
         >
-          <span>{LOCALE_NAMES[locale]}</span>
-          <span className="text-xs font-semibold text-teal-300/80">{LOCALE_NAMES[nextLocale(locale)]} →</span>
+          <span>{collapsed ? locale.toUpperCase() : LOCALE_NAMES[locale]}</span>
+          <span className={collapsed ? "sr-only" : "text-xs font-semibold text-teal-300/80"}>{LOCALE_NAMES[nextLocale(locale)]} →</span>
         </button>
       </div>
     </aside>
