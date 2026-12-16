@@ -49,13 +49,16 @@ function periodBounds(period: Period, now: Date): { startIso: string | null; end
 }
 
 function dayLabel(iso: string, locale: "si" | "en" | "ta"): string {
-  return new Date(iso).toLocaleDateString(locale === "si" ? "si-LK" : "en-LK", { day: "numeric", month: "short" });
+  return new Date(iso).toLocaleDateString(locale === "si" ? "si-LK" : locale === "ta" ? "ta-LK" : "en-LK", { timeZone: "Asia/Colombo", day: "numeric", month: "short" });
 }
 
-function recentSlTrendDays(): string[] {
-  const nowMs = Date.now();
-  return Array.from({ length: 14 }, (_, i) =>
-    slDayKey(new Date(nowMs - (13 - i) * 86_400_000).toISOString()),
+function reportTrendDays(startIso: string | null, endIso: string | null, recordedDays: string[]): string[] {
+  // For all-time reports, show recorded dates rather than allocating an unbounded calendar.
+  if (!startIso) return [...recordedDays].sort();
+  const start = Date.parse(startIso + "T00:00:00Z");
+  const end = endIso ? Date.parse(endIso + "T00:00:00Z") : Date.parse(slDayKey(new Date().toISOString()) + "T00:00:00Z") + 86_400_000;
+  return Array.from({ length: Math.max(0, Math.round((end - start) / 86_400_000)) }, (_, i) =>
+    new Date(start + i * 86_400_000).toISOString().slice(0, 10),
   );
 }
 
@@ -191,7 +194,7 @@ export default function ReportsPage() {
     const day = slDayKey(s.date);
     byDay.set(day, (byDay.get(day) ?? 0) + s.total);
   }
-  const trendDays = recentSlTrendDays();
+  const trendDays = reportTrendDays(startIso, endIso, [...byDay.keys()]);
   const trendValues = trendDays.map((iso) => byDay.get(iso) ?? 0);
   const trendMax = Math.max(1, ...trendValues);
 
@@ -631,7 +634,7 @@ export default function ReportsPage() {
               returnRevenueReversal={returnRevenueReversal}
             />
             <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_8px_30px_rgba(15,23,42,0.04)] sm:p-6">
-          <SectionHeader title={t("reports.trend_title")} />
+          <SectionHeader title={locale === "si" ? "දෛනික විකුණුම්" : locale === "ta" ? "தினசரி விற்பனை" : "Daily invoice trend"} />
           {periodReturns.length > 0 && (
             <p className="mb-3 text-[11px] font-medium leading-5 text-slate-500">
               Trend bars show historical invoice activity. Return credit notes are applied to the headline revenue/profit totals above and are not assigned to arbitrary invoice days.
@@ -656,7 +659,7 @@ export default function ReportsPage() {
                     <div
                       title={`${dayLabel(iso, locale)}: ${formatLkr(trendValues[i])}`}
                       className={`w-full rounded-t ${trendValues[i] > 0 ? "bg-teal-500" : "bg-slate-100"}`}
-                      style={{ height: `${Math.max(2, (trendValues[i] / trendMax) * 100)}%` }}
+                      style={{ height: `${(trendValues[i] / trendMax) * 100}%` }}
                     />
                   </div>
                   <span className="text-[10px] text-slate-400">{dayLabel(iso, locale)}</span>
