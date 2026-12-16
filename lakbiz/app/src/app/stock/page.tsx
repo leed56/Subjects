@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { ProductForm } from "@/components/product-form";
 import { StockCommandHeader } from "@/components/stock/stock-command-header";
 import { GroceryCategoryReview } from "@/components/stock/grocery-category-review";
+import { CatalogueIntegrityReview } from "@/components/stock/catalogue-integrity-review";
 import { ScanStockSheet } from "@/components/stock/scan-stock-sheet";
 import { ReceivingBasketSheet, readGrnDraftCount } from "@/components/stock/receiving-basket-sheet";
 import { useHardwareBarcodeScanner } from "@/hooks/use-hardware-barcode-scanner";
@@ -62,6 +63,7 @@ export default function StockPage() {
   // Create/edit drawer — form only exists in the DOM while open.
   const [formOpen, setFormOpen] = useState(false);
   const [categoryReviewOpen, setCategoryReviewOpen] = useState(false);
+  const [integrityReviewOpen, setIntegrityReviewOpen] = useState(false);
   const [scanStockOpen, setScanStockOpen] = useState(false);
   const [grnOpen, setGrnOpen] = useState(false);
   const [grnDraftCount, setGrnDraftCount] = useState(0);
@@ -531,6 +533,12 @@ export default function StockPage() {
                   {locale === "si" ? "කාණ්ඩ සමාලෝචනය" : locale === "ta" ? "வகை மதிப்பாய்வு" : "Review categories"}
                 </button>
               )}
+              {canWrite && (
+                <button type="button" onClick={() => setIntegrityReviewOpen(true)}
+                  className="inline-flex h-11 items-center rounded-xl border border-teal-200 bg-white px-4 text-sm font-semibold text-teal-800 shadow-sm hover:bg-teal-50">
+                  {locale === "si" ? "නාමාවලි දත්ත පරීක්ෂාව" : locale === "ta" ? "பட்டியல் தரவு ஆய்வு" : "Review catalogue"}
+                </button>
+              )}
               <button
                 type="button"
                 disabled={!canWrite}
@@ -573,6 +581,8 @@ export default function StockPage() {
         />
 
         <WriteDisabledHint className="mb-4" />
+        {canWrite && <CatalogueIntegrityReview open={integrityReviewOpen}
+          onClose={() => setIntegrityReviewOpen(false)} products={data.products} onEdit={openEdit} />}
         {org.sector === "grocery" && canWrite && (
           <GroceryCategoryReview open={categoryReviewOpen} onClose={() => setCategoryReviewOpen(false)}
             organizationId={org.id ?? null} products={data.products} onReview={reviewGroceryCategoryToCloud} />
