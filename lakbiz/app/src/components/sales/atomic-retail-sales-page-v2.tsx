@@ -52,11 +52,12 @@ import {
   groceryCategoryLabel,
   groceryProductLabel,
   groceryProductSearchText,
-  groceryQuantityLabel,
+  groceryProductQuantityLabel,
+  groceryProductUnitDescription,
   groceryUi,
-  groceryUnitLabel,
   type GroceryUiKey,
 } from "@/lib/grocery-localization";
+import { productSellingUnit } from "@/lib/product-units";
 import { PAYMENT_OPTIONS, paymentLabel } from "@/lib/i18n/payment";
 import { buildSaleInventoryAllocationLine } from "@/lib/inventory-sale-allocation";
 import {
@@ -1294,7 +1295,7 @@ export function AtomicRetailSalesPageV2() {
   };
 
   const addOne = (product: Product) => {
-    const unitRaw = String(product.customFields.unit ?? product.customFields.unitVariant ?? "").trim().toLowerCase();
+    const unitRaw = productSellingUnit(product).toLowerCase();
     const isLooseWeight = unitRaw === "kg" || unitRaw === "g";
     if (groceryPos && isLooseWeight && !(cart[product.id] > 0)) {
       setWeightDialogProduct(product);
@@ -2179,7 +2180,7 @@ export function AtomicRetailSalesPageV2() {
                         <>
                           {matches.map((product, idx) => {
                             const highlighted = idx === activeIdx;
-                            const unit = String(product.customFields.unit ?? product.customFields.unitVariant ?? "pcs");
+                            const unit = productSellingUnit(product);
                             return (
                               <button
                                 key={product.id}
@@ -2477,7 +2478,7 @@ export function AtomicRetailSalesPageV2() {
                         {index === 0 && <span className="shrink-0 rounded-full bg-emerald-50 px-1.5 py-0.5 text-[8px] font-black uppercase tracking-wide text-emerald-700">{locale === "si" ? "දැන් එක් කළා" : locale === "ta" ? "இப்போது சேர்க்கப்பட்டது" : "Just added"}</span>}
                       </div>
                       <p className="mt-0.5 truncate text-[10px] font-semibold text-slate-500">
-                        {groceryQuantityLabel(line.qty, line.product.customFields.unitVariant ?? line.product.customFields.unit, locale)}
+                        {groceryProductQuantityLabel(line.qty, line.product, locale)}
                       </p>
                     </div>
                     <p className="shrink-0 font-mono text-xs font-extrabold text-slate-900">{formatLkr(line.unitPrice * line.qty)}</p>
@@ -2848,7 +2849,7 @@ export function AtomicRetailSalesPageV2() {
                             <p className={`mt-1 text-xs font-medium text-slate-500 ${groceryPos ? "flex items-center justify-between gap-2" : ""}`}>
                               {groceryPos ? (
                                 <>
-                                  <span className="truncate">{groceryUnitLabel(product.customFields.unitVariant ?? product.customFields.unit ?? "1 unit", locale)}</span>
+                                  <span className="truncate">{groceryProductUnitDescription(product, locale)}</span>
                                   <span className={`shrink-0 text-[11px] font-bold ${product.stockQty <= (product.reorderLevel ?? 0) ? "text-amber-700" : "text-emerald-700"}`}>
                                     {product.stockQty} {grocery("inStock")}
                                   </span>
@@ -3151,6 +3152,12 @@ export function AtomicRetailSalesPageV2() {
                             </button>
                           )}
                         </div>
+
+                        {groceryPos && (
+                          <p className="mt-1 text-[11px] font-semibold text-slate-600">
+                            {groceryProductQuantityLabel(line.qty, line.product, locale)}
+                          </p>
+                        )}
 
                         {advancedRetail && (
                           <AdvancedSaleSelector
@@ -3918,7 +3925,6 @@ export function AtomicRetailSalesPageV2() {
               {lines.map((line) => {
                 const productName = groceryProductLabel(line.product, locale);
                 const editedName = nameOverrides[line.product.id] ?? line.product.name;
-                const unit = line.product.customFields.unitVariant ?? line.product.customFields.unit;
                 const maxQty = testMode ? Number.MAX_SAFE_INTEGER : line.product.stockQty;
                 const hasCatalogueDiff =
                   (nameOverrides[line.product.id] !== undefined && editedName.trim() !== line.product.name) ||
@@ -3950,7 +3956,7 @@ export function AtomicRetailSalesPageV2() {
                         )}
                         <div className="mt-1.5 flex items-center justify-between gap-2">
                           <span className="text-xs font-medium text-slate-500">
-                            {groceryQuantityLabel(line.qty, unit, locale)} · {formatLkr(line.unitPrice)}
+                            {groceryProductQuantityLabel(line.qty, line.product, locale)} · {formatLkr(line.unitPrice)}
                           </span>
                           <span className="font-mono text-sm font-extrabold text-slate-950">{formatLkr(line.unitPrice * line.qty)}</span>
                         </div>

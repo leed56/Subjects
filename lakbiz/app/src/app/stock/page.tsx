@@ -26,7 +26,7 @@ import {
   groceryCategoryLabel,
   groceryProductLabel,
   groceryProductSearchText,
-  groceryUnitLabel,
+  groceryProductUnitDescription,
 } from "@/lib/grocery-localization";
 import { formatProductFieldBadge } from "@/lib/sector-fields";
 import { useAppStore } from "@/lib/store/use-app-store";
@@ -410,7 +410,7 @@ export default function StockPage() {
       align: "right",
       render: (p) => {
         const unit = org.sector === "grocery"
-          ? groceryUnitLabel(p.customFields.unitVariant ?? p.customFields.unit, locale)
+          ? groceryProductUnitDescription(p, locale)
           : String(p.customFields.unit ?? "pcs");
         const low = p.reorderLevel != null && p.stockQty <= p.reorderLevel;
         return (

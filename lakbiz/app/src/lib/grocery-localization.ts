@@ -1,4 +1,5 @@
 import type { Locale } from "@/lib/i18n/translations";
+import { distinctPackageDescription, isMeasuredSellingUnit, productSellingUnit } from "@/lib/product-units";
 
 /**
  * Display-only localization for the LakBiz starter grocery catalogue.  The
@@ -121,6 +122,12 @@ const unitLabels: Record<string, Localized> = {
   L: { en: "L", si: "ලීටර්", ta: "லிட்டர்" },
   pcs: { en: "pieces", si: "කෑලි", ta: "துண்டுகள்" },
   pack: { en: "pack", si: "පැකට්ටුව", ta: "பொதி" },
+  g: { en: "g", si: "ග්‍රෑම්", ta: "கிராம்" },
+  ml: { en: "ml", si: "මිලිලීටර්", ta: "மில்லிலிட்டர்" },
+  bottle: { en: "bottle", si: "බෝතලය", ta: "பாட்டில்" },
+  tin: { en: "tin", si: "ටින් එක", ta: "தகரக் கலன்" },
+  box: { en: "box", si: "පෙට්ටිය", ta: "பெட்டி" },
+  bag: { en: "bag", si: "මල්ල", ta: "பை" },
 };
 
 export type GroceryUiKey =
@@ -388,6 +395,38 @@ export function groceryQuantityLabel(quantity: number, unitVariant: unknown, loc
   }
   if (quantity === 1 && source.startsWith("1 ")) return groceryUnitLabel(source, locale);
   return `${quantity} × ${groceryUnitLabel(source || "each", locale)}`;
+}
+
+/** Display the actual selling measure separately from a package description. */
+export function groceryProductQuantityLabel(
+  quantity: number,
+  product: { customFields?: Record<string, unknown> },
+  locale: Locale,
+): string {
+  const rawUnit = productSellingUnit(product);
+  const plural = locale === "en" && quantity !== 1
+    ? ({ bottle: "bottles", tin: "tins", box: "boxes", bag: "bags", pack: "packs", each: "pieces" } as Record<string, string>)[rawUnit] : undefined;
+  const unit = locale === "en" && quantity === 1 && rawUnit === "pcs"
+    ? "piece"
+    : plural || groceryUnitLabel(rawUnit, locale);
+  const description = isMeasuredSellingUnit(product) ? "" : distinctPackageDescription(product);
+  return `${quantity} ${unit}${description ? ` × ${groceryPackageLabel(description, locale)}` : ""}`;
+}
+
+function groceryPackageLabel(description: string, locale: Locale): string {
+  const measure = description.match(/^(\d+(?:\.\d+)?)\s*(g|kg|ml|l)$/i);
+  if (!measure) return groceryUnitLabel(description, locale);
+  const unit = measure[2].toLowerCase() === "l" ? "L" : measure[2].toLowerCase();
+  return `${measure[1]} ${groceryUnitLabel(unit, locale)}`;
+}
+
+export function groceryProductUnitDescription(
+  product: { customFields?: Record<string, unknown> },
+  locale: Locale,
+): string {
+  const unit = groceryUnitLabel(productSellingUnit(product), locale);
+  const description = isMeasuredSellingUnit(product) ? "" : distinctPackageDescription(product);
+  return `${unit}${description ? ` × ${groceryPackageLabel(description, locale)}` : ""}`;
 }
 
 /**
