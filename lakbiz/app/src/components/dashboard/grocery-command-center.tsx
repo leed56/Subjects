@@ -133,7 +133,7 @@ function SalesChart({ intel }: { intel: RetailDashboardIntelligence }) {
         </div>
       ) : <div className="flex h-48 items-end gap-2 rounded-2xl border border-slate-100 bg-gradient-to-b from-sky-50/65 to-white px-3 pb-6 pt-4">
         {intel.trend.map((point, index) => {
-          const height = point.revenue <= 0 ? 6 : Math.max(9, (point.revenue / max) * 100);
+          const height = point.revenue <= 0 ? 0 : (point.revenue / max) * 100;
           return (
             <div key={point.key} className="group relative flex h-full min-w-0 flex-1 items-end justify-center">
               <div className="absolute -top-7 z-10 hidden whitespace-nowrap rounded-lg bg-slate-950 px-2 py-1 text-[10px] font-semibold text-white shadow-lg group-hover:block">
@@ -165,14 +165,14 @@ function CategoryRing({ intel }: { intel: RetailDashboardIntelligence }) {
   }).join(", ");
   return (
     <Panel>
-      <PanelHeading title={text("categorySales")} hint={locale === "si" ? "වාර්තා කළ විකුණුම්වල කොටස" : locale === "ta" ? "பதிவான விற்பனையின் பங்கு" : "Share of recorded sales"} />
+      <PanelHeading title={text("categorySales")} hint={locale === "si" ? "වාර්තා කළ විකුණුම්වල කොටස" : locale === "ta" ? "பதிவான விற்பனையின் பங்கு" : "Share of item sales before bill discounts"} />
       <div className="grid gap-5 p-5 sm:grid-cols-[150px_minmax(0,1fr)] sm:items-center">
         <div className="relative mx-auto h-36 w-36 rounded-full" style={{ background: visible.length ? `conic-gradient(${stops})` : "#e2e8f0" }}>
           <div className="absolute inset-4 flex flex-col items-center justify-center rounded-full bg-white text-center shadow-inner">
             {visible.length ? (
               <>
-                <span className="text-xl font-bold tracking-[-0.05em] text-slate-950">{formatLkrCompact(intel.periodSales)}</span>
-                <span className="mt-1 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">{text("todaySales")}</span>
+                <span className="text-xl font-bold tracking-[-0.05em] text-slate-950">{formatLkrCompact(visible.reduce((sum, item) => sum + item.value, 0))}</span>
+                <span className="mt-1 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">{locale === "si" ? "භාණ්ඩ එකතුව" : locale === "ta" ? "பொருட்கள் மொத்தம்" : "Items total"}</span>
               </>
             ) : (
               <>
@@ -185,7 +185,7 @@ function CategoryRing({ intel }: { intel: RetailDashboardIntelligence }) {
         <div className="space-y-2.5">
           {visible.length === 0 ? <p className="text-sm text-slate-500">{text("salesWillAppear")}</p> : visible.map((item, index) => (
             <div key={item.category} className="flex items-center justify-between gap-3 text-xs">
-              <span className="flex min-w-0 items-center gap-2 font-semibold text-slate-700"><span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: palette[index] }} /> <span className="truncate">{groceryCategoryLabel(item.category, locale)}</span></span>
+              <span className="flex min-w-0 items-center gap-2 font-semibold text-slate-700"><span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: palette[index] }} /> <span className="break-words">{groceryCategoryLabel(item.category, locale)}</span></span>
               <span className="shrink-0 font-bold tabular-nums text-slate-500">{item.share.toFixed(0)}%</span>
             </div>
           ))}
@@ -295,7 +295,7 @@ function CheckoutStation({ intel, shopName }: { intel: RetailDashboardIntelligen
           </div>
           <div className="mt-4 grid grid-cols-2 gap-2 text-sm">
             <div className="rounded-xl border border-white bg-white/80 px-3 py-2.5"><p className="text-[10px] font-bold uppercase tracking-[0.08em] text-slate-500">{locale === "si" ? "අද බිල්පත්" : locale === "ta" ? "இன்றைய பில்கள்" : "Today’s bills"}</p><p className="mt-1 text-xl font-extrabold tabular-nums text-blue-700">{intel.todayTransactions}</p></div>
-            <div className="rounded-xl border border-white bg-white/80 px-3 py-2.5"><p className="text-[10px] font-bold uppercase tracking-[0.08em] text-slate-500">{text("averageBill")}</p><p className="mt-1 text-xl font-extrabold tabular-nums text-teal-700">{formatLkrCompact(intel.averageBasket)}</p></div>
+            <div className="rounded-xl border border-white bg-white/80 px-3 py-2.5"><p className="text-[10px] font-bold uppercase tracking-[0.08em] text-slate-500">{locale === "si" ? "අද සාමාන්‍ය බිල් අගය" : locale === "ta" ? "இன்றைய சராசரி பில்" : "Today’s average bill"}</p><p className="mt-1 text-xl font-extrabold tabular-nums text-teal-700">{formatLkrCompact(intel.todayTransactions ? intel.todaySales / intel.todayTransactions : 0)}</p></div>
           </div>
         </div>
         <Link href="/sales" className="mt-4 flex h-12 items-center justify-center gap-2 rounded-xl bg-teal-700 text-sm font-bold text-white  transition hover:brightness-110 active:scale-[0.99]"><CartIcon className="h-4.5 w-4.5" /> {locale === "si" ? "POS / බිල්පත් විවෘත කරන්න" : locale === "ta" ? "POS / பில்லிங்கைத் திற" : "Open POS / Billing"} <ChevronRightIcon className="h-4 w-4" /></Link>
