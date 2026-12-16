@@ -491,6 +491,7 @@ export default function StockPage() {
           shopName={data.business.name || org.name || "LakBiz"}
           itemCount={org.sector === "grocery" ? categoryProducts.length : data.products.length}
           activeCount={data.products.filter((p) => p.active).length}
+          totalCount={data.products.length}
           readyCount={data.products.filter((product) => product.active && product.stockQty > 0 && (org.sector !== "grocery" || product.sellPrice > 0)).length}
           lowStockCount={lowStock.length}
           outOfStockCount={outOfStockCount}
