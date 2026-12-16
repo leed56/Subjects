@@ -182,7 +182,8 @@ export default function StockPage() {
     ? searched
     : searched.filter((p) => p.condition === conditionFilter);
   const byActive = showInactive ? byCondition : byCondition.filter((p) => p.active);
-  const byCategory = categoryFilter === "all" ? byActive : byActive.filter((p) => p.category === categoryFilter);
+  const categoryKey = (p: Product) => org.sector === "grocery" ? groceryCategoryLabel(p.category, "en") : p.category || "Other";
+  const byCategory = categoryFilter === "all" ? byActive : byActive.filter((p) => categoryKey(p) === categoryFilter);
   const lowStock = getLowStockProducts(data.products);
   const lowStockIds = new Set(lowStock.map((p) => p.id));
   const isZeroPriced = (p: Product) => p.sellPrice <= 0 || (canSeeFinancials && p.buyPrice <= 0);
@@ -204,10 +205,10 @@ export default function StockPage() {
   const inventoryValue = data.products.reduce((sum, p) => sum + p.stockQty * p.buyPrice, 0);
   const sellValue = data.products.reduce((sum, p) => sum + p.stockQty * p.sellPrice, 0);
   const categoryProducts = data.products.filter((product) => showInactive || product.active);
-  const categoryCounts = [...new Set(categoryProducts.map((p) => p.category || "Other"))]
+  const categoryCounts = [...new Set(categoryProducts.map(categoryKey))]
     .map((name) => ({
       name,
-      count: categoryProducts.filter((p) => (p.category || "Other") === name).length,
+      count: categoryProducts.filter((p) => categoryKey(p) === name).length,
     }))
     .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
   const stockInProduct = stockInId ? data.products.find((p) => p.id === stockInId) : null;
