@@ -35,20 +35,6 @@ const RETAIL_LABELS: Record<string, Record<Locale, string>> = {
   "/settings/shop": { en: "Store management", si: "සාප්පු කළමනාකරණය", ta: "கடை நிர்வாகம்" },
 };
 
-const RETAIL_TONES: Record<string, string> = {
-  "/dashboard": "from-blue-500 to-indigo-600",
-  "/sales": "from-cyan-500 to-blue-600",
-  "/stock": "from-emerald-500 to-teal-600",
-  "/bills": "from-violet-500 to-fuchsia-600",
-  "/customers": "from-sky-500 to-blue-600",
-  "/reports": "from-amber-500 to-orange-500",
-  "/suppliers": "from-rose-500 to-pink-600",
-  "/returns": "from-fuchsia-500 to-violet-600",
-  "/expenses": "from-orange-500 to-amber-600",
-  "/vat": "from-indigo-500 to-violet-600",
-  "/settings/shop": "from-indigo-500 to-violet-600",
-};
-
 function fallbackLabel(item: NavItem, locale: Locale, t: (key: string) => string) {
   if (locale === "si" && item.labelSi) return item.labelSi;
   if (locale === "ta" && item.labelTa) return item.labelTa;
@@ -59,24 +45,23 @@ function fallbackLabel(item: NavItem, locale: Locale, t: (key: string) => string
 function GroceryNavLink({ item, active, locale, t }: { item: NavItem; active: boolean; locale: Locale; t: (key: string) => string }) {
   const Icon = NAV_ICON_BY_HREF[item.href] ?? SettingsIcon;
   const label = RETAIL_LABELS[item.href]?.[locale] ?? fallbackLabel(item, locale, t);
-  const tone = RETAIL_TONES[item.href] ?? "from-slate-500 to-slate-600";
 
   return (
     <Link
       href={item.href}
       aria-current={active ? "page" : undefined}
-      className={`group relative flex min-h-11 items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition-all duration-200 ${
+      className={`group relative flex min-h-11 items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-semibold transition-all duration-200 ${
         active
-          ? `bg-gradient-to-r ${tone} text-white shadow-[0_12px_26px_rgba(59,130,246,0.24)]`
+          ? "bg-teal-400/15 text-white ring-1 ring-inset ring-teal-300/25"
           : "text-slate-300 hover:bg-white/[0.07] hover:text-white"
       }`}
     >
-      {active && <span className="absolute inset-y-2 left-0 w-0.5 rounded-r-full bg-white/90" />}
-      <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition ${active ? "bg-white/16 text-white" : "bg-white/[0.045] text-slate-400 group-hover:bg-white/[0.1] group-hover:text-white"}`}>
+      {active && <span className="absolute inset-y-2 left-0 w-0.5 rounded-r-full bg-teal-300" />}
+      <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition ${active ? "bg-teal-400/15 text-teal-200" : "bg-white/[0.045] text-slate-400 group-hover:bg-white/[0.1] group-hover:text-white"}`}>
         <Icon className="h-[18px] w-[18px]" />
       </span>
-      <span className="min-w-0 flex-1 break-normal font-sinhala leading-5 [overflow-wrap:normal]">{label}</span>
-      {active && <span className="ml-auto h-1.5 w-1.5 shrink-0 rounded-full bg-white shadow-[0_0_0_3px_rgba(255,255,255,0.16)]" />}
+      <span className="min-w-0 flex-1 break-normal font-sinhala leading-5 [overflow-wrap:anywhere]">{label}</span>
+      {active && <span className="ml-auto h-1.5 w-1.5 shrink-0 rounded-full bg-teal-300" />}
     </Link>
   );
 }
@@ -106,16 +91,16 @@ export function GroceryRetailNavigation({
   const moreToolsLabel = locale === "si" ? "තවත් මෙවලම්" : locale === "ta" ? "மேலும் கருவிகள்" : "More tools";
 
   return (
-    <nav className="min-h-0 flex-1 overflow-y-auto px-3.5 py-5 [scrollbar-width:thin] [scrollbar-color:rgba(255,255,255,0.14)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-white/[0.14]" aria-label={navigationLabel}>
+    <nav className="min-h-0 flex-1 overflow-y-auto px-3 py-4 [scrollbar-width:thin] [scrollbar-color:rgba(255,255,255,0.14)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-white/[0.14]" aria-label={navigationLabel}>
       <p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-[0.18em] text-slate-500">{workspaceLabel}</p>
-      <div className="space-y-1.5">
+      <div className="space-y-1">
         {mainItems.map((item) => <GroceryNavLink key={item.href} item={item} active={activeHref === item.href} locale={locale} t={t} />)}
       </div>
 
       {moreItems.length > 0 && (
         <div className="mt-6 border-t border-white/[0.07] pt-5">
           <p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-[0.18em] text-slate-500">{moreToolsLabel}</p>
-          <div className="space-y-1.5">
+          <div className="space-y-1">
             {moreItems.map((item) => <GroceryNavLink key={item.href} item={item} active={activeHref === item.href} locale={locale} t={t} />)}
           </div>
         </div>
