@@ -28,7 +28,7 @@ function NavLink({ item, active, locale, t }: { item: NavItem; active: boolean; 
     <Link
       href={item.href}
       aria-current={active ? "page" : undefined}
-      className={`group flex min-h-10 items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${
+      className={`group flex min-h-10 items-center gap-2 rounded-lg px-2 py-1.5 text-sm font-medium transition ${
         active
           ? "bg-teal-400/15 text-white ring-1 ring-inset ring-teal-300/15"
           : "text-slate-300 hover:bg-white/[0.06] hover:text-white"
@@ -68,7 +68,7 @@ export function Sidebar() {
     .sort((a, b) => b.href.length - a.href.length)[0]?.href;
 
   return (
-    <aside className={`sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-white/[0.06] lg:flex ${collapsed ? "w-[72px]" : org.sector === "grocery" ? "w-[220px]" : "w-64"} ${org.sector === "grocery" ? "bg-[#0b1729]" : "bg-[#08111f]"}`}>
+    <aside className={`sticky top-0 hidden h-dvh self-start shrink-0 flex-col border-r border-white/[0.06] lg:flex ${collapsed ? "w-[72px]" : org.sector === "grocery" ? "w-[220px]" : "w-64"} ${org.sector === "grocery" ? "bg-[#0b1729]" : "bg-[#08111f]"}`}>
       <div className={collapsed ? "flex shrink-0 flex-col items-center gap-2 border-b border-white/[0.06] py-3" : `flex shrink-0 items-center gap-2 border-b border-white/[0.06] ${org.sector === "grocery" ? "h-[72px] px-3.5" : "h-20 px-5"}`}>
         <Link href={isPlatformAdmin ? "/admin" : "/dashboard"} aria-label="LakBiz" className="flex min-w-0 flex-1 items-center gap-3">
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-teal-600 text-sm font-bold text-white">L</span>
@@ -102,10 +102,10 @@ export function Sidebar() {
         )}
       </div>
 
-      <button type="button" onClick={toggleSidebar} aria-expanded={!collapsed} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} title={collapsed ? "Expand sidebar" : "Collapse sidebar"} className="mx-3 mt-2 flex min-h-9 shrink-0 items-center justify-center rounded-lg text-slate-300 hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-teal-400">
-        <span aria-hidden="true">{collapsed ? "»" : "«"}</span>
+      <button type="button" onClick={toggleSidebar} aria-expanded={!collapsed} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} title={collapsed ? "Expand sidebar" : "Collapse sidebar"} className="mx-3 mt-1 flex min-h-8 shrink-0 items-center justify-center rounded-lg text-slate-300 hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-teal-400">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-5 w-5"><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16" /><path d={collapsed ? "m13 9 3 3-3 3" : "m16 9-3 3 3 3"} /></svg>
       </button>
-      <div className={collapsed ? "shrink-0 px-3 pt-2 [&>button]:w-full [&>button]:justify-center [&>button>span]:sr-only [&>button>kbd]:hidden" : "shrink-0 px-3.5 pt-3.5"}>
+      <div className={collapsed ? "shrink-0 px-3 pt-2 [&>button]:w-full [&>button]:justify-center [&>button>span]:sr-only [&>button>kbd]:hidden" : "shrink-0 px-3 pt-1"}>
         <GlobalSearch />
       </div>
 
@@ -130,7 +130,7 @@ export function Sidebar() {
         <GroceryRetailNavigation items={allItems} activeHref={activeHref} locale={locale} t={t} />
       ) : (
       <nav
-        className="min-h-0 flex-1 overflow-y-auto px-3.5 py-5 [scrollbar-width:thin] [scrollbar-color:rgba(255,255,255,0.14)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-white/[0.14]"
+        className="min-h-0 flex-1 overflow-y-auto px-3 py-3 [scrollbar-width:thin] [scrollbar-color:rgba(255,255,255,0.14)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-white/[0.14]"
         aria-label="Primary"
       >
         {sections.map((section, i) => (
@@ -159,14 +159,14 @@ export function Sidebar() {
       </nav>
       )}
 
-      <div className={collapsed ? "shrink-0 border-t border-white/[0.06] p-2 [&>div>button]:justify-center [&>div>button]:px-0 [&>div>button>span:nth-child(2)]:hidden [&>div>button>svg]:hidden [&>div>section]:right-auto [&>div>section]:w-64" : "shrink-0 border-t border-white/[0.06] p-3.5"}>
+      <div className={collapsed ? "shrink-0 border-t border-white/[0.06] p-2 [&>div>button]:justify-center [&>div>button]:px-0 [&>div>button>span:nth-child(2)]:hidden [&>div>button>svg]:hidden [&>div>section]:right-auto [&>div>section]:w-64" : "shrink-0 border-t border-white/[0.06] p-2.5"}>
         <WorkspaceProfileMenu />
         {/* Desktop had no language control at all before this — only the
             mobile top bar could switch locale. Cycles si → en → ta → si. */}
         <button
           type="button"
           onClick={() => setLocale(nextLocale(locale))}
-          className="mt-2.5 flex min-h-10 w-full items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium text-slate-300 transition hover:bg-white/[0.06] hover:text-white"
+          className="mt-1 flex min-h-9 w-full items-center justify-between rounded-lg px-2 py-1.5 text-sm font-medium text-slate-300 transition hover:bg-white/[0.06] hover:text-white"
         >
           <span>{collapsed ? locale.toUpperCase() : LOCALE_NAMES[locale]}</span>
           <span className={collapsed ? "sr-only" : "text-xs font-semibold text-teal-300/80"}>{LOCALE_NAMES[nextLocale(locale)]} →</span>
