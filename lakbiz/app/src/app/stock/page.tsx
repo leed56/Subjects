@@ -489,12 +489,13 @@ export default function StockPage() {
         <StockCommandHeader
           sector={org.sector}
           shopName={data.business.name || org.name || "LakBiz"}
-          itemCount={data.products.length}
+          itemCount={org.sector === "grocery" ? categoryProducts.length : data.products.length}
+          activeCount={data.products.filter((p) => p.active).length}
           readyCount={data.products.filter((product) => product.active && product.stockQty > 0 && (org.sector !== "grocery" || product.sellPrice > 0)).length}
           lowStockCount={lowStock.length}
           outOfStockCount={outOfStockCount}
-          costValue={inventoryValue}
-          sellValue={sellValue}
+          costValue={org.sector === "grocery" ? data.products.filter((p) => p.active).reduce((sum, p) => sum + p.stockQty * p.buyPrice, 0) : inventoryValue}
+          sellValue={org.sector === "grocery" ? data.products.filter((p) => p.active).reduce((sum, p) => sum + p.stockQty * p.sellPrice, 0) : sellValue}
           canSeeFinancials={canSeeFinancials}
           filteredCount={products.length}
           categories={categoryCounts}
