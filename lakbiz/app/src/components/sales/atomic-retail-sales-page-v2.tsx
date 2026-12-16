@@ -2104,12 +2104,12 @@ export function AtomicRetailSalesPageV2() {
     <AppShell>
       <ProMain className={groceryPos ? "max-w-none py-2.5 sm:py-3 lg:py-3 lg:pl-4 lg:pr-[416px]" : ""}>
         {groceryPos ? (
-          <section className="relative z-20 overflow-visible rounded-2xl border border-blue-100 bg-[radial-gradient(circle_at_92%_16%,rgba(129,140,248,0.20),transparent_28%),radial-gradient(circle_at_8%_100%,rgba(16,185,129,0.14),transparent_25%),linear-gradient(115deg,#f8fbff_0%,#edf5ff_56%,#faf5ff_100%)] p-3 shadow-[0_12px_32px_rgba(59,130,246,0.08)] sm:p-3.5">
+          <section className="relative z-20 overflow-visible rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:p-3.5">
             <div className="flex flex-col gap-3 2xl:flex-row 2xl:items-center">
               <div className="flex min-w-0 flex-1 gap-2">
               <div className="relative min-w-0 flex-1">
                 <label className="relative block min-w-0 flex-1">
-                  <span className="pointer-events-none absolute inset-y-0 left-4 flex items-center text-lg text-blue-500">⌕</span>
+                  <span className="pointer-events-none absolute inset-y-0 left-4 flex items-center text-lg text-slate-500">⌕</span>
                   <input
                     id="grocery-pos-search"
                     type="search"
@@ -2158,7 +2158,7 @@ export function AtomicRetailSalesPageV2() {
                       }
                     }}
                     placeholder={grocery("searchPlaceholder")}
-                    className="h-12 w-full rounded-2xl border border-white/80 bg-white/90 pl-11 pr-4 text-sm font-semibold text-slate-900 shadow-[0_8px_24px_rgba(37,99,235,0.09)] outline-none transition placeholder:text-slate-400 focus:border-blue-400 focus:ring-4 focus:ring-blue-100"
+                    className="h-12 w-full rounded-xl border border-slate-300 bg-white pl-11 pr-4 text-sm font-semibold text-slate-900 outline-none transition placeholder:text-slate-500 focus:border-teal-600 focus:ring-2 focus:ring-teal-100"
                   />
                 </label>
 
@@ -2169,7 +2169,7 @@ export function AtomicRetailSalesPageV2() {
                     <div
                       role="listbox"
                       aria-label="Instant search results"
-                      className="absolute left-0 right-0 top-[calc(100%+6px)] z-50 max-h-80 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-1.5 shadow-[0_20px_50px_rgba(15,23,42,0.18)]"
+                      className="absolute left-0 right-0 top-[calc(100%+6px)] z-50 max-h-80 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg"
                     >
                       {matches.length === 0 ? (
                         <p className="px-3 py-2.5 text-xs font-semibold text-slate-500">
@@ -2245,7 +2245,7 @@ export function AtomicRetailSalesPageV2() {
                     setBarcodeScannerOpen(true);
                   }
                 }}
-                className={`inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-2xl border px-3 text-xs font-bold transition focus:outline-none focus:ring-4 focus:ring-emerald-100 ${
+                className={`inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-xl border px-3 text-xs font-bold transition focus:outline-none focus:ring-4 focus:ring-emerald-100 ${
                   lastHardwareScan
                     ? "border-emerald-500 bg-emerald-600 text-white shadow-sm"
                     : "border-emerald-200 bg-emerald-50 text-emerald-800 hover:border-emerald-300 hover:bg-emerald-100"
@@ -2285,34 +2285,34 @@ export function AtomicRetailSalesPageV2() {
                 )}
               </button>
               </div>
-              <div className="grid grid-cols-2 gap-2 lg:grid-cols-5">
-                <button type="button" onClick={() => void startNewGroceryBill()} disabled={draftSaving} className="inline-flex min-h-12 min-w-0 items-center justify-center gap-1 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 px-2 py-2 text-center text-[11px] font-bold leading-tight text-white shadow-[0_10px_20px_rgba(16,185,129,0.22)] transition hover:brightness-105 disabled:cursor-wait disabled:opacity-60"><span aria-hidden="true" className="shrink-0 text-base">＋</span><span>{grocery("newBill")}</span></button>
-                <button type="button" onClick={toggleGroceryTestMode} disabled={!canWrite || !testModeReady} aria-pressed={testMode} className={`inline-flex min-h-12 min-w-0 items-center justify-center rounded-2xl border px-2 py-2 text-center text-[11px] font-bold leading-tight transition disabled:cursor-not-allowed disabled:opacity-50 ${testMode ? "border-amber-300 bg-amber-100 text-amber-900 hover:bg-amber-200" : "border-amber-200 bg-white/75 text-amber-800 hover:bg-amber-50"}`}>{testMode ? testCopy.toggleOff : testCopy.toggleOn}</button>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
+                <button type="button" onClick={() => void startNewGroceryBill()} disabled={draftSaving} className="inline-flex min-h-12 min-w-0 items-center justify-center gap-1 rounded-xl bg-teal-700 px-2 py-2 text-center text-xs font-semibold leading-tight text-white transition hover:bg-teal-800 disabled:cursor-wait disabled:opacity-60"><span aria-hidden="true" className="shrink-0 text-base">＋</span><span>{grocery("newBill")}</span></button>
+                <button type="button" onClick={toggleGroceryTestMode} disabled={!canWrite || !testModeReady} aria-pressed={testMode} className={`inline-flex min-h-12 min-w-0 items-center justify-center rounded-xl border px-2 py-2 text-center text-xs font-semibold leading-tight transition disabled:cursor-not-allowed disabled:opacity-50 ${testMode ? "border-amber-300 bg-amber-100 text-amber-900 hover:bg-amber-200" : "border-amber-200 bg-white text-amber-800 hover:bg-amber-50"}`}>{testMode ? testCopy.toggleOff : testCopy.toggleOn}</button>
                 {!testMode && (
                   <button
                     type="button"
                     onClick={() => holdAndServeNextCustomer()}
                     disabled={lines.length === 0 || !canWrite}
                     title={lines.length === 0 ? (locale === "si" ? "සුරැකීමට පෙර බිල්පතට භාණ්ඩ එක් කරන්න" : locale === "ta" ? "சேமிப்பதற்கு முன் பொருட்களை சேர்க்கவும்" : "Add products before holding a bill") : "F4"}
-                    className="inline-flex min-h-12 min-w-0 items-center justify-center gap-1 rounded-2xl border border-amber-200 bg-amber-50/90 px-2 py-2 text-center text-[11px] font-bold leading-tight text-amber-900 transition hover:border-amber-300 hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-50"
+                    className="inline-flex min-h-12 min-w-0 items-center justify-center gap-1 rounded-xl border border-amber-200 bg-amber-50/90 px-2 py-2 text-center text-xs font-semibold leading-tight text-amber-900 transition hover:border-amber-300 hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <span aria-hidden="true" className="shrink-0">⏸</span>
                     <span>{locale === "si" ? "රඳවා ඊළඟට" : locale === "ta" ? "நிறுத்தி அடுத்து" : "Hold & Next"}</span>
                   </button>
                 )}
                 {!testMode && (
-                  <button type="button" onClick={() => void openHeldBills()} disabled={draftSaving || !canWrite} className="inline-flex min-h-12 min-w-0 items-center justify-center rounded-2xl border border-slate-200 bg-white/90 px-2 py-2 text-center text-[11px] font-bold leading-tight text-slate-700 transition hover:border-blue-200 hover:bg-white disabled:cursor-not-allowed disabled:opacity-50">{grocery("recallBill")}</button>
+                  <button type="button" onClick={() => void openHeldBills()} disabled={draftSaving || !canWrite} className="inline-flex min-h-12 min-w-0 items-center justify-center rounded-xl border border-slate-200 bg-white px-2 py-2 text-center text-xs font-semibold leading-tight text-slate-700 transition hover:border-blue-200 hover:bg-white disabled:cursor-not-allowed disabled:opacity-50">{grocery("recallBill")}</button>
                 )}
                 <details className="relative min-w-0">
                   <summary
                     aria-label={locale === "si" ? "තවත් මෙවලම්" : locale === "ta" ? "மேலும் கருவிகள்" : "More tools"}
                     title={locale === "si" ? "තවත් මෙවලම්" : locale === "ta" ? "மேலும் கருவிகள்" : "More tools"}
-                    className="flex min-h-12 w-full cursor-pointer list-none items-center justify-center gap-1 rounded-2xl border border-slate-200 bg-white/90 px-2 py-2 text-center text-[11px] font-bold leading-tight text-slate-700 transition hover:border-teal-200 hover:bg-white [&::-webkit-details-marker]:hidden"
+                    className="flex min-h-12 w-full cursor-pointer list-none items-center justify-center gap-1 rounded-xl border border-slate-200 bg-white px-2 py-2 text-center text-xs font-semibold leading-tight text-slate-700 transition hover:border-teal-200 hover:bg-white [&::-webkit-details-marker]:hidden"
                   >
                     <span aria-hidden="true" className="shrink-0 text-lg leading-none">⋯</span>
                     <span>{locale === "si" ? "තවත්" : locale === "ta" ? "மேலும்" : "More"}</span>
                   </summary>
-                  <div className="absolute right-0 top-full z-40 mt-2 flex w-56 flex-col gap-1 rounded-2xl border border-slate-200 bg-white p-2 shadow-xl">
+                  <div className="absolute right-0 top-full z-40 mt-2 flex w-56 flex-col gap-1 rounded-xl border border-slate-200 bg-white p-2 shadow-xl">
                     {testMode && (
                       <button
                         type="button"
