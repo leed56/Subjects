@@ -193,6 +193,7 @@ export type AppStoreValue = {
   saveProductToCloud: (
     input: ProductInput,
     existingId?: string,
+    creationIds?: { productId: string; openingLogId: string },
   ) => Promise<{ ok: boolean; error?: string }>;
   reviewGroceryCategoryToCloud: (
     suggestion: CategorySuggestion,
@@ -368,11 +369,14 @@ const CLOUD_POLL_MS = 60_000;
 function normalizeProductForShop(
   input: ProductInput,
   shopSector: SectorId,
+  originalCategory?: string,
 ): ProductInput {
   return {
     ...input,
     sectorId: shopSector,
-    category: normalizeProductCategory(shopSector, input.category),
+    category: input.category === originalCategory
+      ? input.category
+      : normalizeProductCategory(shopSector, input.category),
   };
 }
 
@@ -1104,6 +1108,7 @@ function useAppStoreState(): AppStoreValue {
     async (
       input: ProductInput,
       existingId?: string,
+      creationIds?: { productId: string; openingLogId: string },
     ): Promise<{ ok: boolean; error?: string }> => {
       if (!data) return { ok: false, error: "Not ready" };
       if (syncConflict) return { ok: false, error: "Sync conflict — resolve it first." };
@@ -1111,8 +1116,9 @@ function useAppStoreState(): AppStoreValue {
       if (!isOnline && !can("offline")) return { ok: false, error: "Offline" };
 
       const shopSector = parseSectorId(org.sector);
+      const originalCategory = existingId ? data.products.find((product) => product.id === existingId)?.category : undefined;
       let normalized = org.isAuthenticated
-        ? normalizeProductForShop(input, shopSector)
+        ? normalizeProductForShop(input, shopSector, originalCategory)
         : input;
       if (existingId && !canSeeFinancials) {
         const existing = data.products.find((p) => p.id === existingId);
@@ -1135,19 +1141,18 @@ function useAppStoreState(): AppStoreValue {
           return { ok: false, error: "Product limit reached" };
         }
         const prevLogIds = new Set(data.stockLogs.map((log) => log.id));
-        next = addProduct(data, normalized);
+        next = addProduct(data, normalized, creationIds);
         productId = next.products[0].id;
         newStockLogIds = next.stockLogs
           .filter((log) => !prevLogIds.has(log.id))
           .map((log) => log.id);
       }
 
-      setData(next);
-      latestDataRef.current = next;
-      saveAppData(next, org.id);
-
-      if (!isOnline) {
-        if (org.id) {
+      if (!isOnline || !org.isAuthenticated) {
+        setData(next);
+        latestDataRef.current = next;
+        saveAppData(next, org.id);
+        if (org.id && !isOnline) {
           bumpOfflinePendingChange(org.id);
           refreshOfflinePendingState(org.id);
         }
@@ -1163,15 +1168,24 @@ function useAppStoreState(): AppStoreValue {
         stockLogIds: newStockLogIds,
       });
       if (err) {
-        setCloudSyncError(err);
-        touchOfflinePending(org.id);
-        refreshOfflinePendingState(org.id);
-        scheduleCloudPush(next);
         return { ok: false, error: err };
       }
 
+      const current = latestDataRef.current ?? data;
+      const savedProduct = next.products.find((p) => p.id === productId);
+      const savedLogs = next.stockLogs.filter((log) => newStockLogIds.includes(log.id));
+      const merged = {
+        ...current,
+        products: savedProduct
+          ? [savedProduct, ...current.products.filter((p) => p.id !== productId)]
+          : current.products,
+        stockLogs: [...savedLogs, ...current.stockLogs.filter((log) => !newStockLogIds.includes(log.id))],
+      };
+      setData(merged);
+      latestDataRef.current = merged;
+      saveAppData(merged, org.id);
       setCloudSyncError(null);
-      scheduleCloudPush(next);
+      scheduleCloudPush(merged);
       return { ok: true };
     },
     [

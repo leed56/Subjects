@@ -19,7 +19,7 @@ import { FormField, TextInput } from "@/components/ui/form";
 import { DataTable, type DataTableColumn } from "@/components/ui/table";
 import { useToast } from "@/components/ui/toast";
 import { StockIcon, PlusIcon } from "@/components/ui/icons";
-import { formatLkr } from "@/lib/format";
+import { formatLkr, newId } from "@/lib/format";
 import { exportStockCsv } from "@/lib/export";
 import { useLocale } from "@/lib/i18n/locale-provider";
 import {
@@ -67,6 +67,7 @@ export default function StockPage() {
   const [grnDraftCount, setGrnDraftCount] = useState(0);
   const [hardwareScanCode, setHardwareScanCode] = useState<string | null>(null);
   const [editing, setEditing] = useState<Product | null>(null);
+  const createIdsRef = useRef<{ productId: string; openingLogId: string } | undefined>(undefined);
   const [saving, setSaving] = useState(false);
 
   // Stock in / out dialogs
@@ -227,6 +228,7 @@ export default function StockPage() {
   const returnQtyNumber = Number(returnQty) || 0;
 
   const openCreate = () => {
+    createIdsRef.current = { productId: newId(), openingLogId: newId() };
     setEditing(null);
     setFormOpen(true);
   };
@@ -690,6 +692,7 @@ export default function StockPage() {
           {formOpen && (editing ? (
             <ProductForm
               initial={editing}
+              products={data.products}
               lockedSectorId={org.isAuthenticated ? org.sector : undefined}
               defaultSectorId={org.sector}
               submitLabel={saving ? t("common.saving") : t("common.update")}
@@ -708,6 +711,7 @@ export default function StockPage() {
             />
           ) : (
             <ProductForm
+              products={data.products}
               lockedSectorId={org.isAuthenticated ? org.sector : undefined}
               defaultSectorId={org.sector}
               submitLabel={saving ? t("common.saving") : undefined}
@@ -720,7 +724,7 @@ export default function StockPage() {
                   return;
                 }
                 setSaving(true);
-                const result = await saveProductToCloud(input);
+                const result = await saveProductToCloud(input, undefined, createIdsRef.current);
                 setSaving(false);
                 if (!result.ok) {
                   toast({ tone: "error", title: t("common.save_failed"), description: result.error });

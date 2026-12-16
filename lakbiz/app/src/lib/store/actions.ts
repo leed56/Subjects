@@ -60,9 +60,13 @@ import type {
   VehicleRecord,
 } from "./types";
 
-export function addProduct(data: AppData, input: ProductInput): AppData {
+export function addProduct(
+  data: AppData,
+  input: ProductInput,
+  creationIds?: { productId: string; openingLogId: string },
+): AppData {
   const product: Product = {
-    id: newId(),
+    id: creationIds?.productId ?? newId(),
     name: input.name.trim(),
     sku: input.sku?.trim() || undefined,
     category: input.category.trim(),
@@ -86,7 +90,7 @@ export function addProduct(data: AppData, input: ProductInput): AppData {
   const stockLogs: StockLog[] = [...data.stockLogs];
   if (input.stockQty > 0) {
     stockLogs.unshift({
-      id: newId(),
+      id: creationIds?.openingLogId ?? newId(),
       productId: product.id,
       productName: product.name,
       type: "in",

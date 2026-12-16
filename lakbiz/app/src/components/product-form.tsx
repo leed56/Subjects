@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Product, SectorId } from "@/lib/types";
 import { sectors, defaultCategoryForSector, categoriesForSector } from "@/lib/sectors";
 import {
@@ -13,6 +13,11 @@ import { ProductReferenceCombobox } from "@/components/product-reference-combobo
 import { BarcodeCameraScanner } from "@/components/product/barcode-camera-scanner";
 import { useSubscription } from "@/lib/subscription/subscription-provider";
 import type { ProductInput } from "@/lib/store/types";
+import { groceryCategoryLabel } from "@/lib/grocery-localization";
+import {
+  possibleProductNameMatches, productMargin, validateProductDraft,
+  type ProductError, type ProductField,
+} from "@/lib/product-form-validation";
 
 function unitsForSector(sectorId: SectorId): string[] {
   if (sectorId === "pharmacy") {
@@ -34,7 +39,7 @@ type FormState = ProductInput & {
 const emptyForm = (sectorId: SectorId = "grocery"): FormState => ({
   name: "",
   sku: "",
-  category: defaultCategoryForSector(sectorId),
+  category: sectorId === "grocery" ? "" : defaultCategoryForSector(sectorId),
   sectorId,
   condition: "new",
   buyPrice: 0,
@@ -51,10 +56,11 @@ const emptyForm = (sectorId: SectorId = "grocery"): FormState => ({
 
 interface ProductFormProps {
   initial?: Product;
+  products?: Product[];
   defaultSectorId?: SectorId;
   /** When set (provisioned shop), sector template and categories are fixed to this shop type. */
   lockedSectorId?: SectorId;
-  onSubmit: (input: ProductInput) => void;
+  onSubmit: (input: ProductInput) => void | Promise<void>;
   onCancel?: () => void;
   submitLabel?: string;
 }
@@ -67,6 +73,7 @@ const sectionClass =
 
 export function ProductForm({
   initial,
+  products = [],
   defaultSectorId = "grocery",
   lockedSectorId,
   onSubmit,
@@ -84,9 +91,7 @@ export function ProductForm({
       return {
         name: initial.name,
         sku: initial.sku ?? "",
-        category: categoriesForSector(sectorId).includes(initial.category)
-          ? initial.category
-          : defaultCategoryForSector(sectorId),
+        category: initial.category,
         sectorId,
         condition: initial.condition ?? "new",
         buyPrice: initial.buyPrice,
@@ -101,7 +106,11 @@ export function ProductForm({
     }
     return emptyForm(shopSectorId);
   });
-  const [validationError, setValidationError] = useState("");
+  const [attempted, setAttempted] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState(false);
+  const submittingRef = useRef(false);
+  const [categorySearch, setCategorySearch] = useState("");
   const units = useMemo(
     () => Array.from(new Set([
       ...unitsForSector(lockedSectorId ?? form.sectorId),
@@ -116,10 +125,7 @@ export function ProductForm({
     if (initial) return;
     const sectorId = lockedSectorId ?? defaultSectorId;
     setForm((current) => {
-      if (
-        current.sectorId === sectorId &&
-        categoriesForSector(sectorId).includes(current.category)
-      ) {
+      if (current.sectorId === sectorId) {
         return current;
       }
       return emptyForm(sectorId);
@@ -127,7 +133,8 @@ export function ProductForm({
   }, [initial, lockedSectorId, defaultSectorId]);
 
   const categories = useMemo(
-    () => categoriesForSector(lockedSectorId ?? form.sectorId),
+    () => categoriesForSector(lockedSectorId ?? form.sectorId).filter((category) =>
+      (lockedSectorId ?? form.sectorId) !== "grocery" || category !== defaultCategoryForSector("grocery")),
     [lockedSectorId, form.sectorId],
   );
   const sectorFields = useMemo(() => sectorFormFields(form.sectorId), [form.sectorId]);
@@ -143,36 +150,70 @@ export function ProductForm({
     setForm((f) => ({
       ...f,
       sectorId,
-      category: defaultCategoryForSector(sectorId),
+      category: sectorId === "grocery" ? "" : defaultCategoryForSector(sectorId),
       condition: "new",
       sectorCustom: Object.fromEntries(
         Object.entries(emptyCustomFieldsForSector(sectorId)).map(([k, v]) => [k, String(v)]),
       ),
     }));
+    setCategorySearch("");
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const draft: ProductInput = { ...form, sectorId: effectiveSectorId, customFields: form.sectorCustom };
+  const errors = validateProductDraft(draft, products, initial?.id, initial?.category);
+  const matches = possibleProductNameMatches(form.name, products, initial?.id);
+  const margin = canSeeFinancials ? productMargin(form.buyPrice, form.sellPrice) : null;
+  const invalidCustomFields = sectorFields.filter((field) => field.type === "number" &&
+    form.sectorCustom[field.key] !== "" && (!Number.isFinite(Number(form.sectorCustom[field.key])) || Number(form.sectorCustom[field.key]) < 0));
+  const errorText: Record<ProductError, string> = locale === "si" ? {
+    required: "මෙම අගය අවශ්‍යයි.", invalidCategory: "ලැයිස්තුවෙන් කාණ්ඩයක් තෝරන්න.",
+    nonNegative: "ශුන්‍ය හෝ ඊට වැඩි අගයක් ඇතුළත් කරන්න.", sellingPrice: "විකුණුම් මිල ශුන්‍යයට වඩා වැඩි විය යුතුය.",
+    duplicateSku: "මෙම SKU වෙනත් භාණ්ඩයකට අයත්ය.", duplicateBarcode: "මෙම බාර්කෝඩ් වෙනත් භාණ්ඩයකට අයත්ය.",
+  } : locale === "ta" ? {
+    required: "இந்த மதிப்பு தேவை.", invalidCategory: "பட்டியலிலிருந்து ஒரு வகையைத் தேர்ந்தெடுக்கவும்.",
+    nonNegative: "பூஜ்ஜியம் அல்லது அதற்கு மேற்பட்ட மதிப்பை உள்ளிடவும்.", sellingPrice: "விற்பனை விலை பூஜ்ஜியத்தை விட அதிகமாக இருக்க வேண்டும்.",
+    duplicateSku: "இந்த SKU வேறு பொருளுக்குச் சொந்தமானது.", duplicateBarcode: "இந்தப் பட்டைக் குறியீடு வேறு பொருளுக்குச் சொந்தமானது.",
+  } : {
+    required: "This field is required.", invalidCategory: "Choose a category from the list.",
+    nonNegative: "Enter zero or a positive number.", sellingPrice: "An active grocery item needs a selling price above zero.",
+    duplicateSku: "This SKU belongs to another product.", duplicateBarcode: "This barcode belongs to another product.",
+  };
+  const fieldError = (field: ProductField) => {
+    const error = errors[field];
+    return error && (attempted || error === "duplicateSku" || error === "duplicateBarcode")
+      ? <span role="alert" className="mt-1 block text-xs font-semibold text-rose-700">{errorText[error]}</span> : null;
+  };
+  const categoryLabel = (category: string) => effectiveSectorId === "grocery" ? groceryCategoryLabel(category, locale) : category;
+  const filteredCategories = categories.filter((category) =>
+    category === form.category || [category, categoryLabel(category)].some((label) => label.toLowerCase().includes(categorySearch.trim().toLowerCase())));
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form.name.trim()) return;
+    if (submittingRef.current) return;
+    setAttempted(true);
+    setSubmitError(false);
+    if (Object.keys(errors).length || invalidCustomFields.length) return;
     const sectorId = lockedSectorId ?? form.sectorId;
-    if (sectorId === "grocery" && form.active && (!Number.isFinite(form.sellPrice) || form.sellPrice <= 0)) {
-      setValidationError(locale === "si" ? "සක්‍රීය භාණ්ඩයකට ධන විකුණුම් මිලක් අවශ්‍යයි." : locale === "ta" ? "செயலில் உள்ள பொருளுக்கு பூஜ்ஜியத்தை விட அதிக விற்பனை விலை தேவை." : "An active grocery product needs a selling price above zero.");
-      return;
-    }
-    setValidationError("");
     const { sectorCustom, ...rest } = form;
-    onSubmit({
+    submittingRef.current = true;
+    setSubmitting(true);
+    try {
+      await onSubmit({
       ...rest,
+      name: rest.name.trim(),
+      sku: rest.sku?.trim(),
       sectorId,
-      category: categoriesForSector(sectorId).includes(rest.category)
-        ? rest.category
-        : defaultCategoryForSector(sectorId),
+      category: rest.category,
       // Condition is meaningful for resale/asset sectors, not normal pharmacy
       // or grocery catalogue items. Keep the persisted invariant as `new`.
       condition: sectorId === "pharmacy" || sectorId === "grocery" ? "new" : rest.condition,
       customFields: sectorCustom,
-    });
-    if (!initial) setForm(emptyForm(shopSectorId));
+      });
+    } catch {
+      setSubmitError(true);
+    } finally {
+      submittingRef.current = false;
+      setSubmitting(false);
+    }
   };
 
   const saveLabel = submitLabel ?? t("stock.save_item");
@@ -197,7 +238,7 @@ export function ProductForm({
       : "Scan once for each product and pack size.";
 
   return (
-    <form data-product-form="true" onSubmit={handleSubmit} className="space-y-5 pb-24">
+    <form data-product-form="true" onSubmit={handleSubmit} noValidate className="space-y-5 pb-24">
       <section className={sectionClass}>
         <div className="mb-5 flex items-start justify-between gap-4">
           <div>
@@ -255,18 +296,36 @@ export function ProductForm({
               />
             </label>
           )}
+          {fieldError("name")}
+          {matches.length > 0 && (
+            <p role="status" className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900 sm:col-span-2">
+              {locale === "si" ? "මෙම නම ඇති භාණ්ඩයක් දැනටමත් ඇත. වෙනස් ප්‍රභේදයක් නම් ඉදිරියට යා හැක." :
+                locale === "ta" ? "இதே பெயரில் பொருள் உள்ளது. வேறு வகையாக இருந்தால் தொடரலாம்." :
+                  "An item with this name already exists. Continue only if this is a distinct variant."}
+              {" "}{matches.slice(0, 3).map((p) => p.name).join(", ")}
+            </p>
+          )}
 
           <label className="block">
             <span className={fieldLabel}>{t("stock.sku")}</span>
             <input value={form.sku} onChange={(e) => set("sku", e.target.value)} className={inputClass} />
+            {fieldError("sku")}
           </label>
 
-          <label className="block">
-            <span className={fieldLabel}>{t("stock.category")}</span>
-            <select value={form.category} onChange={(e) => set("category", e.target.value)} className={inputClass}>
-              {categories.map((c) => <option key={c}>{c}</option>)}
+          <div className="min-w-0">
+            <label className="block">
+              <span className={fieldLabel}>{t("stock.category")}</span>
+              <input value={categorySearch} onChange={(e) => setCategorySearch(e.target.value)}
+                placeholder={locale === "si" ? "කාණ්ඩ සොයන්න" : locale === "ta" ? "வகைகளைத் தேடவும்" : "Search categories"}
+                className={inputClass} />
+            </label>
+            <select aria-label={t("stock.category")} value={form.category} onChange={(e) => set("category", e.target.value)} className={inputClass}>
+              <option value="">{locale === "si" ? "කාණ්ඩයක් තෝරන්න" : locale === "ta" ? "ஒரு வகையைத் தேர்ந்தெடுக்கவும்" : "Select a category"}</option>
+              {initial?.category && !categories.includes(initial.category) && <option value={initial.category}>{categoryLabel(initial.category)}</option>}
+              {filteredCategories.map((c) => <option key={c} value={c}>{categoryLabel(c)}</option>)}
             </select>
-          </label>
+            {fieldError("category")}
+          </div>
 
           {!lockedSectorId && (
             <label className="block">
@@ -307,6 +366,7 @@ export function ProductForm({
             <select value={form.unit} onChange={(e) => set("unit", e.target.value)} className={inputClass}>
               {units.map((u) => <option key={u}>{u}</option>)}
             </select>
+            {fieldError("unit")}
           </label>
 
           {canSeeFinancials && (
@@ -319,6 +379,7 @@ export function ProductForm({
                 onChange={(e) => set("buyPrice", Number(e.target.value))}
                 className={inputClass}
               />
+              {fieldError("buyPrice")}
             </label>
           )}
 
@@ -332,6 +393,7 @@ export function ProductForm({
               onChange={(e) => set("sellPrice", Number(e.target.value))}
               className={inputClass}
             />
+            {fieldError("sellPrice")}
           </label>
 
           <label className="block">
@@ -339,10 +401,12 @@ export function ProductForm({
             <input
               type="number"
               min={0}
+              step="0.001"
               value={form.stockQty || ""}
               onChange={(e) => set("stockQty", Number(e.target.value))}
               className={inputClass}
             />
+            {fieldError("stockQty")}
           </label>
 
           <label className="block">
@@ -350,10 +414,12 @@ export function ProductForm({
             <input
               type="number"
               min={0}
+              step="0.001"
               value={form.reorderLevel ?? ""}
               onChange={(e) => set("reorderLevel", Number(e.target.value))}
               className={inputClass}
             />
+            {fieldError("reorderLevel")}
           </label>
 
           {initial && (
@@ -368,9 +434,21 @@ export function ProductForm({
             </label>
           )}
         </div>
+        {canSeeFinancials && (
+          <p className="mt-4 rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700">
+            {margin
+              ? (locale === "si" ? "දළ ලාභය / ආන්තිකය" : locale === "ta" ? "மொத்த இலாபம் / விளிம்பு" : "Gross profit / margin") +
+                ` · Rs. ${margin.profit.toFixed(2)} / ${margin.margin.toFixed(1)}%`
+              : locale === "si" ? "ලාභය ගණනයට ගැනුම් සහ විකුණුම් මිල අවශ්‍යයි." :
+                locale === "ta" ? "இலாபத்தைக் கணக்கிட கொள்முதல் மற்றும் விற்பனை விலைகள் தேவை." :
+                  "Enter purchase and selling prices to calculate gross profit and margin."}
+          </p>
+        )}
       </section>
 
-      {validationError && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-700">{validationError}</p>}
+      {submitError && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-700">
+        {locale === "si" ? "භාණ්ඩය සුරැකිය නොහැක. නැවත උත්සාහ කරන්න." : locale === "ta" ? "பொருளைச் சேமிக்க முடியவில்லை. மீண்டும் முயலவும்." : "The item could not be saved. Please try again."}
+      </p>}
 
       {sectorFields.length > 0 && (
         <section className={sectionClass}>
@@ -412,6 +490,7 @@ export function ProductForm({
                     </button>
                   </div>
                   <p className="mt-1.5 text-xs leading-5 text-slate-500">{barcodeHint}</p>
+                  {fieldError("barcode")}
                 </div>
               ) : field.type === "boolean" ? (
                 <label key={field.key} className="flex min-h-11 items-center gap-3 rounded-xl border border-slate-200 bg-slate-50/80 px-3.5 sm:col-span-2">
@@ -434,6 +513,8 @@ export function ProductForm({
                     onChange={(e) => setSectorField(field.key, e.target.value)}
                     className={inputClass}
                   />
+                  {field.type === "number" && attempted && invalidCustomFields.some((f) => f.key === field.key) &&
+                    <span role="alert" className="mt-1 block text-xs font-semibold text-rose-700">{errorText.nonNegative}</span>}
                 </label>
               ),
             )}
@@ -476,6 +557,7 @@ export function ProductForm({
         ) : <span />}
         <button
           type="submit"
+          disabled={submitting}
           className="inline-flex min-h-11 items-center justify-center rounded-xl bg-teal-600 px-5 text-sm font-semibold text-white shadow-[0_8px_20px_rgba(13,148,136,0.2)] transition hover:bg-teal-700 hover:shadow-[0_10px_24px_rgba(13,148,136,0.24)]"
         >
           {saveLabel}
