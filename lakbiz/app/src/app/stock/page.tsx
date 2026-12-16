@@ -6,6 +6,7 @@ import { ProductForm } from "@/components/product-form";
 import { StockCommandHeader } from "@/components/stock/stock-command-header";
 import { GroceryCategoryReview } from "@/components/stock/grocery-category-review";
 import { CatalogueIntegrityReview } from "@/components/stock/catalogue-integrity-review";
+import { inventoryValuation } from "@/lib/inventory-valuation";
 import { ScanStockSheet } from "@/components/stock/scan-stock-sheet";
 import { ReceivingBasketSheet, readGrnDraftCount } from "@/components/stock/receiving-basket-sheet";
 import { useHardwareBarcodeScanner } from "@/hooks/use-hardware-barcode-scanner";
@@ -196,8 +197,9 @@ export default function StockPage() {
   const zeroPriced = data.products.filter((p) => p.active && isZeroPriced(p));
   const zeroPricedIds = new Set(zeroPriced.map((p) => p.id));
   // Missing cost is an accounting issue, not necessarily a checkout blocker.
-  const missingSellPriceCount = zeroPriced.filter((p) => p.sellPrice <= 0).length;
-  const missingCostCount = canSeeFinancials ? zeroPriced.filter((p) => p.buyPrice <= 0).length : 0;
+  const valuation = inventoryValuation(data.products, canSeeFinancials);
+  const missingSellPriceCount = valuation.missingSellingPriceCount;
+  const missingCostCount = valuation.missingCostCount ?? 0;
   const byLowStock = showLowStockOnly ? byCategory.filter((p) => lowStockIds.has(p.id)) : byCategory;
   const products = showZeroPriceOnly ? byLowStock.filter((p) => zeroPricedIds.has(p.id)) : byLowStock;
   const totalPages = Math.max(1, Math.ceil(products.length / STOCK_PAGE_SIZE));
@@ -502,11 +504,11 @@ export default function StockPage() {
           itemCount={org.sector === "grocery" ? categoryProducts.length : data.products.length}
           activeCount={data.products.filter((p) => p.active).length}
           totalCount={data.products.length}
-          readyCount={data.products.filter((product) => product.active && product.stockQty > 0 && (org.sector !== "grocery" || product.sellPrice > 0)).length}
+          readyCount={org.sector === "grocery" ? valuation.readyCount : data.products.filter((product) => product.active && product.stockQty > 0).length}
           lowStockCount={lowStock.length}
           outOfStockCount={outOfStockCount}
-          costValue={org.sector === "grocery" ? data.products.filter((p) => p.active).reduce((sum, p) => sum + p.stockQty * p.buyPrice, 0) : inventoryValue}
-          sellValue={org.sector === "grocery" ? data.products.filter((p) => p.active).reduce((sum, p) => sum + p.stockQty * p.sellPrice, 0) : sellValue}
+          costValue={org.sector === "grocery" ? valuation.costValue ?? 0 : inventoryValue}
+          sellValue={org.sector === "grocery" ? valuation.retailValue : sellValue}
           canSeeFinancials={canSeeFinancials}
           filteredCount={products.length}
           categories={categoryCounts}
@@ -648,9 +650,16 @@ export default function StockPage() {
             </button>
           )}
         </FilterBar>
-        {org.sector === "grocery" && zeroPriced.length > 0 && locale === "en" && (
+        {org.sector === "grocery" && (zeroPriced.length > 0 || valuation.negativeStockCount > 0 || valuation.inactiveWithStockCount > 0) && (
           <p className="mb-3 text-xs leading-5 text-slate-600">
-            Pricing review: {missingSellPriceCount} missing selling price{canSeeFinancials ? ` · ${missingCostCount} missing cost price` : ""}. Sale readiness measures active items with positive stock and selling price; missing cost affects accounting accuracy, not sale readiness.
+            {locale === "si"
+              ? `මිල සමාලෝචනය · විකුණුම් මිල නැති: ${missingSellPriceCount}${canSeeFinancials ? ` · පිරිවැය නැති: ${missingCostCount}` : ""} · ඍණ තොග: ${valuation.negativeStockCount} · තොග ඇති අක්‍රිය භාණ්ඩ: ${valuation.inactiveWithStockCount}. වටිනාකමට ඇතුළත් වන්නේ සක්‍රීය ධන තොග පමණි.`
+              : locale === "ta"
+                ? `விலை ஆய்வு · விற்பனை விலை இல்லை: ${missingSellPriceCount}${canSeeFinancials ? ` · கொள்முதல் விலை இல்லை: ${missingCostCount}` : ""} · எதிர்மறை சரக்கு: ${valuation.negativeStockCount} · சரக்குள்ள செயலற்ற பொருட்கள்: ${valuation.inactiveWithStockCount}. மதிப்பில் செயலில் உள்ள நேர்மறை சரக்கு மட்டும் சேர்க்கப்படும்.`
+                : `Pricing review · Missing selling price: ${missingSellPriceCount}${canSeeFinancials ? ` · Missing cost: ${missingCostCount}` : ""} · Negative stock: ${valuation.negativeStockCount} · Inactive with stock: ${valuation.inactiveWithStockCount}. Values include active positive stock only. Missing costs do not prevent checkout.`}
+            {canSeeFinancials && Boolean(valuation.missingCostWithStockCount) && (
+              <> {locale === "si" ? "පිරිවැය වටිනාකම අසම්පූර්ණයි." : locale === "ta" ? "செலவு மதிப்பு முழுமையற்றது." : "Cost value is incomplete."}</>
+            )}
           </p>
         )}
 

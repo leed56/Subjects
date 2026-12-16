@@ -181,10 +181,11 @@ function applyStockMovement(
   },
 ): AppData {
   const product = data.products.find((p) => p.id === params.productId);
-  if (!product) return data;
+  if (!product || !Number.isFinite(product.stockQty) || !Number.isFinite(params.qty) || params.qty <= 0 ||
+    (params.direction === "out" && params.qty > product.stockQty)) return data;
 
   const delta = params.direction === "in" ? params.qty : -params.qty;
-  const nextQty = Math.max(0, product.stockQty + delta);
+  const nextQty = product.stockQty + delta;
 
   const log: StockLog = {
     id: newId(),
