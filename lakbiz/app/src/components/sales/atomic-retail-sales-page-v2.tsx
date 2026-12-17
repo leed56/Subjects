@@ -26,6 +26,7 @@ import {
 import { AdvancedSaleSelector, type AdvancedSaleLineState } from "@/components/sales/advanced-sale-selector";
 import { GroceryCategoryArt } from "@/components/sales/grocery-product-art";
 import { matchPosBarcode } from "@/lib/pos-barcode-match";
+import { updatePosCatalogueDetails } from "@/lib/supabase/pos-catalogue-details";
 import {
   ProBadge,
   ProButton,
@@ -391,6 +392,7 @@ export function AtomicRetailSalesPageV2() {
   const [chequeDate, setChequeDate] = useState(new Date().toISOString().slice(0, 10));
   const [postDated, setPostDated] = useState(false);
   const [saving, setSaving] = useState(false);
+  const checkoutLockRef = useRef(false);
   const [message, setMessage] = useState("");
   const [lastBillId, setLastBillId] = useState<string | null>(null);
   const [completedReceipt, setCompletedReceipt] = useState<CompletedPosReceiptSnapshot | null>(null);
@@ -1532,7 +1534,10 @@ export function AtomicRetailSalesPageV2() {
     const cleanName = nextName.trim() || product.name;
     const cleanPrice = Math.max(groceryPos ? 0.01 : 0, Number.isFinite(nextPrice) ? nextPrice : product.sellPrice);
     setSyncingCatalogueId(product.id);
-    const result = await saveProductToCloud(
+    const localProduct = data.products.find((p) => p.id === product.id) ?? product;
+    const result = org.isAuthenticated
+      ? { error: await updatePosCatalogueDetails(org.id!, product, cleanName, cleanPrice) }
+      : await saveProductToCloud(
       {
         name: cleanName,
         sku: product.sku,
@@ -1541,7 +1546,7 @@ export function AtomicRetailSalesPageV2() {
         condition: product.condition ?? "new",
         buyPrice: product.buyPrice,
         sellPrice: cleanPrice,
-        stockQty: product.stockQty,
+        stockQty: localProduct.stockQty,
         reorderLevel: product.reorderLevel,
         unit: String(product.customFields.unit ?? "pcs"),
         active: product.active,
@@ -1549,11 +1554,15 @@ export function AtomicRetailSalesPageV2() {
         customFields: product.customFields,
       },
       product.id,
-    );
+      );
     setSyncingCatalogueId(null);
-    if (!result.ok) {
+    if (result.error || ("ok" in result && !result.ok)) {
       setMessage(result.error ?? t("common.save_failed"));
       return;
+    }
+    if (org.isAuthenticated && org.id) {
+      const fresh = await pullBusinessData(org.id, data.business).catch(() => null);
+      if (fresh) applyAuthoritativeCloudData(fresh);
     }
     setNameOverrides((current) => {
       const next = { ...current };
@@ -1611,7 +1620,9 @@ export function AtomicRetailSalesPageV2() {
   });
 
   const handleSale = async () => {
-    if (saving || lines.length === 0) return;
+    if (checkoutLockRef.current || saving || lines.length === 0) return;
+    checkoutLockRef.current = true;
+    try {
     if (!org.id) {
       setMessage("Organization is not ready for checkout.");
       return;
@@ -1626,6 +1637,10 @@ export function AtomicRetailSalesPageV2() {
           ? "Checkout කිරීමට පෙර prescription / batch / variant / IMEI තේරීම් සම්පූර්ණ කරන්න."
           : "Complete prescription, batch, variant or IMEI requirements before checkout.",
       );
+      return;
+    }
+    if (lines.some((line) => nameOverrides[line.product.id]?.trim() && nameOverrides[line.product.id].trim() !== line.product.name)) {
+      setMessage(locale === "si" ? "නම වෙනස් කළ භාණ්ඩය පළමුව තොගයට සුරකින්න." : locale === "ta" ? "பெயர் மாற்றத்தை முதலில் சரக்கில் சேமிக்கவும்." : "Save changed product names to Stock before completing the bill.");
       return;
     }
 
@@ -1758,34 +1773,6 @@ export function AtomicRetailSalesPageV2() {
     if (!pendingSaleId) setPendingSaleId(saleId);
     setSaving(true);
     setMessage("");
-
-    // Auto-sync any edited product display names before finalizing so the printed
-    // invoice matches what the owner/manager edited in the POS cart.
-    if (canOverridePosPrice && canWrite) {
-      for (const line of lines) {
-        const editedName = nameOverrides[line.product.id]?.trim();
-        if (editedName && editedName !== line.product.name) {
-          await saveProductToCloud(
-            {
-              name: editedName,
-              sku: line.product.sku,
-              category: line.product.category,
-              sectorId: line.product.sectorId,
-              condition: line.product.condition ?? "new",
-              buyPrice: line.product.buyPrice,
-              sellPrice: line.product.sellPrice,
-              stockQty: line.product.stockQty,
-              reorderLevel: line.product.reorderLevel,
-              unit: String(line.product.customFields.unit ?? "pcs"),
-              active: line.product.active,
-              notes: line.product.notes,
-              customFields: line.product.customFields,
-            },
-            line.product.id,
-          ).catch(() => {});
-        }
-      }
-    }
 
     const finalizeInput = {
       saleId,
@@ -2105,6 +2092,10 @@ export function AtomicRetailSalesPageV2() {
         applyAuthoritativeCloudData(fresh);
       }
     })();
+    } finally {
+      checkoutLockRef.current = false;
+      setSaving(false);
+    }
   };
 
   return (
@@ -3162,12 +3153,12 @@ export function AtomicRetailSalesPageV2() {
 
                           {canOverridePosPrice && groceryPos && canWrite && (
                             (nameOverrides[line.product.id] !== undefined && nameOverrides[line.product.id].trim() !== line.product.name) ||
-                            line.unitPrice !== line.product.sellPrice
+                            (priceOverrides[line.product.id] !== undefined && priceOverrides[line.product.id] !== line.product.sellPrice)
                           ) && (
                             <button
                               type="button"
                               disabled={syncingCatalogueId === line.product.id}
-                              onClick={() => void saveLineEditsToStock(line.product, nameOverrides[line.product.id] ?? line.product.name, line.unitPrice)}
+                              onClick={() => void saveLineEditsToStock(line.product, nameOverrides[line.product.id] ?? line.product.name, priceOverrides[line.product.id] ?? line.product.sellPrice)}
                               className="ml-auto rounded-md bg-teal-600 px-2 py-0.5 text-[10px] font-bold text-white hover:bg-teal-700 disabled:opacity-50"
                             >
                               {syncingCatalogueId === line.product.id
@@ -3952,7 +3943,7 @@ export function AtomicRetailSalesPageV2() {
                 const maxQty = testMode ? Number.MAX_SAFE_INTEGER : line.product.stockQty;
                 const hasCatalogueDiff =
                   (nameOverrides[line.product.id] !== undefined && editedName.trim() !== line.product.name) ||
-                  line.unitPrice !== line.product.sellPrice;
+                  (priceOverrides[line.product.id] !== undefined && priceOverrides[line.product.id] !== line.product.sellPrice);
                 return (
                   <article key={line.product.id} className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm">
                     <div className="flex items-start gap-3">
@@ -4042,7 +4033,7 @@ export function AtomicRetailSalesPageV2() {
                         <button
                           type="button"
                           disabled={syncingCatalogueId === line.product.id}
-                          onClick={() => void saveLineEditsToStock(line.product, editedName, line.unitPrice)}
+                          onClick={() => void saveLineEditsToStock(line.product, editedName, priceOverrides[line.product.id] ?? line.product.sellPrice)}
                           className="rounded-lg bg-teal-600 px-3 py-1.5 text-xs font-bold text-white shadow-sm hover:bg-teal-700 disabled:opacity-50"
                         >
                           {syncingCatalogueId === line.product.id
