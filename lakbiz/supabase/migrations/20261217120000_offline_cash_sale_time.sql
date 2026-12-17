@@ -15,7 +15,6 @@ set search_path = public
 as $$
 declare
   v_result jsonb;
-  v_bill_no text;
 begin
   if p_organization_id is null or nullif(btrim(p_sale_id), '') is null then
     raise exception 'Organization and sale ID are required' using errcode = '22023';
@@ -61,13 +60,8 @@ begin
     p_organization_id, p_sale_id, null, null, p_discount, p_lines, p_tenders
   );
   if coalesce((v_result->>'ok')::boolean, false) and not coalesce((v_result->>'replayed')::boolean, false) then
-    v_bill_no := v_result->>'bill_no';
     update public.sales_base set sale_date = p_occurred_at
       where organization_id = p_organization_id and id = p_sale_id;
-    -- The original finalizer creates these logs in this transaction.
-    update public.stock_logs set log_date = p_occurred_at
-      where organization_id = p_organization_id and log_type = 'sale'
-        and note = 'Bill ' || v_bill_no and created_at = transaction_timestamp();
   end if;
   return v_result;
 end;

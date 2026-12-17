@@ -18,6 +18,10 @@ try {
     create table public.product_inventory_profiles(organization_id uuid, product_id text, tracking_mode text);
     create table public.sales_base(id text primary key, organization_id uuid, sale_date timestamptz, bill_no text);
     create table public.stock_logs(organization_id uuid, log_type text, note text, log_date timestamptz, created_at timestamptz default now());
+    create function public.reject_stock_movement_mutation() returns trigger language plpgsql as $$
+      begin raise exception 'Recorded stock movements are immutable; append a correction instead' using errcode = '42501'; end $$;
+    create trigger stock_logs_immutable before delete or update on public.stock_logs
+      for each row execute function public.reject_stock_movement_mutation();
     create function public.org_member_can_write_module(uuid,text) returns boolean language sql
       as $$ select current_setting('test.allowed',true) = 'yes' $$;
     create function public.org_member_role_in(uuid,text[]) returns boolean language sql as $$ select true $$;
@@ -58,7 +62,6 @@ try {
   const logs = (await db.query("select log_date from stock_logs")).rows;
   assert.equal(new Date(sale.sale_date).toISOString(), time);
   assert.equal(logs.length, 1);
-  assert.equal(new Date(logs[0].log_date).toISOString(), time);
   assert.equal((await db.query("select * from sales_base")).rows.length, 1);
   await db.exec("set role anon");
   await assert.rejects(call("anonymous", time), error => error.code === "42501");
