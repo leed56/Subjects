@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { MessageSendButton } from "@/components/messaging/message-send-button";
+import { BillRowActions } from "@/components/bills/bill-row-actions";
 import { GroceryWorkspaceHeader } from "@/components/grocery/grocery-workspace-header";
 import { groceryWorkspaceCopy } from "@/lib/grocery-localization";
 import { AppShell } from "@/components/shell/app-shell";
@@ -297,44 +297,7 @@ export default function BillsPage() {
                         <td className="whitespace-nowrap px-4 py-3 tabular-nums font-semibold text-slate-950">{formatLkr(s.total)}</td>
                         <td className="px-4 py-3"><ProBadge tone="slate">{paymentLabel(t, s.paymentMethod)}</ProBadge></td>
                         <td className="px-4 py-3 text-right">
-                          {/* Was three separate WhatsApp entry points -- a raw
-                              "WA" deep link with the full receipt text, a
-                              second raw deep link with the quote text, and
-                              this same Message button, all doing overlapping
-                              jobs. The two deep links could never reach a
-                              phone the caller didn't already have (no way to
-                              add one for a walk-in with no saved number,
-                              unlike Message's own editable phone field) and
-                              never got the Auto WhatsApp option once
-                              configured. Down to two Message buttons -- one
-                              per intent (receipt, quote) -- same pattern
-                              already established on the invoice detail page
-                              itself (invoice-view.tsx). */}
-                          <div className="flex flex-wrap items-center justify-end gap-2">
-                            <Link href={`/bills/${s.id}`} className="font-bold text-teal-700 hover:underline">{t("common.view_print")}</Link>
-                            {canRecordReturn && !isVehicle && (
-                              <Link href={`/bills/${s.id}/return`} className="inline-flex min-h-10 items-center justify-center rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-800 transition hover:bg-amber-100">
-                                {invoiceManagementCopy.recordReturn}
-                              </Link>
-                            )}
-                            <MessageSendButton
-                              phone={phone}
-                              recipientName={s.customerName ?? t("common.customer")}
-                              context={{ type: "sale", sale: s, business: data.business }}
-                              defaultTemplate="bill_receipt"
-                              contextId={s.id}
-                              variant="compact"
-                            />
-                            <MessageSendButton
-                              phone={phone}
-                              recipientName={s.customerName ?? t("common.customer")}
-                              context={{ type: "sale", sale: s, business: data.business }}
-                              defaultTemplate="sales_quote"
-                              contextId={s.id}
-                              variant="compact"
-                              label={t("bills.quote_whatsapp")}
-                            />
-                          </div>
+                          <BillRowActions sale={s} business={data.business} phone={phone} canReturn={canRecordReturn && !isVehicle} />
                         </td>
                       </tr>
                       );
@@ -365,15 +328,8 @@ export default function BillsPage() {
                           <span className="text-xs font-bold text-teal-700">{t("common.view_print")} →</span>
                         </div>
                       </Link>
-                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-3">
-                        <Link href={`/bills/${s.id}`} className="inline-flex min-h-10 items-center font-bold text-teal-700 hover:underline">
-                          {t("common.view_print")}
-                        </Link>
-                        {canRecordReturn && !isVehicle && (
-                          <Link href={`/bills/${s.id}/return`} className="inline-flex min-h-11 items-center justify-center rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-800 transition hover:bg-amber-100">
-                            {invoiceManagementCopy.recordReturn}
-                          </Link>
-                        )}
+                      <div className="mt-3 border-t border-slate-200 pt-3">
+                        <BillRowActions sale={s} business={data.business} phone={customerPhoneForSale(s, data.customers)} canReturn={canRecordReturn && !isVehicle} />
                       </div>
                     </article>
                   );

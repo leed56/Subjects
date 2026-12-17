@@ -1,6 +1,7 @@
 "use client";
 
 import { useParams } from "next/navigation";
+import { useEffect, useRef } from "react";
 import { AppShell } from "@/components/shell/app-shell";
 import { InvoiceView } from "@/components/invoice-view";
 import { SaleInventoryTrace } from "@/components/sales/sale-inventory-trace";
@@ -28,6 +29,21 @@ export default function BillDetailPage() {
   const { data, ready } = useAppStore();
   const { t, locale } = useLocale();
   const { canSeeFinancials, orgRole, org } = useSubscription();
+  const printed = useRef(false);
+  const saleReady = Boolean(data?.sales.some((sale) => sale.id === id));
+  useEffect(() => {
+    if (!ready || !saleReady || printed.current || new URLSearchParams(window.location.search).get("print") !== "1") return;
+    let cancelled = false;
+    void document.fonts.ready.then(() => {
+      if (cancelled || printed.current) return;
+      printed.current = true;
+      const url = new URL(window.location.href);
+      url.searchParams.delete("print");
+      window.history.replaceState(window.history.state, "", url);
+      window.print();
+    });
+    return () => { cancelled = true; };
+  }, [ready, saleReady, id]);
 
   if (!ready || !data) {
     return (
