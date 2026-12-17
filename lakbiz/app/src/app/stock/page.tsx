@@ -508,6 +508,7 @@ export default function StockPage() {
           lowStockCount={lowStock.length}
           outOfStockCount={outOfStockCount}
           costValue={org.sector === "grocery" ? valuation.costValue ?? 0 : inventoryValue}
+          costIncomplete={Boolean(valuation.missingCostWithStockCount)}
           sellValue={org.sector === "grocery" ? valuation.retailValue : sellValue}
           canSeeFinancials={canSeeFinancials}
           filteredCount={products.length}

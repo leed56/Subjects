@@ -7,7 +7,7 @@ import {
   TEAM_MEMBER_ROLES,
   updateTeamMemberRole,
 } from "@/lib/org-role/create-team-member";
-import { requireOrgOwner } from "@/lib/org-role/require-org-role";
+import { requireOrgOwner, requireOrgWriteAccess } from "@/lib/org-role/require-org-role";
 import { parseOrgRole } from "@/lib/org-role/permissions";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import type { OrgRole } from "@/lib/subscription/types";
@@ -56,6 +56,10 @@ export async function POST(request: Request) {
   const owner = await requireOrgOwner();
   if ("error" in owner) {
     return NextResponse.json({ ok: false, error: owner.error }, { status: owner.status });
+  }
+  const access = await requireOrgWriteAccess(owner.organizationId);
+  if ("error" in access) {
+    return NextResponse.json({ ok: false, error: access.error }, { status: access.status });
   }
 
   const admin = createAdminSupabaseClient();

@@ -24,9 +24,8 @@ import {
 import { useLocale } from "@/lib/i18n/locale-provider";
 import { useAppStore } from "@/lib/store/use-app-store";
 import { getVatQuarterSummary, resolveSaleOutputVat, resolvePurchaseInputVat } from "@/lib/vat";
-import { getIncomeTaxYearSummary } from "@/lib/income-tax";
-import type { JobLinkedExpense } from "@/lib/job-profitability";
-import { fetchOrgExpenses } from "@/lib/supabase/expenses-client";
+import { getIncomeTaxYearSummary, summarizeFiscalExpenses } from "@/lib/income-tax";
+import { fetchOrgExpenses, type Expense } from "@/lib/supabase/expenses-client";
 import {
   fetchOrgReturnAccountingAdjustments,
   returnAccountingSchemaUnavailable,
@@ -43,23 +42,19 @@ export default function VatReturnPage() {
 
   // Job-linked expenses are cloud-only, so the income-tax AC-job-profit figure
   // needs the same owner-only fetch used by the dashboard/job-costing pages.
-  const [jobLinkedExpenseTotals, setJobLinkedExpenseTotals] = useState<Map<string, JobLinkedExpense[]> | null>(null);
+  const [expenses, setExpenses] = useState<Expense[] | null>(null);
+  const [expenseError, setExpenseError] = useState(false);
   useEffect(() => {
     if (!orgId || !canSeeFinancials) {
-      setJobLinkedExpenseTotals(new Map());
+      setExpenses([]);
+      setExpenseError(false);
       return;
     }
     let cancelled = false;
     void fetchOrgExpenses(orgId).then((result) => {
       if (cancelled) return;
-      const totals = new Map<string, JobLinkedExpense[]>();
-      for (const e of result.data) {
-        if (!e.jobId) continue;
-        const list = totals.get(e.jobId) ?? [];
-        list.push({ category: e.category, amount: e.amount });
-        totals.set(e.jobId, list);
-      }
-      setJobLinkedExpenseTotals(totals);
+      setExpenseError(Boolean(result.error));
+      setExpenses(result.data);
     });
     return () => {
       cancelled = true;
@@ -99,7 +94,7 @@ export default function VatReturnPage() {
     };
   }, [orgId, canSeeFinancials]);
 
-  if (!ready || !data || !jobLinkedExpenseTotals || returnAdjustments == null) {
+  if (!ready || !data || expenses == null || returnAdjustments == null) {
     return (
       <AppShell>
         <ProMain>
@@ -135,15 +130,20 @@ export default function VatReturnPage() {
   }
 
   const summary = getVatQuarterSummary(data, new Date(), returnAdjustments);
+  const expenseSummary = summarizeFiscalExpenses(expenses, new Date(), data.business.quarterStartMonth ?? 4);
   const incomeTax = getIncomeTaxYearSummary(
     data,
     new Date(),
-    0,
-    jobLinkedExpenseTotals,
+    expenseSummary.generalTotal,
+    expenseSummary.jobLinked,
     returnAdjustments,
   );
 
-  const incomeTaxSection = (
+  const incomeTaxSection = expenseError ? (
+    <ProCard title={locale === "si" ? "ආදායම් බදු ඇස්තමේන්තුව ලබාගත නොහැක" : locale === "ta" ? "வருமான வரி மதிப்பீடு கிடைக்கவில்லை" : "Income tax estimate unavailable"}>
+      <p className="text-sm text-amber-800">{locale === "si" ? "වියදම් පූරණය කළ නොහැකි විය. නැවත උත්සාහ කරන්න." : locale === "ta" ? "செலவுகளை ஏற்ற முடியவில்லை. மீண்டும் முயற்சிக்கவும்." : "Expenses could not be loaded. Reload the page to retry."}</p>
+    </ProCard>
+  ) : (
     <section id="income-tax" className="mt-10">
       <ProPageHeader
         eyebrow={t("tax.owner_only")}
@@ -230,6 +230,9 @@ export default function VatReturnPage() {
           Issued return credit notes in this fiscal year reduce reported sales by {formatLkr(incomeTax.returnRevenueReversal)}. The original invoices remain unchanged.
         </div>
       )}
+      <p className="mt-4 text-sm font-medium text-slate-600">
+        {locale === "si" ? "සටහන් කළ සාමාන්‍ය වියදම්" : locale === "ta" ? "பதிவுசெய்த பொது செலவுகள்" : "Recorded general expenses"} · {formatLkr(incomeTax.otherExpenses)}
+      </p>
     </section>
   );
 

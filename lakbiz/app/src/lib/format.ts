@@ -1,5 +1,5 @@
 export function formatLkr(amount: number): string {
-  return `Rs. ${amount.toLocaleString("en-LK", { maximumFractionDigits: 0 })}`;
+  return `Rs. ${amount.toLocaleString("en-LK", { maximumFractionDigits: 2 })}`;
 }
 
 /** Abbreviated form for currency figures shown inside fixed-width KPI

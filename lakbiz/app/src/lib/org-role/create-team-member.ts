@@ -65,13 +65,16 @@ export async function resetTeamMemberPassword(input: {
 
   const { data: membership, error: memberLookupError } = await input.admin
     .from("org_members")
-    .select("organization_id")
+    .select("organization_id, role")
     .eq("user_id", existing.id)
     .maybeSingle();
 
   if (memberLookupError) return { error: memberLookupError.message };
   if (!membership || membership.organization_id !== input.organizationId) {
     return { error: "This email is not on your team" };
+  }
+  if (membership.role === "owner") {
+    return { error: "The shop owner's account cannot be changed here" };
   }
 
   const { error: updateError } = await input.admin.auth.admin.updateUserById(existing.id, {
@@ -128,13 +131,6 @@ export async function createTeamMember(input: {
     }
 
     userId = existing.id;
-    const { error: updateError } = await admin.auth.admin.updateUserById(userId, {
-      password,
-      email_confirm: true,
-    });
-    if (updateError) {
-      return { error: updateError.message };
-    }
   } else {
     userId = authData.user.id;
     createdAuthUser = true;
@@ -157,6 +153,10 @@ export async function createTeamMember(input: {
       return { error: "This email belongs to another shop" };
     }
 
+    if (membership.role === "owner" || userId === ownerUserId) {
+      return { error: "The shop owner's account cannot be changed here" };
+    }
+
     const { error: updateError } = await admin.auth.admin.updateUserById(userId, {
       password,
       email_confirm: true,
@@ -167,13 +167,21 @@ export async function createTeamMember(input: {
     }
 
     if (membership.role !== role) {
-      await admin.from("org_members").update({ role }).eq("user_id", userId);
+      const { error: roleError } = await admin.from("org_members")
+        .update({ role }).eq("user_id", userId).eq("organization_id", organizationId);
+      if (roleError) return { error: roleError.message };
     }
 
     const verifyError = await ensureUserCanSignIn(admin, userId, password);
     if (verifyError) return verifyError;
 
     return { userId, email, role };
+  }
+
+  // Existing accounts must prove ownership through an invitation flow before
+  // they can be attached to a shop. Never change their credentials here.
+  if (!createdAuthUser) {
+    return { error: "This account is not a member of your shop. Use a new email for a new user." };
   }
 
   const { error: memberError } = await admin.from("org_members").insert({

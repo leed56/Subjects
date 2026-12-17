@@ -17,6 +17,7 @@ import { useAuth } from "@/components/auth-provider";
 import { withBasePath } from "@/lib/base-path";
 import { useLocale } from "@/lib/i18n/locale-provider";
 import { useSubscription } from "@/lib/subscription/subscription-provider";
+import { useWriteAccess } from "@/lib/subscription/use-can-write";
 import type { OrgRole } from "@/lib/subscription/types";
 import { sectorAllowsTeamRole } from "@/lib/sector-features";
 
@@ -62,6 +63,7 @@ type MemberRow = {
 export default function TeamSettingsPage() {
   const { t, locale } = useLocale();
   const { canManageTeam, org, can } = useSubscription();
+  const { canWrite, disabledHint } = useWriteAccess();
   const editableRoles = EDITABLE_ROLES.filter((role) => sectorAllowsTeamRole(org.sector, role) && (role !== "technician" || can("ac_jobs")));
   const { user } = useAuth();
   const { toast } = useToast();
@@ -105,6 +107,7 @@ export default function TeamSettingsPage() {
 
   const handleCreateUser = async (e: FormEvent) => {
     e.preventDefault();
+    if (!canWrite) return;
     // Credentials for this login are handed to the staff member off-screen
     // (there's no "reset password" flow yet) — a typo here silently hands
     // them a login they can't use, with no way for either side to notice
@@ -135,7 +138,7 @@ export default function TeamSettingsPage() {
   };
 
   const handleRoleChange = async (memberUserId: string, nextRole: OrgRole) => {
-    if (updatingUserId) return;
+    if (!canWrite || updatingUserId) return;
     setUpdatingUserId(memberUserId);
     const res = await fetch(withBasePath("/api/settings/team"), {
       method: "POST",
@@ -153,7 +156,7 @@ export default function TeamSettingsPage() {
   };
 
   const confirmRemove = async () => {
-    if (!removeTarget || removing) return;
+    if (!canWrite || !removeTarget || removing) return;
     setRemoving(true);
     const res = await fetch(withBasePath("/api/settings/team"), {
       method: "POST",
@@ -179,7 +182,7 @@ export default function TeamSettingsPage() {
   };
 
   const confirmReset = async () => {
-    if (!resetTarget || resettingPassword) return;
+    if (!canWrite || !resetTarget || resettingPassword) return;
     if (resetPassword !== resetConfirmPassword) {
       setResetError(t("team.password_mismatch"));
       return;
@@ -236,14 +239,16 @@ export default function TeamSettingsPage() {
           </div>
         )}
 
-        <div className="grid gap-6 lg:grid-cols-2">
+        {!canWrite && <p role="status" className="mb-4 text-sm font-semibold text-amber-800">{disabledHint}</p>}
+        <fieldset disabled={!canWrite} className="grid min-w-0 gap-6 lg:grid-cols-2">
           <ProCard title={t("team.create_title")} eyebrow={t("team.create_eyebrow")}>
             <p className="mb-4 text-sm font-semibold text-slate-600">{t("team.create_hint")}</p>
-            <form onSubmit={handleCreateUser} className="space-y-3">
+            <form onSubmit={handleCreateUser} autoComplete="off" className="space-y-3">
               <label className="block text-sm font-bold text-slate-700">
                 {t("team.email")}
                 <input
                   type="email"
+                  autoComplete="section-new-staff email"
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
@@ -254,6 +259,7 @@ export default function TeamSettingsPage() {
                 {t("team.password")}
                 <input
                   type="password"
+                  autoComplete="new-password"
                   required
                   minLength={8}
                   value={password}
@@ -265,6 +271,7 @@ export default function TeamSettingsPage() {
                 {t("team.confirm_password")}
                 <input
                   type="password"
+                  autoComplete="new-password"
                   required
                   minLength={8}
                   value={confirmPassword}
@@ -359,7 +366,7 @@ export default function TeamSettingsPage() {
               </ul>
             )}
           </ProCard>
-        </div>
+        </fieldset>
 
         <ConfirmDialog
           open={!!removeTarget}

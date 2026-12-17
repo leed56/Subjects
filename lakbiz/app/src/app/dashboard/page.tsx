@@ -39,11 +39,11 @@ import { getDashboardStats } from "@/lib/store/actions";
 import { useAppStore } from "@/lib/store/use-app-store";
 import type { ACJob, Contractor, Technician } from "@/lib/store/types";
 import { getVatQuarterSummary } from "@/lib/vat";
-import { getIncomeTaxYearSummary } from "@/lib/income-tax";
+import { getIncomeTaxYearSummary, summarizeFiscalExpenses } from "@/lib/income-tax";
 import { useSubscription } from "@/lib/subscription/subscription-provider";
 import { canAccessShopRoute } from "@/lib/org-role/permissions";
-import { fetchOrgExpenses } from "@/lib/supabase/expenses-client";
-import { computeJobProfitability, isLowMarginJob, type JobLinkedExpense } from "@/lib/job-profitability";
+import { fetchOrgExpenses, type Expense } from "@/lib/supabase/expenses-client";
+import { computeJobProfitability, isLowMarginJob } from "@/lib/job-profitability";
 import { localizedDashboardPreset } from "@/lib/sector-dashboard";
 import {
   fetchSectorOperationalSnapshot,
@@ -148,28 +148,21 @@ export default function DashboardPage() {
   // /job-costing, which already does exactly this. Gated on
   // canSeeFinancials up front: never even request the data a technician
   // isn't allowed to see.
-  const [jobLinkedExpenseTotals, setJobLinkedExpenseTotals] = useState<Map<string, JobLinkedExpense[]> | null>(null);
+  const [expenses, setExpenses] = useState<Expense[] | null>(null);
   useEffect(() => {
-    if (!showAcJobs || !canSeeFinancials || !org.isAuthenticated || !org.id) {
-      setJobLinkedExpenseTotals(new Map());
+    if (!canSeeFinancials || !org.isAuthenticated || !org.id) {
+      setExpenses(null);
       return;
     }
     let cancelled = false;
     void fetchOrgExpenses(org.id).then((result) => {
       if (cancelled) return;
-      const totals = new Map<string, JobLinkedExpense[]>();
-      for (const e of result.data) {
-        if (!e.jobId) continue;
-        const list = totals.get(e.jobId) ?? [];
-        list.push({ category: e.category, amount: e.amount });
-        totals.set(e.jobId, list);
-      }
-      setJobLinkedExpenseTotals(totals);
+      setExpenses(result.error ? null : result.data);
     });
     return () => {
       cancelled = true;
     };
-  }, [showAcJobs, canSeeFinancials, org.isAuthenticated, org.id]);
+  }, [canSeeFinancials, org.isAuthenticated, org.id]);
 
   // Textile roll/quarantine/receivable snapshot — same fetch the sector
   // command centre makes (see sector-command-center.tsx), read here too so
@@ -203,6 +196,8 @@ export default function DashboardPage() {
   }
 
   const stats = getDashboardStats(data);
+  const expenseSummary = expenses ? summarizeFiscalExpenses(expenses, new Date(), data.business.quarterStartMonth ?? 4) : null;
+  const jobLinkedExpenseTotals = expenseSummary?.jobLinked ?? null;
   const shopName = data.business.name || org.name || "LakBiz";
   const isTechnician = orgRole === "technician";
   // showAcJobs is only the plan-feature gate; cashier can't reach /jobs,
@@ -441,8 +436,8 @@ export default function DashboardPage() {
   // Full owner/manager/data_entry/cashier dashboard.
   // ---------------------------------------------------------------------
   const vat = canSeeFinancials ? getVatQuarterSummary(data) : null;
-  const incomeTax = canSeeFinancials
-    ? getIncomeTaxYearSummary(data, new Date(), 0, jobLinkedExpenseTotals ?? new Map())
+  const incomeTax = canSeeFinancials && expenseSummary
+    ? getIncomeTaxYearSummary(data, new Date(), expenseSummary.generalTotal, expenseSummary.jobLinked)
     : null;
   const marginPct = combinedTodayRevenue > 0 ? Math.round((combinedTodayProfit / combinedTodayRevenue) * 100) : 0;
   const trend = getRevenueTrend(data.sales, trendPeriod, locale, new Date());

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { getFiscalYearBounds, getIncomeTaxYearSummary } from "./income-tax";
+import { getFiscalYearBounds, getIncomeTaxYearSummary, summarizeFiscalExpenses } from "./income-tax";
 import type { JobLinkedExpense } from "./job-profitability";
 import type { AppData, Sale, ACJob, JobItem } from "./store/types";
 import type { VehicleRecord } from "./store/types";
@@ -103,6 +103,26 @@ function makeJob(overrides: Partial<ACJob> = {}): ACJob {
 // A fiscal year starting in April (quarterStartMonth: 4) means the FY
 // containing 2026-06-01 runs 2026-04-01..2027-03-31.
 const IN_YEAR = new Date("2026-06-15T00:00:00Z");
+
+describe("fiscal expense summaries", () => {
+  it("includes general expenses on both fiscal boundaries and separates job costs", () => {
+    const summary = summarizeFiscalExpenses([
+      { expenseDate: "2026-03-31", amount: 500, category: "rent", jobId: null },
+      { expenseDate: "2026-04-01", amount: 100.12, category: "rent", jobId: null },
+      { expenseDate: "2027-03-31", amount: 20.25, category: "fuel", jobId: null },
+      { expenseDate: "2027-04-01", amount: 600, category: "rent", jobId: null },
+      { expenseDate: "2026-06-01", amount: 40, category: "parking", jobId: "job-1" },
+    ], new Date(2026, 5, 15), 4);
+    expect(summary.generalTotal).toBe(120.37);
+    expect(summary.jobLinked.get("job-1")).toEqual([{ category: "parking", amount: 40 }]);
+  });
+
+  it("deducts general expenses from estimated taxable profit", () => {
+    const result = getIncomeTaxYearSummary(makeAppData({ sales: [makeSale()] }), new Date(2026, 5, 15), 1000);
+    expect(result.estimatedTaxableProfit).toBe(2000);
+    expect(result.estimatedTax).toBe(600);
+  });
+});
 
 describe("getFiscalYearBounds", () => {
   it("puts a date just before the fiscal start month into the PRIOR fiscal year", () => {

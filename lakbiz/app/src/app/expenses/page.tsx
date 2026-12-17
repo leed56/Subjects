@@ -14,11 +14,12 @@ import { PlusIcon } from "@/components/ui/icons";
 import { useLocale } from "@/lib/i18n/locale-provider";
 import { paymentLabel } from "@/lib/i18n/payment";
 import { useSubscription } from "@/lib/subscription/subscription-provider";
+import { useWriteAccess } from "@/lib/subscription/use-can-write";
 import { GroceryWorkspaceHeader } from "@/components/grocery/grocery-workspace-header";
 import { groceryWorkspaceCopy } from "@/lib/grocery-localization";
 import { useAppStore } from "@/lib/store/use-app-store";
 import { formatLkr } from "@/lib/format";
-import { getFiscalYearBounds, getIncomeTaxYearSummary } from "@/lib/income-tax";
+import { getFiscalYearBounds, getIncomeTaxYearSummary, summarizeFiscalExpenses } from "@/lib/income-tax";
 import {
   createExpense,
   deleteExpense,
@@ -59,7 +60,8 @@ function monthStartIso(): string {
 
 export default function ExpensesPage() {
   const { t, locale } = useLocale();
-  const { org, orgRole } = useSubscription();
+  const { org, canSeeFinancials } = useSubscription();
+  const { canWrite, disabledHint } = useWriteAccess();
   const { data: localData, ready: localReady } = useAppStore();
   const { toast } = useToast();
 
@@ -77,14 +79,15 @@ export default function ExpensesPage() {
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<"all" | ExpenseCategory>("all");
 
-  const canSeeFinancials = orgRole === "owner" || orgRole === "manager";
   const orgId = org.isAuthenticated ? org.id : null;
 
   useEffect(() => {
+    setLoadError(null);
     if (!orgId || !canSeeFinancials) {
       setExpenses([]);
       return;
     }
+    setExpenses(null);
     let cancelled = false;
     void fetchOrgExpenses(orgId).then((result) => {
       if (cancelled) return;
@@ -117,17 +120,32 @@ export default function ExpensesPage() {
     );
   }
 
+  if (loadError) {
+    return (
+      <AppShell>
+        <ProMain>
+          <EmptyState title={t("admin.load_failed")} description={loadError} />
+          <button type="button" onClick={() => window.location.reload()} className="mt-4 rounded-xl bg-teal-700 px-4 py-3 text-sm font-semibold text-white">
+            {t("resilience.retry")}
+          </button>
+        </ProMain>
+      </AppShell>
+    );
+  }
+
   const resetForm = () => {
     setForm(emptyForm);
     setEditing(null);
   };
 
   const openCreate = () => {
+    if (!canWrite) return;
     resetForm();
     setFormOpen(true);
   };
 
   const openEdit = (expense: Expense) => {
+    if (!canWrite) return;
     setEditing(expense);
     setForm({
       category: expense.category,
@@ -142,7 +160,7 @@ export default function ExpensesPage() {
   };
 
   const handleSave = async () => {
-    if (saving || !form.amount || Number(form.amount) <= 0) return;
+    if (!canWrite || saving || !form.amount || Number(form.amount) <= 0) return;
     const input: ExpenseInput = {
       category: form.category,
       amount: Number(form.amount),
@@ -169,7 +187,7 @@ export default function ExpensesPage() {
   };
 
   const confirmDelete = async () => {
-    if (!deleteTarget || deleting) return;
+    if (!canWrite || !deleteTarget || deleting) return;
     setDeleting(true);
     const result = await deleteExpense(deleteTarget.id);
     setDeleting(false);
@@ -193,24 +211,8 @@ export default function ExpensesPage() {
 
   const fiscalStart = localData.business.quarterStartMonth ?? 4;
   const bounds = getFiscalYearBounds(new Date(), fiscalStart);
-  const boundsStartIso = bounds.start.toISOString().slice(0, 10);
-  const boundsEndIso = bounds.end.toISOString().slice(0, 10);
-  // Job-linked expenses (jobId set) are excluded here: getIncomeTaxYearSummary
-  // already nets those into acJobProfit on a per-job basis (fix-all pass —
-  // see income-tax.ts). Including them again in this general otherExpenses
-  // total would double-subtract them from the tax estimate. Only general
-  // (non-job) expenses belong in yearTotal.
-  const yearTotal = expenses
-    .filter((e) => !e.jobId && e.expenseDate >= boundsStartIso && e.expenseDate <= boundsEndIso)
-    .reduce((s, e) => s + e.amount, 0);
-
-  const jobLinkedExpenseTotals = new Map<string, { category: string; amount: number }[]>();
-  for (const e of expenses) {
-    if (!e.jobId) continue;
-    const list = jobLinkedExpenseTotals.get(e.jobId) ?? [];
-    list.push({ category: e.category, amount: e.amount });
-    jobLinkedExpenseTotals.set(e.jobId, list);
-  }
+  const { generalTotal: yearTotal, jobLinked: jobLinkedExpenseTotals } =
+    summarizeFiscalExpenses(expenses, new Date(), fiscalStart);
 
   const withoutExpenses = getIncomeTaxYearSummary(localData, new Date(), 0, jobLinkedExpenseTotals);
   const withExpenses = getIncomeTaxYearSummary(localData, new Date(), yearTotal, jobLinkedExpenseTotals);
@@ -222,7 +224,7 @@ export default function ExpensesPage() {
       header: t("expenses.expense"),
       render: (e) => (
         <div>
-          <button type="button" onClick={() => openEdit(e)} className="font-semibold text-slate-900 hover:text-teal-700 hover:underline">
+          <button type="button" onClick={() => openEdit(e)} disabled={!canWrite} title={disabledHint ?? undefined} className="font-semibold text-slate-900 hover:text-teal-700 hover:underline disabled:cursor-not-allowed">
             {t(`expenses.cat_${e.category}`)}
           </button>
           <p className="mt-0.5 text-xs text-slate-500">{e.vendor || "—"}</p>
@@ -262,7 +264,7 @@ export default function ExpensesPage() {
       header: t("common.actions"),
       align: "right",
       render: (e) => (
-        <button type="button" onClick={() => setDeleteTarget(e)} className="text-xs font-medium text-rose-600 hover:underline">
+        <button type="button" onClick={() => setDeleteTarget(e)} disabled={!canWrite} title={disabledHint ?? undefined} className="text-xs font-medium text-rose-600 hover:underline disabled:opacity-50">
           {t("common.delete")}
         </button>
       ),
@@ -283,7 +285,8 @@ export default function ExpensesPage() {
                 <button
                   type="button"
                   onClick={openCreate}
-                  className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-teal-600 px-4 text-sm font-semibold text-white hover:bg-teal-700"
+                  disabled={!canWrite} title={disabledHint ?? undefined}
+                  className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-teal-600 px-4 text-sm font-semibold text-white hover:bg-teal-700 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <PlusIcon className="h-4 w-4" />
                   {t("expenses.add")}
@@ -309,7 +312,8 @@ export default function ExpensesPage() {
             <button
               type="button"
               onClick={openCreate}
-              className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-teal-600 px-4 text-sm font-semibold text-white hover:bg-teal-700"
+              disabled={!canWrite} title={disabledHint ?? undefined}
+              className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-teal-600 px-4 text-sm font-semibold text-white hover:bg-teal-700 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <PlusIcon className="h-4 w-4" />
               {t("expenses.add")}
@@ -330,10 +334,6 @@ export default function ExpensesPage() {
           />
         )}
 
-        {loadError && (
-          <div className="mb-4 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">{loadError}</div>
-        )}
-
         <FilterBar>
           <SearchInput value={search} onChange={setSearch} placeholder={t("expenses.search_placeholder")} className="min-w-[200px] flex-1" />
           <SelectInput
@@ -343,12 +343,12 @@ export default function ExpensesPage() {
           />
         </FilterBar>
 
-        {expenses.length === 0 ? (
+        {loadError ? null : expenses.length === 0 ? (
           <EmptyState
             title={t("expenses.no_expenses")}
             description={t("expenses.no_expenses_hint")}
             action={
-              <button type="button" onClick={openCreate} className="rounded-lg bg-teal-600 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-700">
+              <button type="button" onClick={openCreate} disabled={!canWrite} title={disabledHint ?? undefined} className="rounded-lg bg-teal-600 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-700 disabled:cursor-not-allowed disabled:opacity-50">
                 {t("expenses.add")}
               </button>
             }
@@ -369,7 +369,7 @@ export default function ExpensesPage() {
               <button
                 type="button"
                 onClick={() => void handleSave()}
-                disabled={saving || !form.amount || Number(form.amount) <= 0}
+                disabled={!canWrite || saving || !form.amount || Number(form.amount) <= 0}
                 className="flex-1 rounded-lg bg-teal-600 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-700 disabled:opacity-50"
               >
                 {saving ? t("common.saving") : editing ? t("common.update") : t("expenses.add")}

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { initialsFor, formatLkrCompact } from "./format";
+import { initialsFor, formatLkrCompact, amountInWordsLkr, formatLkr } from "./format";
 
 /**
  * Global premium UI phase, Part 4/9 — the avatar-initials helper used by
@@ -51,5 +51,14 @@ describe("formatLkrCompact", () => {
   it("leaves small values unabbreviated", () => {
     expect(formatLkrCompact(0)).toBe("Rs. 0");
     expect(formatLkrCompact(499)).toBe("Rs. 499");
+  });
+});
+
+describe("LKR formatting", () => {
+  it("preserves cents and keeps whole amounts compact", () => {
+    expect(formatLkr(1330.37)).toBe("Rs. 1,330.37");
+    expect(formatLkr(100)).toBe("Rs. 100");
+    expect(formatLkr(0)).toBe("Rs. 0");
+    expect(amountInWordsLkr(1330.37)).toBe("Rupees One Thousand Three Hundred Thirty and Cents Thirty-Seven Only");
   });
 });

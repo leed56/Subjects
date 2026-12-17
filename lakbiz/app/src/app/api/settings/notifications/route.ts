@@ -4,6 +4,7 @@ import { toShopNotificationPayload } from "@/lib/messaging/platform-policy";
 import type { NotificationSettings } from "@/lib/messaging/types";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { notificationSettingsForSector, supportsAcServiceMessaging } from "@/lib/messaging/sector-policy";
+import { requireOrgWriteAccess } from "@/lib/org-role/require-org-role";
 
 async function requireOrgMember() {
   const supabase = await createServerSupabaseClient();
@@ -29,7 +30,7 @@ async function requireOrgMember() {
     return { error: "Owner or manager only", status: 403 as const };
   }
 
-  return { supabase, organizationId: member.organization_id };
+  return { supabase, organizationId: member.organization_id, role: member.role as string };
 }
 
 export async function GET() {
@@ -56,6 +57,13 @@ export async function PUT(request: Request) {
   const ctx = await requireOrgMember();
   if ("error" in ctx) {
     return NextResponse.json({ ok: false, error: ctx.error }, { status: ctx.status });
+  }
+  if (ctx.role !== "owner") {
+    return NextResponse.json({ ok: false, error: "Shop owner only" }, { status: 403 });
+  }
+  const access = await requireOrgWriteAccess(ctx.organizationId);
+  if ("error" in access) {
+    return NextResponse.json({ ok: false, error: access.error }, { status: access.status });
   }
 
   let body: Partial<NotificationSettings>;

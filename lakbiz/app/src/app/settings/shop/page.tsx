@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/pro-shell";
 import { useLocale } from "@/lib/i18n/locale-provider";
 import { useSubscription } from "@/lib/subscription/subscription-provider";
+import { useWriteAccess } from "@/lib/subscription/use-can-write";
 import { formatRelativeTime } from "@/lib/format";
 import type { BusinessInfo } from "@/lib/invoice";
 import { isSupabaseConfigured } from "@/lib/supabase/client";
@@ -164,7 +165,10 @@ export default function ShopSettingsPage() {
   const [, forceTick] = useState(0);
 
   const { user } = useAuth();
-  const { org, ready: subscriptionReady } = useSubscription();
+  const { org, orgRole, ready: subscriptionReady } = useSubscription();
+  const writeAccess = useWriteAccess();
+  const canWrite = writeAccess.canWrite && orgRole === "owner";
+  const disabledHint = writeAccess.disabledHint ?? (orgRole !== "owner" ? "Shop owner access required" : null);
   const storageScope = appStorageScope(org.id, org.sector);
   const savedAtKey = `${SAVED_AT_KEY}-${storageScope}`;
   const { updateBusinessToCloud } = useAppStore();
@@ -234,6 +238,7 @@ export default function ShopSettingsPage() {
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (!canWrite) return;
     const form = e.currentTarget;
     const fd = new FormData(form);
     const rawName = String(fd.get("name") ?? "").trim();
@@ -353,7 +358,7 @@ export default function ShopSettingsPage() {
               </div>
             </div>
             <div className="mt-5 rounded-2xl border border-teal-100 bg-teal-50 p-4 text-sm font-semibold leading-6 text-teal-900">
-              {cloudReady ? t("vat.settings_saved_cloud") : t("vat.cloud_sync_note")}
+              {lastSavedAt != null && cloudReady ? t("vat.settings_saved_cloud") : t("vat.cloud_sync_note")}
             </div>
             {/* "Saved — synced to cloud" used to say nothing about *when* —
                 a returning user had no way to tell a sync from moments ago
@@ -368,6 +373,8 @@ export default function ShopSettingsPage() {
 
           <ProCard title={t("vat.shop_settings")} eyebrow="Details and VAT">
             <form ref={formRef} onSubmit={handleSubmit} noValidate>
+              {!canWrite && <p role="status" className="mb-4 text-sm font-semibold text-amber-800">{disabledHint}</p>}
+              <fieldset disabled={!canWrite} className="contents">
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className={`${labelClass()} sm:col-span-2`}>
                   {t("shop.logo")}
@@ -496,13 +503,14 @@ export default function ShopSettingsPage() {
               </div>
 
               <div className="mt-5 grid gap-3 sm:grid-cols-[1fr_1.2fr]">
-                <button type="submit" disabled={btnState === "saving"} className={`rounded-2xl px-5 py-3 text-sm font-bold text-white shadow-lg transition ${btnState === "saved" ? "bg-emerald-600 shadow-emerald-700/20" : btnState === "saving" ? "cursor-wait bg-teal-600 shadow-teal-700/20" : "bg-teal-600 shadow-teal-700/20 hover:bg-teal-700"}`}>
+                <button type="submit" disabled={!canWrite || btnState === "saving"} className={`rounded-2xl px-5 py-3 text-sm font-bold text-white shadow-lg transition disabled:cursor-not-allowed disabled:opacity-50 ${btnState === "saved" ? "bg-emerald-600 shadow-emerald-700/20" : btnState === "saving" ? "cursor-wait bg-teal-600 shadow-teal-700/20" : "bg-teal-600 shadow-teal-700/20 hover:bg-teal-700"}`}>
                   {saveLabel}
                 </button>
                 <div ref={statusRef} role="status" aria-live="polite" className={`rounded-2xl px-4 py-3 text-sm font-bold ${msg ? (msg.ok ? "border border-teal-200 bg-teal-50 text-teal-900" : "border border-amber-200 bg-amber-50 text-amber-900") : "border border-dashed border-slate-200 bg-slate-50 text-slate-400"}`}>
                   {msg?.text ?? t("vat.save_status_hint")}
                 </div>
               </div>
+              </fieldset>
             </form>
           </ProCard>
         </section>

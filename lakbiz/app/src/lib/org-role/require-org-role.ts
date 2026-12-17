@@ -1,6 +1,7 @@
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import type { OrgRole } from "@/lib/subscription/types";
 import { parseOrgRole } from "./permissions";
+import { resolveSubscriptionStatus } from "@/lib/subscription/can";
 
 export type OrgMemberContext = {
   userId: string;
@@ -48,4 +49,29 @@ export async function requireOrgOwner(): Promise<
     return { error: "Shop owner only", status: 403 };
   }
   return ctx;
+}
+
+/** Recheck the subscription on the server before privileged writes. */
+export async function requireOrgWriteAccess(organizationId: string): Promise<
+  { ok: true } | { error: string; status: number }
+> {
+  const supabase = await createServerSupabaseClient();
+  const { data, error } = await supabase
+    .from("subscriptions")
+    .select("status, trial_ends_at, current_period_end")
+    .eq("organization_id", organizationId)
+    .maybeSingle();
+
+  if (error) return { error: "Unable to verify subscription access", status: 503 };
+  if (!data || (data.status !== "active" && data.status !== "trialing")) {
+    return { error: "This shop is in view-only mode", status: 403 };
+  }
+  const status = resolveSubscriptionStatus({
+    status: data.status,
+    trialEndsAt: data.trial_ends_at,
+    currentPeriodEnd: data.current_period_end,
+  });
+  return status === "active" || status === "trialing"
+    ? { ok: true }
+    : { error: "This shop is in view-only mode", status: 403 };
 }

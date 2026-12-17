@@ -18,6 +18,7 @@ import {
 } from "@/lib/messaging";
 import { formatSlPhoneDisplay, isValidSlMobile } from "@/lib/messaging";
 import { useSubscription } from "@/lib/subscription/subscription-provider";
+import { useWriteAccess } from "@/lib/subscription/use-can-write";
 import { useSmsApiConfigured, useWhatsAppApiConfigured } from "@/lib/messaging/use-sms-api-configured";
 import { sectorAllowsApiWhatsApp } from "@/lib/messaging/wasender-sectors";
 import { notificationStorageScope } from "@/lib/messaging/settings";
@@ -29,7 +30,10 @@ import {
 
 export default function NotificationsSettingsPage() {
   const { t, locale } = useLocale();
-  const { org, can } = useSubscription();
+  const { org, orgRole, can } = useSubscription();
+  const writeAccess = useWriteAccess();
+  const canWrite = writeAccess.canWrite && orgRole === "owner";
+  const disabledHint = writeAccess.disabledHint ?? (orgRole !== "owner" ? "Shop owner access required" : null);
   const showAcControls = supportsAcServiceMessaging(org.sector) && can("ac_jobs");
   const storageScope = notificationStorageScope(org.id, org.sector);
   const [settings, setSettings] = useState<NotificationSettings>(
@@ -90,6 +94,7 @@ export default function NotificationsSettingsPage() {
 
   const persist = useCallback(
     async (next: NotificationSettings) => {
+      if (!canWrite) return;
       const effective = notificationSettingsForSector(next, org.sector);
       setSettings(effective);
       saveNotificationSettings(effective, storageScope);
@@ -113,11 +118,11 @@ export default function NotificationsSettingsPage() {
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
     },
-    [org.id, org.isAuthenticated, org.sector, storageScope],
+    [canWrite, org.id, org.isAuthenticated, org.sector, storageScope],
   );
 
   const runBatchNow = async () => {
-    if (!showAcControls || !org.isAuthenticated) return;
+    if (!canWrite || !showAcControls || !org.isAuthenticated) return;
     setBatchRunning(true);
     setBatchResult(null);
     try {
@@ -204,6 +209,8 @@ export default function NotificationsSettingsPage() {
           </div>
         )}
 
+        {!canWrite && <p role="status" className="mb-4 text-sm font-semibold text-amber-800">{disabledHint}</p>}
+        <fieldset disabled={!canWrite} className="contents">
         <section className="mb-6 rounded-2xl border border-slate-200/80 bg-white p-6 shadow-[0_8px_30px_rgba(15,23,42,0.04)]">
           <h2 className="font-semibold text-slate-900">{t("msg.prefs_title")}</h2>
           <div className="mt-4 space-y-4">
@@ -561,6 +568,7 @@ export default function NotificationsSettingsPage() {
             )}
           </div>
         </section>}
+        </fieldset>
 
         <section className="mb-6 rounded-2xl border border-slate-200/80 bg-white p-6 shadow-[0_8px_30px_rgba(15,23,42,0.04)]">
           <h2 className="font-semibold text-slate-900">{t("msg.api_title")}</h2>
@@ -577,7 +585,7 @@ export default function NotificationsSettingsPage() {
             {!mounted || smsApiConfigured === null
               ? t("msg.api_checking")
               : apiEnabled
-                ? showAcControls ? t("msg.api_active") : locale === "si" ? "SMS සක්‍රීයයි — ගනුදෙනුකරුවන් සහ බිල්පත් සඳහා ලබා ගත හැක." : locale === "ta" ? "SMS செயலில் உள்ளது — வாடிக்கையாளர்கள் மற்றும் பில்களுக்குக் கிடைக்கும்." : "SMS is active — available for Customers and Bills."
+                ? locale === "si" ? "SMS API සකසා ඇත. පණිවිඩ බෙදාහැරීම තහවුරු කර නැත." : locale === "ta" ? "SMS API அமைக்கப்பட்டுள்ளது. செய்தி விநியோகம் உறுதிப்படுத்தப்படவில்லை." : "SMS API configured. Delivery has not been verified."
                 : t("msg.api_inactive")}
           </p>
           {apiEnabled && (

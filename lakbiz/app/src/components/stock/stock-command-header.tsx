@@ -17,6 +17,7 @@ export function StockCommandHeader({
   lowStockCount,
   outOfStockCount,
   costValue,
+  costIncomplete,
   sellValue,
   canSeeFinancials,
   filteredCount,
@@ -34,6 +35,7 @@ export function StockCommandHeader({
   lowStockCount: number;
   outOfStockCount: number;
   costValue: number;
+  costIncomplete?: boolean;
   sellValue: number;
   canSeeFinancials: boolean;
   filteredCount: number;
@@ -96,7 +98,7 @@ export function StockCommandHeader({
             <div className={`min-w-0 rounded-xl border p-3 ${grocery ? "border-emerald-100 bg-emerald-50/80" : "border-teal-300/10 bg-teal-400/[0.055]"}`}>
               <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">{grocery ? (locale === "si" ? "පිරිවැය · හිමිකරු" : locale === "ta" ? "செலவு மதிப்பு · உரிமையாளர்" : "Cost value · owner") : "Cost value · owner"}</p>
               <p className={`mt-2 break-words text-lg font-semibold tracking-[-0.035em] tabular-nums ${grocery ? "text-teal-800" : "text-teal-200"}`}>{formatLkr(costValue)}</p>
-              <p className="mt-1 text-xs text-slate-500">{grocery ? (locale === "si" ? "අභ්‍යන්තර මිලදී ගැනීමේ පදනම" : locale === "ta" ? "உள் கொள்முதல் செலவு அடிப்படை" : "Active stock · buy-cost basis") : "Internal buy-cost basis"}</p>
+              <p className="mt-1 text-xs text-slate-500">{costIncomplete ? (locale === "si" ? "පිරිවැය අසම්පූර්ණයි · මිල සමාලෝචනය කරන්න" : locale === "ta" ? "செலவு முழுமையற்றது · விலைகளை ஆய்வு செய்க" : "Incomplete · review missing buy costs") : grocery ? (locale === "si" ? "අභ්‍යන්තර මිලදී ගැනීමේ පදනම" : locale === "ta" ? "உள் கொள்முதல் செலவு அடிப்படை" : "Active stock · buy-cost basis") : "Internal buy-cost basis"}</p>
             </div>
           )}
           <div className={`min-w-0 rounded-xl border p-3 ${grocery ? "border-slate-200 bg-slate-50/50" : "border-white/[0.08] bg-white/[0.045]"}`}>

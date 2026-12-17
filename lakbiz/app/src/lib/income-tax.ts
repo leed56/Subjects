@@ -72,6 +72,35 @@ function isDateInRange(isoDate: string, start: Date, end: Date): boolean {
   return d >= start.getTime() && d <= end.getTime();
 }
 
+function localDateKey(date: Date): string {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+/** General expenses reduce the fiscal estimate once. Job expenses are already
+ * included in job profitability and must be passed through separately. */
+export function summarizeFiscalExpenses(
+  expenses: readonly { expenseDate: string; amount: number; category: string; jobId: string | null }[],
+  refDate = new Date(),
+  fiscalStartMonth = 4,
+): { generalTotal: number; jobLinked: Map<string, JobLinkedExpense[]> } {
+  const bounds = getFiscalYearBounds(refDate, fiscalStartMonth);
+  const start = localDateKey(bounds.start);
+  const end = localDateKey(bounds.end);
+  const jobLinked = new Map<string, JobLinkedExpense[]>();
+  let generalTotal = 0;
+  for (const expense of expenses) {
+    if (!Number.isFinite(expense.amount)) continue;
+    if (expense.jobId) {
+      const list = jobLinked.get(expense.jobId) ?? [];
+      list.push({ category: expense.category, amount: expense.amount });
+      jobLinked.set(expense.jobId, list);
+    } else if (expense.expenseDate >= start && expense.expenseDate <= end) {
+      generalTotal += expense.amount;
+    }
+  }
+  return { generalTotal: Math.round(generalTotal * 100) / 100, jobLinked };
+}
+
 export type IncomeTaxYearSummary = {
   bounds: FiscalYearBounds;
   /** Net sales revenue after issued return credit notes (incl. VAT if priced inclusive). */

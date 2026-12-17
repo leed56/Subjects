@@ -655,7 +655,7 @@ export function AtomicRetailSalesPageV2() {
   });
 
   useHardwareBarcodeScanner({
-    enabled: Boolean(ready && data && !barcodeScannerOpen && !draftDialogOpen && !cashShiftOpen && !grindingOpen && !weightDialogProduct && !completedReceipt),
+    enabled: Boolean(ready && data && canWrite && !barcodeScannerOpen && !draftDialogOpen && !cashShiftOpen && !grindingOpen && !weightDialogProduct && !completedReceipt),
     allowInsideInputIds: ["grocery-pos-search"],
     onScan: (code) => {
       setSearch("");
@@ -2261,10 +2261,10 @@ export function AtomicRetailSalesPageV2() {
                 aria-label={
                   isDesktopPc
                     ? locale === "si"
-                      ? "USB ස්කෑනරය සූදානම්"
+                      ? "USB ආදානය සවන් දෙමින්"
                       : locale === "ta"
-                        ? "USB ஸ்கேனர் தயார்"
-                        : "USB barcode scanner ready"
+                        ? "USB உள்ளீடு காத்திருக்கிறது"
+                        : "Listening for USB scanner input"
                     : locale === "si"
                       ? "Barcode ස්කෑන් කරන්න"
                       : locale === "ta"
@@ -2278,10 +2278,10 @@ export function AtomicRetailSalesPageV2() {
                     {lastHardwareScan
                       ? `✓ ${lastHardwareScan}`
                       : locale === "si"
-                        ? "USB ස්කෑනරය සූදානම්"
+                        ? "USB ආදානය"
                         : locale === "ta"
-                          ? "USB ஸ்கேனர் தயார்"
-                          : "USB Scanner Ready"}
+                          ? "USB உள்ளீடு"
+                          : "USB input"}
                   </>
                 ) : (
                   <>
@@ -2294,7 +2294,7 @@ export function AtomicRetailSalesPageV2() {
               </button>
               </div>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
-                <button type="button" onClick={() => void startNewGroceryBill()} disabled={draftSaving} className="inline-flex min-h-12 min-w-0 items-center justify-center gap-1 rounded-xl bg-teal-700 px-2 py-2 text-center text-xs font-semibold leading-tight text-white transition hover:bg-teal-800 disabled:cursor-wait disabled:opacity-60"><span aria-hidden="true" className="shrink-0 text-base">＋</span><span>{grocery("newBill")}</span></button>
+                <button type="button" onClick={() => void startNewGroceryBill()} disabled={draftSaving || !canWrite} title={!canWrite ? disabledHint ?? undefined : undefined} className="inline-flex min-h-12 min-w-0 items-center justify-center gap-1 rounded-xl bg-teal-700 px-2 py-2 text-center text-xs font-semibold leading-tight text-white transition hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-60"><span aria-hidden="true" className="shrink-0 text-base">＋</span><span>{grocery("newBill")}</span></button>
                 <button type="button" onClick={toggleGroceryTestMode} disabled={!canWrite || !testModeReady} aria-pressed={testMode} className={`inline-flex min-h-12 min-w-0 items-center justify-center rounded-xl border px-2 py-2 text-center text-xs font-semibold leading-tight transition disabled:cursor-not-allowed disabled:opacity-50 ${testMode ? "border-amber-300 bg-amber-100 text-amber-900 hover:bg-amber-200" : "border-amber-200 bg-white text-amber-800 hover:bg-amber-50"}`}>{testMode ? testCopy.toggleOff : testCopy.toggleOn}</button>
                 {!testMode && (
                   <button
@@ -2367,29 +2367,22 @@ export function AtomicRetailSalesPageV2() {
               </div>
             </div>
 
+            {!canWrite && disabledHint && (
+              <p role="status" className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-900">{disabledHint}</p>
+            )}
             {isDesktopPc && pcScannerBannerOpen && (
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-200 bg-emerald-50/95 px-4 py-2.5 text-xs text-emerald-950">
                 <div className="flex items-center gap-2">
                   <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
                   <span className="font-bold">
                     {locale === "si"
-                      ? "Zebra / USB ස්කෑනරය ස්වයංක්‍රීයව සම්බන්ධයි — ඕනෑම භාණ්ඩයක් ස්කෑනරය ඉදිරියෙන් අල්ලන්න."
+                      ? "USB ස්කෑනරයේ ආදානය සඳහා බලා සිටී. භාණ්ඩයක් ස්කෑන් කර ප්‍රතිඵලය පරීක්ෂා කරන්න."
                       : locale === "ta"
-                        ? "Zebra / USB ஸ்கேனர் தானாக இணைக்கப்பட்டுள்ளது — எந்தப் பொருளையும் ஸ்கேனர் முன் காட்டவும்."
-                        : "Zebra / USB Barcode Scanner is connected automatically — just wave any item in front of your scanner."}
+                        ? "USB ஸ்கேனர் உள்ளீட்டிற்காகக் காத்திருக்கிறது. ஒரு பொருளை ஸ்கேன் செய்து முடிவைச் சரிபார்க்கவும்."
+                        : "Listening for keyboard-style USB scanner input. Scan an item to verify it works."}
                   </span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPcScannerBannerOpen(false);
-                      setBarcodeScannerOpen(true);
-                    }}
-                    className="rounded-lg border border-emerald-300 bg-white px-2.5 py-1 text-[11px] font-bold text-emerald-800 hover:bg-emerald-100"
-                  >
-                    {locale === "si" ? "Webcam භාවිතා කරන්න" : locale === "ta" ? "Webcam பயன்படுத்து" : "Use Webcam Instead"}
-                  </button>
                   <button
                     type="button"
                     onClick={() => setPcScannerBannerOpen(false)}

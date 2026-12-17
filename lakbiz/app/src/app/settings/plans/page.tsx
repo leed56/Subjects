@@ -34,6 +34,8 @@ export default function PlansPage() {
           ? "amber"
           : "slate";
   const periodEnd = subscription.currentPeriodEnd ?? subscription.trialEndsAt;
+  const showTrialEnd = Boolean(subscription.trialEndsAt) &&
+    (!subscription.currentPeriodEnd || subscription.currentPeriodEnd === subscription.trialEndsAt);
   const planName = locale === "si" ? currentPlan.nameSi : locale === "ta" ? currentPlan.nameTa : currentPlan.nameEn;
   const billingLabel =
     subscription.billingCycle === "annual" ? t("sub.annual") : t("sub.monthly");
@@ -53,6 +55,11 @@ export default function PlansPage() {
           }
         />
         <SettingsNav />
+        {isReadOnly && (
+          <div role="status" className="mb-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm font-semibold text-amber-900">
+            {locale === "si" ? "ගිණුම කියවීමට පමණි. වෙනස්කම් කිරීමට LakBiz සහාය අමතන්න." : locale === "ta" ? "கணக்கு பார்வைக்கு மட்டும் உள்ளது. மாற்றங்களுக்கு LakBiz ஆதரவைத் தொடர்புகொள்ளவும்." : "This account is view-only. Contact LakBiz support to restore access."}
+          </div>
+        )}
 
         {/* Real content here — a plan name, a shop name like "LakBiz
             Pharmacy Demo" — is longer than the numeric/short-label values
@@ -104,7 +111,7 @@ export default function PlansPage() {
                 ? formatPlanDate(periodEnd)
                 : t("sub.plans_manual_period")
             }
-            hint={t("sub.plans_updated_by")}
+            hint={showTrialEnd ? (locale === "si" ? "අත්හදා බැලීම අවසන් වන දිනය" : locale === "ta" ? "சோதனைக் கால முடிவு" : "Trial end") : t("sub.plans_updated_by")}
             icon="◷"
             tone="amber"
           />

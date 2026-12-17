@@ -349,6 +349,7 @@ export default function SuppliersPage() {
   };
 
   const openPurchase = () => {
+    if (!canWrite) return;
     setShowPurchase(true);
     setShowPo(false);
     setActiveSection("receipts");
@@ -360,6 +361,7 @@ export default function SuppliersPage() {
   };
 
   const openPo = () => {
+    if (!canWrite) return;
     setShowPo(true);
     setShowPurchase(false);
     setActiveSection("orders");
@@ -387,7 +389,7 @@ export default function SuppliersPage() {
               title={groceryWorkspaceCopy(locale, "suppliers").title}
               description={groceryWorkspaceCopy(locale, "suppliers").description}
               detail={<><span className="rounded-full bg-emerald-50 px-2.5 py-1 text-emerald-700">{data.suppliers.length} suppliers</span><span className="rounded-full bg-amber-50 px-2.5 py-1 text-amber-800">{formatLkr(totalPayable)} payable</span></>}
-              actions={<><Button onClick={() => { setActiveSection("directory"); setShowSupplierForm(true); }} disabled={!canWrite} variant="primary">{t("sup.add")}</Button><ProButton href="/stock" variant="secondary">{t("nav.stock")}</ProButton><Button onClick={openPo} disabled={data.suppliers.length === 0 || data.products.length === 0} variant="secondary">{t("sup.new_po")}</Button><Button onClick={openPurchase} disabled={data.suppliers.length === 0 || data.products.length === 0} variant="primary">{t("sup.record_purchase")}</Button></>}
+              actions={<><Button onClick={() => { setActiveSection("directory"); setShowSupplierForm(true); }} disabled={!canWrite} variant="primary">{t("sup.add")}</Button><ProButton href="/stock" variant="secondary">{t("nav.stock")}</ProButton><Button onClick={openPo} disabled={!canWrite || data.suppliers.length === 0 || data.products.length === 0} variant="secondary">{t("sup.new_po")}</Button><Button onClick={openPurchase} disabled={!canWrite || data.suppliers.length === 0 || data.products.length === 0} variant="primary">{t("sup.record_purchase")}</Button></>}
             />
             <section className="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
               <MetricCard label={t("nav.suppliers")} value={String(data.suppliers.length)} hint="Active supplier profiles" icon={<SuppliersIcon className="h-5 w-5" />} />
@@ -405,14 +407,14 @@ export default function SuppliersPage() {
               <ProButton href="/stock" variant="secondary">{t("nav.stock")}</ProButton>
               <Button
                 onClick={openPo}
-                disabled={data.suppliers.length === 0 || data.products.length === 0}
+                disabled={!canWrite || data.suppliers.length === 0 || data.products.length === 0}
                 variant="secondary"
               >
                 {t("sup.new_po")}
               </Button>
               <Button
                 onClick={openPurchase}
-                disabled={data.suppliers.length === 0 || data.products.length === 0}
+                disabled={!canWrite || data.suppliers.length === 0 || data.products.length === 0}
                 variant="primary"
               >
                 {t("sup.record_purchase")}

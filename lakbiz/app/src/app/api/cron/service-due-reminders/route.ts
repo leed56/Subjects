@@ -4,6 +4,7 @@ import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { messageSectorAccessError } from "@/lib/messaging/sector-policy-server";
 import { orgAllowsBulkMessaging } from "@/lib/messaging/plan-gate-server";
+import { requireOrgWriteAccess } from "@/lib/org-role/require-org-role";
 
 function isCronAuthorized(request: Request): boolean {
   const secret = process.env.CRON_SECRET;
@@ -68,6 +69,9 @@ export async function POST() {
   if (member.role !== "owner" && member.role !== "manager") {
     return NextResponse.json({ ok: false, error: "Owner or manager only" }, { status: 403 });
   }
+
+  const access = await requireOrgWriteAccess(member.organization_id);
+  if ("error" in access) return NextResponse.json({ ok: false, error: access.error }, { status: access.status });
 
   const sectorError = await messageSectorAccessError(supabase, member.organization_id, "ac_job");
   if (sectorError) return NextResponse.json({ ok: false, error: sectorError }, { status: 403 });

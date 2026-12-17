@@ -389,7 +389,7 @@ export default function CustomersPage() {
             title={t("cust.no_customers")}
             description={t("cust.credit_hint")}
             action={
-              <button type="button" onClick={openCreate} className="min-h-11 rounded-xl bg-teal-600 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-700">
+              <button type="button" onClick={openCreate} disabled={!canWrite} title={disabledHint ?? undefined} className="min-h-11 rounded-xl bg-teal-600 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-700 disabled:cursor-not-allowed disabled:opacity-50">
                 {t("cust.add")}
               </button>
             }
