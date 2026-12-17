@@ -53,7 +53,7 @@ export default function AdminShopsPage() {
 
   const load = () => {
     setLoading(true);
-    void fetch(withBasePath("/api/admin/shops"))
+    void fetch(withBasePath("/api/admin/shops"), { credentials: "same-origin" })
       .then((r) => r.json())
       .then((json: { ok?: boolean; shops?: ShopRow[]; error?: string }) => {
         if (json.ok && json.shops) {
@@ -66,6 +66,9 @@ export default function AdminShopsPage() {
         } else {
           setMessage(json.error ?? t("admin.failed"));
         }
+      })
+      .catch(() => {
+        setMessage(t("admin.failed"));
       })
       .finally(() => setLoading(false));
   };

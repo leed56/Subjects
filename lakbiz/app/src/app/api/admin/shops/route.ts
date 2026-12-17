@@ -46,14 +46,23 @@ export async function GET() {
   const ownerEmails = new Map<string, string>();
 
   if (orgs?.length) {
-    const userIds = orgs.flatMap((o) => {
-      const members = Array.isArray(o.org_members) ? o.org_members : [o.org_members];
-      return members.filter((m) => m?.role === "owner").map((m) => m.user_id);
-    });
+    const ownerIds = new Set(
+      orgs.flatMap((o) => {
+        const members = Array.isArray(o.org_members) ? o.org_members : [o.org_members];
+        return members.filter((m) => m?.role === "owner").map((m) => m.user_id);
+      }),
+    );
 
-    for (const uid of userIds) {
-      const { data } = await service.auth.admin.getUserById(uid);
-      if (data.user?.email) ownerEmails.set(uid, data.user.email);
+    if (ownerIds.size > 0) {
+      const { data: listed } = await service.auth.admin.listUsers({
+        page: 1,
+        perPage: 1000,
+      });
+      for (const user of listed?.users ?? []) {
+        if (ownerIds.has(user.id) && user.email) {
+          ownerEmails.set(user.id, user.email);
+        }
+      }
     }
   }
 
