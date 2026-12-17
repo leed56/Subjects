@@ -1,6 +1,10 @@
 "use client";
 
 import Link from "next/link";
+import { useAuth } from "@/components/auth-provider";
+import { notifyLocalPosChanged, POS_CHANGED } from "@/lib/offline/local-pos";
+import { enqueueSale, listSales, readSnapshot, type PosSale } from "../../../public/pos-offline-db.js";
+import { canUseLocalGroceryPos } from "@/lib/offline/local-pos-access";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppShell } from "@/components/shell/app-shell";
 import { setBottomBarOccupied } from "@/components/shell/bottom-bar-overlay";
@@ -105,10 +109,10 @@ import {
   type AtomicSaleLine,
 } from "@/lib/supabase/sale-tender-client";
 import {
-  enqueueOfflineAtomicSale,
   flushOfflineAtomicSales,
   isLikelyOfflineOrNetworkError,
   readOfflineAtomicSales,
+  resolveOfflineSettlementReview,
   type OfflineAtomicSaleEntry,
 } from "@/lib/offline/atomic-sale-queue";
 import { useOnlineStatus } from "@/lib/offline/connectivity";
@@ -316,10 +320,11 @@ function groceryTestCopy(locale: string) {
 
 
 export function AtomicRetailSalesPageV2() {
-  const { data, ready, saveProductToCloud, recordCustomerPaymentToCloud, applyAuthoritativeCloudData } = useAppStore();
+  const { data: storeData, ready, saveProductToCloud, recordCustomerPaymentToCloud, applyAuthoritativeCloudData, syncConflict } = useAppStore();
+  const { user } = useAuth();
   const { t, locale } = useLocale();
-  const { org, orgRole, canSeeFinancials, can } = useSubscription();
-  const { canWrite, disabledHint } = useWriteAccess();
+  const { org, orgRole, canSeeFinancials, can, subscription } = useSubscription();
+  const { canWrite: standardCanWrite, disabledHint } = useWriteAccess();
   const si = locale === "si";
   const fastRetail = FAST_RETAIL_SECTORS.has(org.sector);
   const groceryPos = org.sector === "grocery";
@@ -410,6 +415,41 @@ export function AtomicRetailSalesPageV2() {
   const [lastHardwareScan, setLastHardwareScan] = useState<string | null>(null);
   const [parkedBills, setParkedBills] = useState<ParkedBill[]>([]);
   const isOnline = useOnlineStatus();
+  const [localAccess, setLocalAccess] = useState(false);
+  const localPlan = canUseLocalGroceryPos(subscription, org.sector);
+  useEffect(() => {
+    let active = true;
+    const check = () => void readSnapshot().then(snapshot => {
+      if (active) setLocalAccess(!!snapshot && snapshot.orgId === org.id &&
+        snapshot.userId === user?.id && snapshot.expiresAt > Date.now());
+    }).catch(() => { if (active) setLocalAccess(false); });
+    check();
+    const timer = window.setInterval(check, 30000);
+    window.addEventListener(POS_CHANGED, check);
+    return () => { active = false; window.clearInterval(timer); window.removeEventListener(POS_CHANGED, check); };
+  }, [org.id, user?.id]);
+  const canWrite = standardCanWrite || (!isOnline && localPlan && localAccess && can("write") && !syncConflict);
+  const [localPending, setLocalPending] = useState<PosSale[]>([]);
+  useEffect(() => {
+    if (!org.id || !user?.id) { setLocalPending([]); return; }
+    let live = true;
+    const update = () => { void listSales(org.id!, user.id).then(rows => { if (live) setLocalPending(rows); }).catch(() => {}); };
+    const storage = (event: StorageEvent) => { if (event.key === POS_CHANGED) update(); };
+    update();
+    window.addEventListener(POS_CHANGED, update);
+    window.addEventListener("storage", storage);
+    return () => { live = false; window.removeEventListener(POS_CHANGED, update); window.removeEventListener("storage", storage); };
+  }, [org.id, user?.id]);
+  const data = useMemo(() => {
+    if (!storeData || !localPending.length) return storeData;
+    const reserved = new Map<string, number>();
+    for (const entry of localPending) for (const line of entry.payload.lines) {
+      reserved.set(line.productId, (reserved.get(line.productId) ?? 0) + line.qty);
+    }
+    return { ...storeData, products: storeData.products.map(product => ({
+      ...product, stockQty: Math.max(0, product.stockQty - (reserved.get(product.id) ?? 0)),
+    })) };
+  }, [storeData, localPending]);
   const [offlineQueue, setOfflineQueue] = useState<OfflineAtomicSaleEntry[]>([]);
   const postSaleDrainLockRef = useRef(false);
 
@@ -451,20 +491,16 @@ export function AtomicRetailSalesPageV2() {
     const queued = readOfflineAtomicSales(org.id);
     if (queued.length === 0) return;
     setSyncingOfflineQueue(true);
-    const res = await flushOfflineAtomicSales(
-      org.id,
-      finalizeSaleWithTenders,
-      async (settlement) =>
-        recordCustomerPaymentToCloud(
-          settlement.customerId,
-          settlement.amount,
-          settlement.method,
-          settlement.note,
-          settlement.bankAccountId,
-        ),
-    );
-    setOfflineQueue(readOfflineAtomicSales(org.id));
-    setSyncingOfflineQueue(false);
+    let res;
+    try {
+      res = await flushOfflineAtomicSales(org.id, finalizeSaleWithTenders);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Offline bills could not be checked.");
+      return;
+    } finally {
+      setSyncingOfflineQueue(false);
+      setOfflineQueue(readOfflineAtomicSales(org.id));
+    }
     if (res.syncedCount > 0 && data) {
       const fresh = await pullBusinessData(org.id, data.business).catch(() => null);
       if (fresh) saveAppData(fresh, org.id);
@@ -478,13 +514,13 @@ export function AtomicRetailSalesPageV2() {
     } else if (res.firstError) {
       setMessage(res.firstError);
     }
-  }, [data, locale, org.id, recordCustomerPaymentToCloud, syncingOfflineQueue]);
+  }, [data, locale, org.id, syncingOfflineQueue]);
 
   useEffect(() => {
-    if (isOnline && org.id && offlineQueue.length > 0 && !syncingOfflineQueue) {
+    if (isOnline && org.id && offlineQueue.some(entry => !entry.saleSynced && !entry.lastError) && !syncingOfflineQueue) {
       void syncOfflineQueueNow();
     }
-  }, [isOnline, org.id, offlineQueue.length, syncingOfflineQueue, syncOfflineQueueNow]);
+  }, [isOnline, org.id, offlineQueue, syncingOfflineQueue, syncOfflineQueueNow]);
 
   useEffect(() => {
     const update = () => setIsDesktopPc(isDesktopHardwareScannerPreferred());
@@ -779,6 +815,39 @@ export function AtomicRetailSalesPageV2() {
     window.addEventListener("keydown", onCounterKeyDown);
     return () => window.removeEventListener("keydown", onCounterKeyDown);
   }, [ready, data, barcodeScannerOpen, draftDialogOpen, cashShiftOpen, grindingOpen, weightDialogProduct, completedReceipt]);
+
+  // Cache catalogue normalization and category work across cart and modal updates.
+  const searchIndex = useMemo(() => new Map((storeData?.products ?? []).map(product =>
+    [product.id, productSearchText(product, groceryPos)])), [storeData?.products, groceryPos]);
+  const inStock = useMemo(() => (data?.products ?? []).filter(product =>
+    product.active && (testMode || product.stockQty > 0) && (!groceryPos || product.sellPrice > 0)
+  ), [data?.products, testMode, groceryPos]);
+  const query = search.trim().toLowerCase();
+  const filtered = useMemo(() => {
+    const searched = query ? inStock.filter(product => searchIndex.get(product.id)?.includes(query)) : inStock;
+    const categoryFiltered = fastRetail && categoryFilter !== "all"
+      ? searched.filter(product => groceryPos ? matchesGroceryCategory(product, categoryFilter) : product.category === categoryFilter)
+      : searched;
+    const rows = !conditionRelevant || conditionFilter === "all" ? categoryFiltered
+      : categoryFiltered.filter(product => product.condition === conditionFilter);
+    if (groceryPos && !query) return [...rows].sort((a, b) => {
+      const priority = Number(!isPoultryOrMeatProduct(a)) - Number(!isPoultryOrMeatProduct(b));
+      return priority || a.name.localeCompare(b.name);
+    });
+    return query ? [...rows].sort((a, b) => productSearchRank(a, query) - productSearchRank(b, query)) : rows;
+  }, [inStock, searchIndex, query, fastRetail, categoryFilter, groceryPos, conditionRelevant, conditionFilter]);
+  const categories = useMemo(() => {
+    if (groceryPos) return GROCERY_CATEGORY_CHIPS.map(chip => ({
+      name: chip.name, count: inStock.filter(product => matchesGroceryCategory(product, chip.name)).length,
+    }));
+    const counts = new Map<string, number>();
+    if (fastRetail) for (const product of inStock) {
+      const category = product.category || "General";
+      counts.set(category, (counts.get(category) ?? 0) + 1);
+    }
+    return Array.from(counts.entries()).map(([name, count]) => ({ name, count }))
+      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)).slice(0, 12);
+  }, [groceryPos, fastRetail, inStock]);
 
   if (!ready || !data) {
     return (
@@ -1225,45 +1294,6 @@ export function AtomicRetailSalesPageV2() {
         : locale === "si" ? "රඳවාගත් බිල්පත නැවත විවෘත කළා. අවශ්‍ය වෙනස්කම් කර පසුව ගෙවීම සම්පූර්ණ කරන්න." : locale === "ta" ? "சேமித்த பில் மீண்டும் திறக்கப்பட்டது. திருத்திய பின் கட்டணத்தை முடிக்கவும்." : "Held bill reopened. Edit it, then complete checkout when ready.");
   };
 
-  const inStock = data.products.filter((product) =>
-    product.active && (testMode || product.stockQty > 0) && (!groceryPos || product.sellPrice > 0)
-  );
-  const query = search.trim().toLowerCase();
-  const searched = query ? inStock.filter((product) => productSearchText(product, groceryPos).includes(query)) : inStock;
-  const categoryFiltered = fastRetail && categoryFilter !== "all"
-    ? searched.filter((product) => groceryPos ? matchesGroceryCategory(product, categoryFilter) : product.category === categoryFilter)
-    : searched;
-  const filteredRaw = !conditionRelevant || conditionFilter === "all"
-    ? categoryFiltered
-    : categoryFiltered.filter((product) => product.condition === conditionFilter);
-  // Bring Poultry / Broiler Chicken / Meat products right to the front on Grocery POS
-  const filtered = groceryPos && !query
-    ? [...filteredRaw].sort((a, b) => {
-        const aPoultry = isPoultryOrMeatProduct(a) ? 0 : 1;
-        const bPoultry = isPoultryOrMeatProduct(b) ? 0 : 1;
-        if (aPoultry !== bPoultry) return aPoultry - bPoultry;
-        return a.name.localeCompare(b.name);
-      })
-    : query
-      ? [...filteredRaw].sort((a, b) => productSearchRank(a, query) - productSearchRank(b, query))
-      : filteredRaw;
-  const categoryCounts = new Map<string, number>();
-  if (fastRetail) {
-    for (const product of inStock) {
-      const category = product.category || "General";
-      categoryCounts.set(category, (categoryCounts.get(category) ?? 0) + 1);
-    }
-  }
-  const categories = groceryPos
-    ? GROCERY_CATEGORY_CHIPS.map((chip) => ({
-        name: chip.name,
-        count: inStock.filter((product) => matchesGroceryCategory(product, chip.name)).length,
-      }))
-    : Array.from(categoryCounts.entries())
-      .map(([name, count]) => ({ name, count }))
-      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
-      .slice(0, 12);
-
   const visibleProducts = fastRetail ? filtered.slice(0, resultLimit) : filtered;
   // Grocery search uses the instant results list. Browsing requires an explicit category.
   const groceryBrowseActive = !groceryPos || (!query && groceryBrowseRequested);
@@ -1620,7 +1650,7 @@ export function AtomicRetailSalesPageV2() {
   });
 
   const handleSale = async () => {
-    if (checkoutLockRef.current || saving || lines.length === 0) return;
+    if (!canWrite || checkoutLockRef.current || saving || lines.length === 0) return;
     checkoutLockRef.current = true;
     try {
     if (!org.id) {
@@ -1783,124 +1813,70 @@ export function AtomicRetailSalesPageV2() {
       tenders: tenderPlan.tenders,
     };
 
-    const queueSaleOffline = () => {
-      const offlineBillNo = `OFFLINE-${saleId.slice(-6).toUpperCase()}`;
-      const needsBank = nonCreditMethod === "card" || nonCreditMethod === "bank_transfer";
-      const defaultBankId = data.bankAccounts[0]?.id;
-      const settlementMethod =
-        nonCreditMethod === "cheque" || (needsBank && !defaultBankId)
-          ? "cash"
-          : nonCreditMethod;
-      const entry: OfflineAtomicSaleEntry = {
-        saleId,
-        offlineBillNo,
-        queuedAt: new Date().toISOString(),
-        payload: finalizeInput,
-        cashTenderAmount:
-          tenderPlan.paymentMethod === "mixed" ? tenderPlan.cashTenderAmount : undefined,
-        ...(creditCheckout && selectedCustomer && creditCheckout.paidTowardPreviousCredit > 0
-          ? {
-              nayaSettlement: {
-                customerId: selectedCustomer.id,
-                amount: creditCheckout.paidTowardPreviousCredit,
-                method: settlementMethod,
-                note: `Settled at POS with Bill ${offlineBillNo}`,
-                bankAccountId: needsBank ? defaultBankId : undefined,
-              },
-            }
-          : {}),
-      };
-      const nextQueue = enqueueOfflineAtomicSale(org.id!, entry);
-      setOfflineQueue(nextQueue);
-      if (tenderPlan.paymentMethod === "mixed" && tenderPlan.cashTenderAmount > 0) {
-        recordMixedSaleCashPortion(org.id!, saleId, tenderPlan.cashTenderAmount);
+    // Cash-only walk-in sales can be durably saved without waiting for the network.
+    // Other tenders and linked accounts continue through the online transaction.
+    const localEligible = groceryPos && !!user?.id && localPlan && !customerId &&
+      !buyerName && !activeDraftId && tenderPlan.tenders.length === 1 &&
+      tenderPlan.tenders[0].kind === "cash" && lines.every(line => line.unitPrice === line.product.sellPrice);
+    if (localEligible) {
+      const createdAt = new Date().toISOString();
+      const payload = { saleId, discount: discountClamped, lines: atomicLines, tenders: tenderPlan.tenders };
+      let savedLocally = false;
+      try {
+        await enqueueSale({ id: saleId, orgId: org.id, userId: user!.id, createdAt, payload });
+        savedLocally = true;
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Local storage is unavailable.";
+        const storageFailure = error instanceof ReferenceError || (error instanceof DOMException &&
+          ["SecurityError", "InvalidStateError", "QuotaExceededError", "UnknownError", "AbortError", "NotFoundError", "VersionError", "NotAllowedError"].includes(error.name)) ||
+          message.includes("Local storage is busy");
+        const onlineFallback = navigator.onLine && (storageFailure ||
+          message.includes("Offline access has expired") || message.includes("requires online checkout"));
+        if (!onlineFallback) {
+          setMessage(message + " The bill remains open.");
+          return;
+        }
+        // Continue through the online transaction when local storage or the catalogue is unavailable.
       }
-      // Update local snapshot immediately so stock & recent bills stay accurate while offline
-      const offlineSale = {
-        id: saleId,
-        billNo: offlineBillNo,
-        date: entry.queuedAt,
-        lines: lines.map((line) => ({
-          productId: line.product.id,
-          productName: nameOverrides[line.product.id]?.trim() || line.product.name,
-          qty: line.qty,
-          unitPrice: line.unitPrice,
-          buyPrice: line.product.buyPrice,
-        })),
-        discount: discountClamped,
-        total: netTotal,
-        profit: lines.reduce(
-          (sum, l) => sum + (l.unitPrice - l.product.buyPrice) * l.qty,
-          0,
-        ) - discountClamped,
-        paymentMethod: tenderPlan.paymentMethod,
-        customerId: customerId || undefined,
-        customerName: buyerName || undefined,
-        creditAmount: tenderPlan.creditTenderAmount,
-        tenders: tenderPlan.tenders.map((td) => ({ kind: td.kind, amount: td.amount })),
-      };
-      const updatedProducts = data.products.map((p) => {
-        const soldLine = lines.find((l) => l.product.id === p.id);
-        return soldLine ? { ...p, stockQty: Math.max(0, p.stockQty - soldLine.qty) } : p;
-      });
-      const updatedCustomers = selectedCustomer
-        ? data.customers.map((c) =>
-            c.id === selectedCustomer.id
-              ? {
-                  ...c,
-                  creditBalance: creditCheckout
-                    ? creditCheckout.newCreditBalance
-                    : Math.max(0, c.creditBalance + tenderPlan.creditTenderAmount),
-                }
-              : c,
-          )
-        : data.customers;
-      applyAuthoritativeCloudData({
-        ...data,
-        products: updatedProducts,
-        customers: updatedCustomers,
-        sales: [offlineSale, ...data.sales],
-      });
+      if (savedLocally) {
+      const billNo = "LOCAL-" + saleId;
       const retailPriceByProductId: Record<string, number> = {};
       const sinhalaNameByProductId: Record<string, string> = {};
       for (const line of lines) {
         const mrp = Number(line.product.customFields.mrp);
-        retailPriceByProductId[line.product.id] =
-          Number.isFinite(mrp) && mrp > 0 ? mrp : line.product.sellPrice;
+        retailPriceByProductId[line.product.id] = Number.isFinite(mrp) && mrp > 0 ? mrp : line.product.sellPrice;
         sinhalaNameByProductId[line.product.id] = groceryProductLabel(line.product, "si");
       }
-      recordSaleRetailPrices(org.id!, saleId, retailPriceByProductId);
       setCompletedReceipt({
-        sale: offlineSale,
+        sale: {
+          id: saleId, billNo, date: createdAt,
+          lines: lines.map(line => ({ productId: line.product.id, productName: line.product.name,
+            qty: line.qty, unitPrice: line.unitPrice, buyPrice: line.product.buyPrice })),
+          discount: discountClamped, total: netTotal,
+          profit: lines.reduce((sum, line) => sum + (line.unitPrice - line.product.buyPrice) * line.qty, 0) - discountClamped,
+          paymentMethod: "cash", creditAmount: 0, tenders: [{ kind: "cash", amount: netTotal }],
+        },
         cashReceived: cashReceived === "" ? null : Number(cashReceived),
         changeDue: cashReceived === "" ? null : changeDue,
-        retailPriceByProductId,
-        sinhalaNameByProductId,
-        customerPhone: selectedCustomer?.phone || walkInPhone.trim() || undefined,
+        retailPriceByProductId, sinhalaNameByProductId,
       });
-      setSaving(false);
       resetBill();
-      setMessage(
-        locale === "si"
-          ? `Offline සුරැකුණා (${offlineBillNo}). අන්තර්ජාලය ලැබුණු විගස ස්වයංක්‍රීයව සමමුහුර්ත වේ.`
-          : locale === "ta"
-            ? `Offline-இல் சேமிக்கப்பட்டது (${offlineBillNo}). இணையம் கிடைத்தவுடன் தானாக ஒத்திசைக்கப்படும்.`
-            : `Saved offline (${offlineBillNo}). It will sync automatically as soon as internet returns.`,
-      );
-    };
-
+      setMessage("Saved on this device. Pending cloud sync · " + billNo);
+      notifyLocalPosChanged();
+      return;
+      }
+    }
     if (typeof navigator !== "undefined" && !navigator.onLine) {
-      queueSaleOffline();
+      setMessage("This payment requires an online connection. The bill remains open.");
       return;
     }
-
     let result: Awaited<ReturnType<typeof finalizeSaleWithTenders>>;
     try {
       result = await finalizeSaleWithTenders(org.id, finalizeInput);
     } catch (err) {
       const errMsg = err instanceof Error ? err.message : "Network error";
       if (isLikelyOfflineOrNetworkError(errMsg)) {
-        queueSaleOffline();
+        setMessage("Connection lost. Keep this bill open and retry with the same payment when online.");
         return;
       }
       setSaving(false);
@@ -1910,7 +1886,7 @@ export function AtomicRetailSalesPageV2() {
 
     if (!result.ok || !result.saleId) {
       if (isLikelyOfflineOrNetworkError(result.error)) {
-        queueSaleOffline();
+        setMessage("Connection lost. Keep this bill open and retry with the same payment when online.");
         return;
       }
       setSaving(false);
@@ -2542,6 +2518,14 @@ export function AtomicRetailSalesPageV2() {
           </section>
         )}
 
+        {groceryPos && !!user?.id && org.isAuthenticated && localPlan && (
+          <p role="status" className={"mt-2 text-xs font-semibold " + (localAccess ? "text-emerald-700" : "text-amber-800")}>
+            {localAccess
+              ? (locale === "si" ? "නොබැඳි මුදල් ගෙවීම් සඳහා සූදානම්" : locale === "ta" ? "இணைப்பில்லா பண விற்பனைக்குத் தயார்" : "Offline cash checkout ready")
+              : (locale === "si" ? "නොබැඳි ගෙවීම් තවම සූදානම් නැත. අන්තර්ජාලයට සම්බන්ධ වන්න." : locale === "ta" ? "இணைப்பில்லா விற்பனை இன்னும் தயாரில்லை. இணையத்துடன் இணைக்கவும்." : "Offline checkout is not ready yet. Connect to prepare the catalogue.")}
+          </p>
+        )}
+
         {(!isOnline || offlineQueue.length > 0) && (
           <div className={`mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border px-4 py-2.5 text-xs font-bold ${
             !isOnline
@@ -2554,14 +2538,14 @@ export function AtomicRetailSalesPageV2() {
                   ? `Offline මාදිලිය · අන්තර්ජාලය නැත — විකුණුම් මෙහි සුරැකී පසුව ස්වයංක්‍රීයව සමමුහුර්ත වේ${offlineQueue.length > 0 ? ` (${offlineQueue.length} පොරොත්තුවෙන්)` : ""}.`
                   : locale === "ta"
                     ? `Offline நிலை · இணையம் இல்லை — பில்கள் இங்கே சேமிக்கப்பட்டு இணையம் வந்ததும் தானாக ஒத்திசைக்கப்படும்${offlineQueue.length > 0 ? ` (${offlineQueue.length} நிலுவை)` : ""}.`
-                    : `Offline Mode · No internet — bills are recorded safely offline and will auto-sync on reconnect${offlineQueue.length > 0 ? ` (${offlineQueue.length} pending)` : ""}.`
+                    : `Offline mode · Only eligible walk-in cash sales can be saved locally. Other payments require a connection.`
                 : locale === "si"
                   ? `Offline සුරැකූ බිල්පත් ${offlineQueue.length}ක් සමමුහුර්ත කිරීමට සූදානම්.`
                   : locale === "ta"
                     ? `${offlineQueue.length} offline பில்கள் ஒத்திசைக்கத் தயார்.`
                     : `${offlineQueue.length} offline bill${offlineQueue.length === 1 ? "" : "s"} ready to sync.`}
             </span>
-            {isOnline && offlineQueue.length > 0 && (
+            {isOnline && offlineQueue.some(entry => !entry.saleSynced) && (
               <button
                 type="button"
                 disabled={syncingOfflineQueue}
@@ -2574,6 +2558,24 @@ export function AtomicRetailSalesPageV2() {
               </button>
             )}
           </div>
+        )}
+
+        {offlineQueue.some(entry => entry.saleSynced) && (
+          <aside className="my-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
+            <p className="font-bold">{locale === "si" ? "පාරිභෝගික ගෙවීම් පරීක්ෂා කරන්න" : locale === "ta" ? "வாடிக்கையாளர் கட்டணங்களைச் சரிபார்க்கவும்" : "Review customer payments"}</p>
+            <p className="mt-1">{locale === "si" ? "බිල්පත සමමුහුර්ත විය. වෙනම ගෙවීම සටහන් වී ඇත්දැයි පරීක්ෂා කරන්න." : locale === "ta" ? "பில் ஒத்திசைக்கப்பட்டது. தனிக் கட்டணம் பதிவானதா எனச் சரிபார்க்கவும்." : "The bill synced. Verify the separate customer payment in the ledger and record it if needed."}</p>
+            {offlineQueue.filter(entry => entry.saleSynced).map(entry => (
+              <div key={entry.saleId} className="mt-2 flex flex-wrap items-center gap-3">
+                <span>{entry.billNo ?? entry.offlineBillNo} · {formatLkr(entry.nayaSettlement?.amount ?? 0)}</span>
+                {orgRole === "owner" && <button type="button" className="font-bold underline" onClick={() => {
+                  if (!window.confirm(locale === "si" ? "ගෙවීම පරීක්ෂා කර අවසන් ද?" : locale === "ta" ? "கட்டணத்தைச் சரிபார்த்துவிட்டீர்களா?" : "Have you verified or recorded this payment in the customer ledger? This removes only the local reminder.")) return;
+                  if (!org.id) return;
+                  try { resolveOfflineSettlementReview(org.id, entry.saleId); setOfflineQueue(readOfflineAtomicSales(org.id)); }
+                  catch { setMessage("The local reminder could not be updated."); }
+                }}>{locale === "si" ? "පරීක්ෂා කළ බව සලකුණු කරන්න" : locale === "ta" ? "சரிபார்த்ததாகக் குறிக்கவும்" : "Mark reviewed"}</button>}
+              </div>
+            ))}
+          </aside>
         )}
 
         {message && (

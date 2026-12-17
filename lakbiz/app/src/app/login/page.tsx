@@ -7,6 +7,7 @@ import { useAuth } from "@/components/auth-provider";
 import { SiteHeader } from "@/components/site-header";
 import { SignOutButton } from "@/components/sign-out-button";
 import { withBasePath } from "@/lib/base-path";
+import { readSnapshot } from "../../../public/pos-offline-db.js";
 import { useLocale } from "@/lib/i18n/locale-provider";
 import { isSupabaseConfigured } from "@/lib/supabase/client";
 import {
@@ -34,6 +35,15 @@ export default function LoginPage() {
   const [needsEmailConfirm, setNeedsEmailConfirm] = useState(false);
   const [loading, setLoading] = useState(false);
   const [adminLogin, setAdminLogin] = useState(false);
+  const [offlineAvailable, setOfflineAvailable] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    void readSnapshot().then(snapshot => {
+      if (active) setOfflineAvailable(!!snapshot && snapshot.expiresAt > Date.now());
+    }).catch(() => {});
+    return () => { active = false; };
+  }, []);
 
   const configured = isSupabaseConfigured();
   // Shop/sector provisioning is exclusively a platform-admin operation.
@@ -188,6 +198,12 @@ export default function LoginPage() {
             </>
           )}
         </div>
+
+        {!adminLogin && !user && offlineAvailable && (
+          <a href={withBasePath("/pos-offline.html")} className="mt-4 rounded-xl border border-teal-200 bg-teal-50 px-4 py-3 text-center text-sm font-bold text-teal-900">
+            {locale === "si" ? "මෙම උපාංගයේ නොබැඳි බිල්පත් වෙත යන්න" : locale === "ta" ? "இந்தச் சாதனத்தில் இணைப்பில்லா விற்பனைக்குச் செல்லவும்" : "Continue offline checkout on this device"}
+          </a>
+        )}
 
         {!adminLogin && !alreadySignedIn && !authLoading && (
           <section className="mt-6 rounded-2xl border border-emerald-200 bg-[linear-gradient(115deg,#ecfdf5_0%,#f8fffd_55%,#eef2ff_100%)] p-4 shadow-sm">

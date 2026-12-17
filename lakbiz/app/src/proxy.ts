@@ -1,7 +1,11 @@
-import { type NextRequest } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
 import { updateSession } from "@/lib/supabase/middleware";
 
 export async function proxy(request: NextRequest) {
+  // These files are generic public assets and contain no tenant data.
+  if (/^(?:\/lakbiz)?\/pos-(?:offline\.(?:html|css|js)|offline-db\.js|connectivity\.txt)$/.test(request.nextUrl.pathname)) {
+    return NextResponse.next();
+  }
   return updateSession(request);
 }
 

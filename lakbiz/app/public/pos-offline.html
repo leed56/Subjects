@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="si">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LakBiz offline checkout</title>
+  <link rel="stylesheet" href="/lakbiz/pos-offline.css">
+  <script type="module" src="/lakbiz/pos-offline.js"></script>
+</head>
+<body>
+  <header><div><small>LAKBIZ · OFFLINE</small><h1 id="shop">LakBiz</h1></div>
+    <select id="language" aria-label="Language"><option value="si">සිංහල</option><option value="ta">தமிழ்</option><option value="en">English</option></select>
+    <button id="lock" type="button" data-copy="lock"></button></header>
+  <main>
+    <p id="status" role="status"></p>
+    <section id="unavailable" hidden>
+      <h2 data-copy="signIn"></h2><p data-copy="unavailable"></p>
+      <a href="/lakbiz/login" data-copy="openSignIn"></a>
+    </section>
+    <div id="workspace" hidden>
+      <section><label for="search" data-copy="search"></label>
+        <input id="search" type="search" autocomplete="off">
+        <div id="results" class="results"></div></section>
+      <section class="cart"><h2 data-copy="bill"></h2><div id="cart"></div>
+        <label for="discount" data-copy="discount"></label><input id="discount" type="number" min="0" step="0.01" value="0">
+        <p class="total" id="total">Rs. 0</p>
+        <button id="save" class="primary" type="button" disabled data-copy="save"></button>
+        <p data-copy="limit"></p>
+      </section>
+    </div>
+    <section id="receipt" hidden><h2 data-copy="receipt"></h2><div id="receipt-body"></div>
+      <button id="print" type="button" data-copy="print"></button>
+      <button id="dismiss" type="button" data-copy="close"></button></section>
+    <p><a id="return" href="/lakbiz/sales" data-copy="return"></a></p>
+  </main>
+</body>
+</html>

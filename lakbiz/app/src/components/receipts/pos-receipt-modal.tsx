@@ -150,7 +150,7 @@ export function PosReceiptModal({
         <div className="no-print flex items-center justify-between gap-2 border-b border-slate-200 bg-white px-4 py-3">
           <div>
             <p className={`text-[10px] font-black uppercase tracking-[0.16em] ${snapshot.isDraftPreview ? "text-amber-700" : "text-emerald-700"}`}>
-              {snapshot.isDraftPreview
+              {snapshot.sale.billNo?.startsWith("LOCAL-") ? "Pending sync" : snapshot.isDraftPreview
                 ? receiptLang === "si"
                   ? "බිල්පත් පෙරදසුන"
                   : receiptLang === "ta"

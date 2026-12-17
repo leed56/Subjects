@@ -1,0 +1,72 @@
+"use client";
+
+import { fetchUserOrg } from "@/lib/supabase/auth-actions";
+import { createBrowserClient } from "@/lib/supabase/client";
+import { fetchAllPages } from "@/lib/supabase/pagination";
+import { groceryProductLabel } from "@/lib/grocery-localization";
+import { canAccessShopRoute } from "@/lib/org-role/permissions";
+import { resolveSubscriptionStatus } from "@/lib/subscription/can";
+import { saveSnapshot, type PosSnapshot } from "../../../public/pos-offline-db.js";
+
+export const POS_CHANGED = "lakbiz-local-pos-changed";
+const MAX_OFFLINE_MS = 8 * 60 * 60 * 1000;
+
+export function notifyLocalPosChanged() {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new Event(POS_CHANGED));
+  try { localStorage.setItem(POS_CHANGED, String(Date.now()) + Math.random()); } catch {}
+}
+
+/** A fresh server membership and subscription check is required before granting offline access. */
+export async function verifyLocalPosAccess(userId: string, orgId: string) {
+  const verified = await fetchUserOrg();
+  const sub = verified?.subscription;
+  if (!verified?.user || verified.user.id !== userId || verified.org?.id !== orgId ||
+      verified.org.sector !== "grocery" || !verified.role ||
+      !canAccessShopRoute(verified.role, "/sales") || !sub || sub.planId !== "pro" ||
+      (sub.status !== "active" && sub.status !== "trialing")) return null;
+  const status = resolveSubscriptionStatus({
+    status: sub.status, trialEndsAt: sub.trialEndsAt, currentPeriodEnd: sub.currentPeriodEnd,
+  });
+  if (status !== "active" && status !== "trialing") return null;
+  const end = status === "trialing" ? sub.trialEndsAt : sub.currentPeriodEnd;
+  return { shopName: verified.org.name, expiresAt: Math.min(Date.now() + MAX_OFFLINE_MS, end ? Date.parse(end) : Infinity) };
+}
+
+type ProfileRow = { product_id: string; tracking_mode: string };
+
+type ProductRow = {
+  id: string; name: string; sku: string | null; category: string | null;
+  sell_price: number | string; stock_qty: number | string; active: boolean;
+  custom_fields: Record<string, unknown> | null;
+};
+
+export async function refreshLocalPosSnapshot(userId: string, orgId: string) {
+  const access = await verifyLocalPosAccess(userId, orgId);
+  const client = createBrowserClient();
+  if (!access || !client) return false;
+  const rows = await fetchAllPages<ProductRow>((from, to) => client.from("products")
+    .select("id,name,sku,category,sell_price,stock_qty,active,custom_fields")
+    .eq("organization_id", orgId).eq("active", true).order("id").range(from, to));
+  if (rows.error || !rows.data) throw new Error(rows.error?.message || "Catalogue could not be saved.");
+  const profiles = await fetchAllPages<ProfileRow>((from, to) => client.from("product_inventory_profiles")
+    .select("product_id,tracking_mode").eq("organization_id", orgId).order("product_id").range(from, to));
+  if (profiles.error || !profiles.data) throw new Error(profiles.error?.message || "Inventory profiles could not be checked.");
+  const tracked = new Set(profiles.data.filter(profile => profile.tracking_mode !== "simple").map(profile => profile.product_id));
+  const snapshot: PosSnapshot = {
+    userId, orgId, ...access,
+    products: rows.data.filter(row => !tracked.has(row.id) && Number.isFinite(Number(row.sell_price)) && Number(row.sell_price) > 0 &&
+      Number.isFinite(Number(row.stock_qty)) && Number(row.stock_qty) >= 0).map(row => {
+      const label = { name: row.name, sku: row.sku, category: row.category, customFields: row.custom_fields ?? {} };
+      return {
+        id: row.id, name: row.name, nameSi: groceryProductLabel(label, "si"),
+        nameTa: groceryProductLabel(label, "ta"), sku: row.sku ?? undefined,
+        barcode: typeof row.custom_fields?.barcode === "string" ? row.custom_fields.barcode : undefined,
+        sellPrice: Number(row.sell_price), stockQty: Number(row.stock_qty),
+      };
+    }),
+  };
+  const saved = await saveSnapshot(snapshot);
+  if (saved) notifyLocalPosChanged();
+  return saved;
+}

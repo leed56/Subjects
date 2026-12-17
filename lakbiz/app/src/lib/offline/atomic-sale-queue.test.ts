@@ -73,4 +73,25 @@ describe("atomic-sale-queue", () => {
     expect(isLikelyOfflineOrNetworkError("TypeError: Failed to fetch")).toBe(true);
     expect(isLikelyOfflineOrNetworkError("Insufficient stock")).toBe(false);
   });
+
+  it("preserves newly queued bills and requires review of separate customer payments", async () => {
+  const entry = { ...makeEntry("sale-1"), nayaSettlement: { customerId: "c1", amount: 50, method: "cash" as const, note: "payment" } };
+  enqueueOfflineAtomicSale("org-1", entry);
+  const finalize = vi.fn(async () => {
+    enqueueOfflineAtomicSale("org-1", makeEntry("sale-2"));
+    return { ok: true, saleId: "sale-1", billNo: "B-1" };
+  });
+  const first = await flushOfflineAtomicSales("org-1", finalize);
+  expect(first.syncedCount).toBe(1);
+  expect(readOfflineAtomicSales("org-1")).toMatchObject([
+    { saleId: "sale-1", saleSynced: true, billNo: "B-1" }, { saleId: "sale-2" },
+  ]);
+  const retry = vi.fn().mockResolvedValue({ ok: true, saleId: "sale-2" });
+  await flushOfflineAtomicSales("org-1", retry);
+  expect(retry).toHaveBeenCalledTimes(1);
+  expect(retry).toHaveBeenCalledWith("org-1", expect.objectContaining({ saleId: "sale-2" }));
+  const { resolveOfflineSettlementReview } = await import("./atomic-sale-queue");
+  resolveOfflineSettlementReview("org-1", "sale-1");
+  expect(readOfflineAtomicSales("org-1")).toHaveLength(0);
+});
 });

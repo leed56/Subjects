@@ -1,202 +1,57 @@
-/* LakBiz app-shell service worker — cache static assets + a public-page offline
- * fallback only. Authenticated/tenant HTML is NEVER cached: this device may be
- * shared, and a cached dashboard/sales/customers page would let a different
- * user (or the same user in a different org) see stale tenant data while
- * offline. See docs/ARCHITECTURE_AUDIT.md, "Service worker" section.
- */
-const CACHE_VERSION = "lakbiz-v7";
-const STATIC_CACHE = `${CACHE_VERSION}-static`;
-const PAGE_CACHE = `${CACHE_VERSION}-pages`;
-const BASE_PATH = self.location.pathname.replace(/\/sw\.js$/, "");
-
-const PRECACHE_URLS = [
-  `${BASE_PATH}/manifest.webmanifest`,
-  `${BASE_PATH}/icon`,
-  `${BASE_PATH}/apple-icon`,
-];
-
-/**
- * Only these documents may ever be cached and replayed offline. Every entry
- * here MUST be rendered identically for every visitor (no auth cookies, no
- * per-org/per-user data). Do not add a shop/admin/settings route to this
- * list — those render tenant-specific content server-side.
- */
-const PUBLIC_DOCUMENT_ALLOWLIST = BASE_PATH
-  ? [BASE_PATH, `${BASE_PATH}/`, `${BASE_PATH}/login`]
-  : ["/", "/login"];
-
-self.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches
-      .open(STATIC_CACHE)
-      .then((cache) => cache.addAll(PRECACHE_URLS))
-      .then(() => self.skipWaiting()),
-  );
+/* Only public assets are cached. Tenant HTML and API responses remain network-only. */
+const VERSION = 'lakbiz-pos-v9';
+const STATIC = VERSION + '-static';
+const BASE = self.location.pathname.replace(/\/sw\.js$/, '');
+const OFFLINE = BASE + '/pos-offline.html';
+const ASSETS = [OFFLINE, BASE + '/pos-offline.css', BASE + '/pos-offline.js',
+  BASE + '/pos-offline-db.js', BASE + '/manifest.webmanifest', BASE + '/icon', BASE + '/apple-icon'];
+self.addEventListener('install', event => {
+  event.waitUntil(caches.open(STATIC).then(cache => cache.addAll(ASSETS)).then(() => self.skipWaiting()));
 });
-
-self.addEventListener("activate", (event) => {
-  event.waitUntil(
-    caches
-      .keys()
-      .then((keys) =>
-        Promise.all(
-          keys
-            .filter((key) => !key.startsWith(CACHE_VERSION))
-            .map((key) => caches.delete(key)),
-        ),
-      )
-      .then(() => self.clients.claim()),
-  );
+self.addEventListener('activate', event => {
+  event.waitUntil(caches.keys().then(keys => Promise.all(keys
+    .filter(key => key === 'lakbiz-v7-static' || key === 'lakbiz-v7-pages' || key === 'lakbiz-pos-v8-static')
+    .map(key => caches.delete(key)))).then(() => self.clients.claim()));
 });
-
-self.addEventListener("message", (event) => {
-  if (event.data && event.data.type === "SKIP_WAITING") {
-    self.skipWaiting();
-  }
+self.addEventListener('message', event => {
+  if (event.data?.type === 'SKIP_WAITING') void self.skipWaiting();
 });
-
-self.addEventListener("fetch", (event) => {
-  const { request } = event;
-  if (request.method !== "GET") return;
-
-  const url = new URL(request.url);
-
-  if (shouldBypassCache(request, url)) return;
-
-  if (url.pathname.startsWith(`${BASE_PATH}/_next/static/`)) {
-    event.respondWith(cacheFirst(request, STATIC_CACHE));
-    return;
+self.addEventListener('fetch', event => {
+  const request = event.request, url = new URL(request.url);
+  if (request.method !== 'GET' || url.origin !== self.location.origin) return;
+  if (request.headers.get('RSC') === '1' || request.headers.get('Next-Router-Prefetch') ||
+      url.pathname.startsWith(BASE + '/api/') || url.pathname.startsWith(BASE + '/_next/data') ||
+      url.pathname === BASE + '/pos-connectivity.txt') return;
+  if (ASSETS.includes(url.pathname) || url.pathname.startsWith(BASE + '/_next/static/')) {
+    event.respondWith(cachePublicAsset(request)); return;
   }
-
-  if (PRECACHE_URLS.includes(url.pathname)) {
-    event.respondWith(cacheFirst(request, STATIC_CACHE));
-    return;
-  }
-
-  if (url.pathname.startsWith(`${BASE_PATH}/_next/`)) {
-    event.respondWith(staleWhileRevalidate(request, STATIC_CACHE));
-    return;
-  }
-
-  if (isDocumentRequest(request)) {
-    if (isPublicDocumentPath(url.pathname)) {
-      event.respondWith(networkFirstPublicPage(request));
-    } else {
-      // Authenticated/tenant document: network-only, never read or write
-      // any cache. On failure, return a generic offline response instead
-      // of any previously-cached page content.
-      event.respondWith(networkOnlyDocument(request));
-    }
-    return;
-  }
-
-  if (url.origin === self.location.origin) {
-    event.respondWith(staleWhileRevalidate(request, STATIC_CACHE));
-  }
+  if (request.mode !== 'navigate') return;
+  const posRoute = url.pathname === BASE + '/sales' || url.pathname === BASE + '/sales/' ||
+    url.pathname === BASE + '/dashboard' || url.pathname === BASE + '/dashboard/' ||
+    url.pathname === BASE || url.pathname === BASE + '/';
+  event.respondWith(networkDocument(request, posRoute));
 });
-
-function shouldBypassCache(request, url) {
-  if (url.pathname.startsWith(`${BASE_PATH}/api/`)) return true;
-  if (url.hostname.includes("supabase")) return true;
-  if (request.headers.get("RSC") === "1") return true;
-  if (request.headers.get("Next-Router-Prefetch")) return true;
-  if (url.pathname.startsWith(`${BASE_PATH}/_next/data`)) return true;
-  return false;
-}
-
-function isDocumentRequest(request) {
-  if (request.mode === "navigate") return true;
-  const accept = request.headers.get("accept") || "";
-  return accept.includes("text/html");
-}
-
-function isPublicDocumentPath(pathname) {
-  return PUBLIC_DOCUMENT_ALLOWLIST.includes(pathname);
-}
-
-async function cacheFirst(request, cacheName) {
-  const cache = await caches.open(cacheName);
-  const cached = await cachesMatch(cache, request);
+async function cachePublicAsset(request) {
+  const cache = await caches.open(STATIC);
+  const cached = await cache.match(request);
   if (cached) return cached;
-
+  const response = await fetch(request);
+  if (response.ok && !response.redirected) await cache.put(request, response.clone());
+  return response;
+}
+async function networkDocument(request, posRoute) {
+  const controller = posRoute ? new AbortController() : null;
+  const timeout = controller ? setTimeout(() => controller.abort(), 5000) : null;
   try {
-    const response = await fetch(request);
-    if (response.ok) {
-      await cache.put(request, response.clone());
-    }
-    return response;
-  } catch {
-    return cached || Response.error();
+    const response = await fetch(request, controller ? { signal: controller.signal } : undefined);
+    if (response.status < 500 || !posRoute) return response;
+  } catch {} finally { if (timeout) clearTimeout(timeout); }
+  if (posRoute) {
+    const cache = await caches.open(STATIC);
+    const shell = await cache.match(OFFLINE);
+    if (shell) return shell;
   }
-}
-
-async function staleWhileRevalidate(request, cacheName) {
-  const cache = await caches.open(cacheName);
-  const cached = await cachesMatch(cache, request);
-
-  const networkPromise = fetch(request)
-    .then((response) => {
-      if (response.ok) {
-        void cache.put(request, response.clone());
-      }
-      return response;
-    })
-    .catch(() => null);
-
-  if (cached) {
-    void networkPromise;
-    return cached;
-  }
-
-  const network = await networkPromise;
-  if (network) return network;
-  return Response.error();
-}
-
-/** Public marketing/login pages only — safe to cache, identical for everyone. */
-async function networkFirstPublicPage(request) {
-  const cache = await caches.open(PAGE_CACHE);
-
-  try {
-    const response = await fetch(request);
-    if (response.ok) {
-      await cache.put(request, response.clone());
-    }
-    return response;
-  } catch {
-    const cached = await cachesMatch(cache, request);
-    if (cached) return cached;
-    return offlineResponse();
-  }
-}
-
-/** Authenticated/tenant pages: always hit the network, never cache the result. */
-async function networkOnlyDocument(request) {
-  try {
-    return await fetch(request);
-  } catch {
-    return offlineResponse();
-  }
-}
-
-function offlineResponse() {
-  return new Response(
-    "Offline — open LakBiz from your home screen once you're back online.",
-    {
-      status: 503,
-      headers: { "Content-Type": "text/plain; charset=utf-8" },
-    },
-  );
-}
-
-async function cachesMatch(cache, request) {
-  const direct = await cache.match(request);
-  if (direct) return direct;
-  return cache.match(stripSearch(request.url));
-}
-
-function stripSearch(url) {
-  const next = new URL(url);
-  next.search = "";
-  return next.toString();
+  return new Response('Offline. Reconnect to open this page.', {
+    status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+  });
 }

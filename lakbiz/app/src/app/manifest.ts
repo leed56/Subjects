@@ -8,7 +8,7 @@ export default function manifest(): MetadataRoute.Manifest {
     short_name: "LakBiz",
     description:
       "Stock, sales, banking and VAT for Sri Lankan shops — grocery, AC, vehicles and more.",
-    start_url: withBasePath("/dashboard"),
+    start_url: withBasePath("/sales"),
     scope,
     display: "standalone",
     orientation: "portrait-primary",

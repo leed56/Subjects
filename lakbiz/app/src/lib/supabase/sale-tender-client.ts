@@ -124,6 +124,7 @@ export async function configurePosBankRoute(
 export async function finalizeSaleWithTenders(
   organizationId: string,
   input: FinalizeSaleWithTendersInput,
+  offlineOccurredAt?: string,
 ): Promise<FinalizeSaleWithTendersResult> {
   const supabase = createBrowserClient();
   if (!supabase) return { ok: false, error: "Supabase not configured" };
@@ -133,11 +134,13 @@ export async function finalizeSaleWithTenders(
   if (!input.lines.length) return { ok: false, error: "Add at least one sale item" };
   if (!input.tenders.length) return { ok: false, error: "Add at least one payment tender" };
 
-  const { data, error } = await supabase.rpc("finalize_sale_with_private_tenders_v3", {
+  const { data, error } = await supabase.rpc(offlineOccurredAt ? "finalize_offline_cash_sale_v1" : "finalize_sale_with_private_tenders_v3", {
     p_organization_id: organizationId,
     p_sale_id: input.saleId,
-    p_customer_id: input.customerId ?? null,
-    p_customer_name: input.customerName?.trim() || null,
+    ...(offlineOccurredAt ? { p_occurred_at: offlineOccurredAt } : {
+      p_customer_id: input.customerId ?? null,
+      p_customer_name: input.customerName?.trim() || null,
+    }),
     p_discount: Math.max(0, input.discount ?? 0),
     p_lines: input.lines.map((line, index) => ({
       product_id: line.productId,

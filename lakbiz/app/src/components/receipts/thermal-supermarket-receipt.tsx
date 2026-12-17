@@ -239,6 +239,9 @@ export function ThermalSupermarketReceipt({
         )}
       </div>
 
+      {billNo.startsWith("LOCAL-") && <p className="mt-2 text-center font-black">
+        {receiptLang === "si" ? "තාවකාලික බිල්පත · සමමුහුර්ත කිරීම ඉතිරි" : receiptLang === "ta" ? "தற்காலிக பில் · ஒத்திசைவு நிலுவை" : "PROVISIONAL · PENDING SYNC"}
+      </p>}
       {/* Divider + Bill Meta */}
       <div className="mt-2 border-t border-slate-900 pt-1.5">
         <div className="flex items-baseline justify-between gap-2">

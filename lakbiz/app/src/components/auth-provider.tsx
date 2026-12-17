@@ -9,6 +9,7 @@ import {
 } from "react";
 import type { User } from "@supabase/supabase-js";
 import type { SectorId } from "@/lib/types";
+import { clearSnapshot, clearSnapshotForOtherUser } from "../../public/pos-offline-db.js";
 import { createBrowserClient } from "@/lib/supabase/client";
 import {
   signInWithEmail,
@@ -83,6 +84,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // the signed-in user hasn't actually changed so identity-sensitive
       // effects downstream don't re-fire on a routine token refresh.
       const nextUser = session?.user ?? null;
+      if (_event === "SIGNED_OUT") void clearSnapshot().catch(() => {});
+      else if (nextUser) void clearSnapshotForOtherUser(nextUser.id).catch(() => {});
       setUser((prev) => (prev?.id === nextUser?.id ? prev : nextUser));
       setLoading(false);
     });
@@ -108,6 +111,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const logout = async () => {
+    await clearSnapshot().catch(() => {});
     await signOut();
     setUser(null);
   };

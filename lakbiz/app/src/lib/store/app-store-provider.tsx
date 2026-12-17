@@ -10,7 +10,8 @@ import {
   useState,
 } from "react";
 import { useAuth } from "@/components/auth-provider";
-import { ServiceWorkerRegister } from "@/components/service-worker-register";
+import type { PosSale } from "../../../public/pos-offline-db.js";
+import { splitInclusiveTotal, isVatEnabled } from "@/lib/vat";
 import { useOfflineLeaveGuard } from "@/hooks/use-offline-leave-guard";
 import type { PaymentMethod } from "@/lib/types";
 import type { BusinessInfo } from "@/lib/invoice";
@@ -299,6 +300,7 @@ export type AppStoreValue = {
   ) => Promise<{ ok: boolean; error?: string }>;
   /** Updates in-memory + cached AppData immediately after an authoritative server RPC (e.g. atomic POS checkout). */
   applyAuthoritativeCloudData: (next: AppData) => void;
+  applySyncedPosSale: (entry: PosSale, billNo: string, total?: number) => void;
   saveACJobToCloud: (
     input: ACJobInput,
     existingId?: string,
@@ -878,6 +880,31 @@ function useAppStoreState(): AppStoreValue {
     },
     [org.id, refreshOfflinePendingState],
   );
+
+  const applySyncedPosSale = useCallback((entry: PosSale, billNo: string, serverTotal?: number) => {
+    const current = latestDataRef.current;
+    if (!current || entry.orgId !== org.id || current.sales.some(sale => sale.id === entry.id)) return;
+    const quantities = new Map<string, number>();
+    for (const line of entry.payload.lines) quantities.set(line.productId, (quantities.get(line.productId) ?? 0) + line.qty);
+    const saleLines = entry.payload.lines.map(line => {
+      const product = current.products.find(product => product.id === line.productId);
+      return { productId: line.productId, productName: product?.name ?? line.productId,
+        qty: line.qty, unitPrice: line.unitPrice ?? product?.sellPrice ?? 0, buyPrice: product?.buyPrice ?? 0 };
+    });
+    const discount = entry.payload.discount ?? 0;
+    const total = serverTotal ?? saleLines.reduce((sum, line) => sum + line.qty * line.unitPrice, 0) - discount;
+    const vat = isVatEnabled(current.business) ? splitInclusiveTotal(total) : { subtotal: total, vat: 0 };
+    const next: AppData = {
+      ...current,
+      products: current.products.map(product => ({ ...product, stockQty: Math.max(0, product.stockQty - (quantities.get(product.id) ?? 0)) })),
+      sales: [{ id: entry.id, billNo, date: entry.createdAt, lines: saleLines, discount, total, subtotal: vat.subtotal, outputVat: vat.vat,
+        profit: saleLines.reduce((sum, line) => sum + (line.unitPrice - line.buyPrice) * line.qty, 0) - discount,
+        paymentMethod: "cash", creditAmount: 0, tenders: [{ kind: "cash", amount: total }] }, ...current.sales],
+    };
+    latestDataRef.current = next;
+    setData(next);
+    saveAppData(next, entry.orgId);
+  }, [org.id]);
 
   const dismissCloudRemoteNotice = useCallback(() => {
     setCloudRemoteNotice(false);
@@ -3916,6 +3943,7 @@ function useAppStoreState(): AppStoreValue {
       createSaleToCloud,
       updateBusinessToCloud,
       applyAuthoritativeCloudData,
+      applySyncedPosSale,
       saveACJobToCloud,
       updateACJobToCloud,
       deleteACJobToCloud,
@@ -3959,6 +3987,7 @@ function useAppStoreState(): AppStoreValue {
     returnStockToSupplierToCloud,
     updateBusinessToCloud,
     applyAuthoritativeCloudData,
+    applySyncedPosSale,
     deleteACJobToCloud,
     createSaleToCloud,
     saveSupplierToCloud,
@@ -4012,7 +4041,6 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
   );
   return (
     <AppStoreContext.Provider value={value}>
-      <ServiceWorkerRegister />
       <OfflineLeaveGuard />
       <SyncConflictLayer summary={raw.syncConflict} resolving={raw.cloudSyncing} />
       {children}

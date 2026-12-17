@@ -6,6 +6,8 @@ import { formatLkr } from "@/lib/format";
 import { whatsappShareUrl, type BusinessInfo } from "@/lib/invoice";
 import { useLocale } from "@/lib/i18n/locale-provider";
 import type { CustomerPayment, Sale } from "@/lib/store/types";
+import { countPendingSales } from "../../../public/pos-offline-db.js";
+import { readOfflineAtomicSalesStrict } from "@/lib/offline/atomic-sale-queue";
 
 export interface ShiftCashMovement {
   id: string;
@@ -257,6 +259,8 @@ export function CashShiftDrawer({
   const [denoms, setDenoms] = useState<Record<number, string>>({});
   const [coinsAmount, setCoinsAmount] = useState("");
   const [closingNote, setClosingNote] = useState("");
+  const [closeError, setCloseError] = useState("");
+  const [checkingClose, setCheckingClose] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -482,8 +486,24 @@ export function CashShiftDrawer({
   const liveVariance =
     countedCashNum != null && liveSummary ? countedCashNum - liveSummary.expectedCash : null;
 
-  const handleCloseShift = () => {
-    if (!activeShift || !liveSummary || countedCashNum == null) return;
+  const handleCloseShift = async () => {
+    if (!activeShift || !liveSummary || countedCashNum == null || checkingClose) return;
+    setCloseError("");
+    setCheckingClose(true);
+    try {
+      const pending = (await countPendingSales(orgId)) + readOfflineAtomicSalesStrict(orgId).length;
+      if (pending) {
+        setCloseError(locale === "si" ? "මුලින් මෙම උපාංගයේ ඉතිරි බිල්පත් සමමුහුර්ත කරන්න." :
+          locale === "ta" ? "முதலில் இந்தச் சாதனத்தில் நிலுவையிலுள்ள பில்களை ஒத்திசைக்கவும்." :
+          "Sync or resolve the pending bills on this device before closing the shift.");
+        return;
+      }
+    } catch {
+      setCloseError(locale === "si" ? "දේශීය බිල්පත් පරීක්ෂා කළ නොහැක. නැවත උත්සාහ කරන්න." :
+        locale === "ta" ? "உள்ளூர் பில்களைச் சரிபார்க்க முடியவில்லை. மீண்டும் முயலவும்." :
+        "Local bills could not be checked. Try again before closing the shift.");
+      return;
+    } finally { setCheckingClose(false); }
     const closedAt = new Date().toISOString();
     const finalShift: CashShiftRecord = {
       ...activeShift,
@@ -1024,10 +1044,11 @@ export function CashShiftDrawer({
                 />
               </div>
 
+              {closeError && <p role="alert" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">{closeError}</p>}
               <button
                 type="button"
-                disabled={countedCashNum == null}
-                onClick={handleCloseShift}
+                disabled={countedCashNum == null || checkingClose}
+                onClick={() => void handleCloseShift()}
                 className="h-12 w-full rounded-xl bg-teal-600 text-sm font-extrabold text-white shadow-sm transition hover:bg-teal-700 disabled:opacity-40"
               >
                 {copy.closeConfirmBtn}
