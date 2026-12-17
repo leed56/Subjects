@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { isTextLkConfigured } from "@/lib/messaging/textlk-server";
 import { isWasenderConfigured } from "@/lib/messaging/wasender-server";
+import { isSupabaseConfigured } from "@/lib/supabase/client";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
 /** Authenticated: whether server-side Text.lk SMS / WasenderAPI WhatsApp
@@ -8,6 +9,9 @@ import { createServerSupabaseClient } from "@/lib/supabase/server";
  * decide whether to show those channels at all). `configured` is kept
  * for existing callers (Text.lk); `whatsappConfigured` is additive. */
 export async function GET() {
+  if (!isSupabaseConfigured()) {
+    return NextResponse.json({ configured: false, whatsappConfigured: false }, { status: 503 });
+  }
   const supabase = await createServerSupabaseClient();
   const {
     data: { user },
