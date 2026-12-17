@@ -97,7 +97,7 @@ describe("retail dashboard intelligence", () => {
     expect(result.grossMarginPct).toBeNull();
     expect(result.todaySales).toBe(200);
     expect(result.activeSkuCount).toBe(3);
-    expect(result.lowStockCount).toBe(2);
+    expect(result.lowStockCount).toBe(1);
   });
 
   it("computes today's sales trend against yesterday's actual recorded total, never a guess", () => {
@@ -147,6 +147,49 @@ describe("retail dashboard intelligence", () => {
     expect(result.periodSales).toBe(0);
     expect(result.topMovers).toEqual([]);
     expect(result.categoryMix).toEqual([]);
+  });
+
+  it("uses Sri Lankan calendar dates across midnight", () => {
+    const fixture = data(products);
+    fixture.sales = [{ ...fixture.sales[0], date: "2026-08-22T20:00:00Z" }];
+    const result = buildRetailDashboardIntelligence(fixture, "grocery", true, [], new Date("2026-08-22T20:30:00Z"), "7d");
+    expect(result.todaySales).toBe(200);
+    expect(result.trend.at(-1)?.key).toBe("2026-08-23");
+    expect(result.trend.at(-1)?.revenue).toBe(200);
+  });
+
+  it("includes every category in the denominator and groups the remainder", () => {
+    const many = Array.from({ length: 8 }, (_, i) => product({ id: `p${i}`, name: `Item ${i}`, category: `Category ${i}` }));
+    const fixture = data(products);
+    fixture.products = many;
+    fixture.sales = [{ ...fixture.sales[0], lines: many.map((p, i) => ({ productId: p.id, productName: p.name, qty: 1, unitPrice: i + 1, buyPrice: 0 })), total: 36 }];
+    const result = buildRetailDashboardIntelligence(fixture, "grocery", true, [], new Date("2026-08-23T12:00:00Z"), "7d");
+    expect(result.categoryMix).toHaveLength(6);
+    expect(result.categoryMix.reduce((sum, row) => sum + row.value, 0)).toBe(36);
+    expect(result.categoryMix.reduce((sum, row) => sum + row.share, 0)).toBeCloseTo(100);
+    expect(result.categoryMix.at(-1)?.category).toBe("Other");
+  });
+
+  it("applies issued credit notes to their issue period and preserves invoice trends", () => {
+    const fixture = data(products);
+    const adjustment = { creditNoteId: "c", creditNoteNo: "CN", returnId: "r", saleId: "sale-2", issuedAt: "2026-08-23T09:00:00Z", grossCredit: 250, outputVatReversal: 0, netRevenueReversal: 250, reversedProfit: 75 };
+    const result = buildRetailDashboardIntelligence(fixture, "grocery", true, [], new Date("2026-08-23T12:00:00Z"), "7d", [adjustment]);
+    expect(result.todaySales).toBe(-50);
+    expect(result.periodSales).toBe(200);
+    expect(result.periodProfit).toBe(100);
+    expect(result.trend.at(-1)?.revenue).toBe(200);
+    const missingProfit = buildRetailDashboardIntelligence(fixture, "grocery", true, [], new Date("2026-08-23T12:00:00Z"), "7d", [{ ...adjustment, reversedProfit: undefined }]);
+    expect(missingProfit.periodProfit).toBeNull();
+  });
+
+  it("uses the category at sale time and keeps empty periods empty", () => {
+    const fixture = data(products);
+    const change = { id: "change", productId: "med", previousCategory: "Old category", recordedAt: "2026-08-24T12:00:00Z" };
+    const result = buildRetailDashboardIntelligence(fixture, "grocery", true, [], new Date("2026-08-23T12:00:00Z"), "7d", [], [change]);
+    expect(result.categoryMix.some(row => row.category === "Old category")).toBe(true);
+    const empty = buildRetailDashboardIntelligence(fixture, "grocery", true, [], new Date("2026-10-23T12:00:00Z"), "7d");
+    expect(empty.topMovers).toEqual([]);
+    expect(empty.categoryMix).toEqual([]);
   });
 
   it("resolves each named period to real day-key bounds plus an equal-length prior period", () => {

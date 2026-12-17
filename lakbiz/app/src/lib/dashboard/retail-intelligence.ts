@@ -1,5 +1,8 @@
 import type { Product } from "@/lib/types";
 import type { AppData, Sale, StockLog } from "@/lib/store/types";
+import { slDayKey } from "@/lib/reports/sales-summary";
+import { categoryAtSale, type CategoryChange } from "@/lib/reports/department-revenue";
+import type { ReturnAccountingAdjustment } from "@/lib/supabase/return-accounting-client";
 import { NEAR_EXPIRY_DAYS } from "./pharmacy-config";
 
 export type RetailSector = "pharmacy" | "grocery";
@@ -105,6 +108,7 @@ export type RetailDashboardIntelligence = {
   outOfStockCount: number;
   inventorySellValue: number;
   inventoryCostValue: number | null;
+  outstandingCredit: number | null;
   todaySales: number;
   todayTransactions: number;
   /** vs. the same total computed for yesterday, from the same `data.sales`
@@ -155,6 +159,15 @@ function dayKey(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
 
+/** Resolve timestamps to the shop's Sri Lankan calendar day. Date-only
+ * records already represent a calendar day and must not be shifted. */
+function businessDayKey(value: Date | string): string {
+  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  const date = typeof value === "string" ? new Date(value) : value;
+  if (!Number.isFinite(date.getTime())) return "";
+  return slDayKey(date.toISOString());
+}
+
 function parseTime(value: string): number {
   const time = new Date(value).getTime();
   return Number.isFinite(time) ? time : 0;
@@ -194,6 +207,8 @@ function startOfMonth(date: Date): Date {
  * looks past `data.sales` itself: a period with no prior activity just
  * yields a `null` comparison upstream, not an invented one. */
 export function resolvePeriodRange(period: DashboardPeriod, referenceDate: Date): ResolvedPeriodRange {
+  // Calendar arithmetic below uses UTC midnight as a date-only representation.
+  referenceDate = new Date(`${businessDayKey(referenceDate)}T00:00:00Z`);
   if (typeof period === "object") {
     const { start, end } = period.custom;
     const startDate = new Date(`${start}T00:00:00Z`);
@@ -266,10 +281,18 @@ function buildTrend(sales: Sale[], canSeeFinancials: boolean, range: ResolvedPer
   const start = new Date(`${range.startKey}T00:00:00Z`);
   const end = new Date(`${range.endKey}T00:00:00Z`);
   const length = Math.max(0, Math.round((end.getTime() - start.getTime()) / DAY_MS) + 1);
+  const byDay = new Map<string, Sale[]>();
+  for (const sale of sales) {
+    const key = businessDayKey(sale.date);
+    if (key < range.startKey || key > range.endKey) continue;
+    const rows = byDay.get(key) ?? [];
+    rows.push(sale);
+    byDay.set(key, rows);
+  }
   return Array.from({ length }, (_, index) => {
     const date = addDays(start, index);
     const key = dayKey(date);
-    const rows = sales.filter((sale) => sale.date.startsWith(key));
+    const rows = byDay.get(key) ?? [];
     return {
       key,
       label: date.toLocaleDateString("en-LK", { weekday: "short" }),
@@ -331,18 +354,27 @@ function buildSlowMovers(products: Product[], sales: Sale[]): RetailTopMover[] {
     .slice(0, 6);
 }
 
-function buildCategoryMix(products: Product[], sales: Sale[]): RetailCategorySlice[] {
+function buildCategoryMix(products: Product[], sales: Sale[], changes: readonly CategoryChange[]): RetailCategorySlice[] {
   const productById = new Map(products.map((product) => [product.id, product]));
+  const changesByProduct = new Map<string, CategoryChange[]>();
+  for (const change of changes) {
+    const list = changesByProduct.get(change.productId) ?? [];
+    list.push(change);
+    changesByProduct.set(change.productId, list);
+  }
   const values = new Map<string, number>();
   for (const sale of sales) {
     for (const line of sale.lines) {
-      const category = productById.get(line.productId)?.category ?? "Other";
+      const category = categoryAtSale(line.productId, sale.date, productById.get(line.productId)?.category ?? "Other", changesByProduct.get(line.productId) ?? []);
       values.set(category, (values.get(category) ?? 0) + line.qty * line.unitPrice);
     }
   }
-  const sorted = [...values.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6);
+  const sorted = [...values.entries()].sort((a, b) => b[1] - a[1]);
   const total = sorted.reduce((sum, [, value]) => sum + value, 0);
-  return sorted.map(([category, value]) => ({
+  const leading = sorted.length > 6 ? sorted.filter(([category]) => category !== "Other").slice(0, 5) : sorted;
+  const remainder = total - leading.reduce((sum, [, value]) => sum + value, 0);
+  const slices: [string, number][] = sorted.length > 6 && remainder !== 0 ? [...leading, ["Other", remainder]] : leading;
+  return slices.map(([category, value]) => ({
     category,
     value,
     share: total > 0 ? (value / total) * 100 : 0,
@@ -428,7 +460,7 @@ function stockLogSubtitle(log: StockLog): string {
 }
 
 function buildRecentActivity(data: AppData, canSeeFinancials: boolean): RetailActivity[] {
-  const sales: RetailActivity[] = data.sales.slice(-8).map((sale) => ({
+  const sales: RetailActivity[] = data.sales.map((sale) => ({
     id: `sale:${sale.id}`,
     type: "sale",
     title: sale.billNo ? `Sale ${sale.billNo}` : "Sale completed",
@@ -436,7 +468,7 @@ function buildRecentActivity(data: AppData, canSeeFinancials: boolean): RetailAc
     amount: sale.total,
     date: sale.date,
   }));
-  const stock: RetailActivity[] = data.stockLogs.slice(-10).map((log) => ({
+  const stock: RetailActivity[] = data.stockLogs.map((log) => ({
     id: `stock:${log.id}`,
     type: "stock",
     title: log.productName,
@@ -445,7 +477,7 @@ function buildRecentActivity(data: AppData, canSeeFinancials: boolean): RetailAc
     date: log.date,
   }));
   const purchases: RetailActivity[] = canSeeFinancials
-    ? data.purchases.slice(-6).map((purchase) => ({
+    ? data.purchases.map((purchase) => ({
         id: `purchase:${purchase.id}`,
         type: "purchase" as const,
         title: `GRN ${purchase.grnNo}`,
@@ -466,35 +498,46 @@ export function buildRetailDashboardIntelligence(
   lots: RetailLotSnapshot[] = [],
   referenceDate = new Date(),
   period: DashboardPeriod = "30d",
+  adjustments: readonly ReturnAccountingAdjustment[] = [],
+  categoryChanges: readonly CategoryChange[] = [],
 ): RetailDashboardIntelligence {
   const products = data.products;
   const activeProducts = products.filter((product) => product.active);
-  const lowStock = activeProducts.filter((product) => product.reorderLevel != null && product.stockQty <= product.reorderLevel);
+  const lowStock = activeProducts.filter((product) => product.stockQty > 0 && product.reorderLevel != null && product.stockQty <= product.reorderLevel);
   const outOfStock = activeProducts.filter((product) => product.stockQty <= 0);
-  const today = dayKey(referenceDate);
-  const todaySalesRows = data.sales.filter((sale) => sale.date.startsWith(today));
+  const today = businessDayKey(referenceDate);
+  const todaySalesRows = data.sales.filter((sale) => businessDayKey(sale.date) === today);
   const range = resolvePeriodRange(period, referenceDate);
   const recentSales = data.sales.filter((sale) => {
-    const key = sale.date.slice(0, 10);
+    const key = businessDayKey(sale.date);
     return key >= range.startKey && key <= range.endKey;
   });
+  const creditTotal = (start: string, end: string) => adjustments.filter((row) => {
+    const key = businessDayKey(row.issuedAt);
+    return key >= start && key <= end;
+  }).reduce((sum, row) => sum + row.grossCredit, 0);
   const priorPeriodSalesTotal = data.sales
     .filter((sale) => {
-      const key = sale.date.slice(0, 10);
+      const key = businessDayKey(sale.date);
       return key >= range.priorStartKey && key <= range.priorEndKey;
     })
-    .reduce((sum, sale) => sum + sale.total, 0);
-  const rankingSales = recentSales.length ? recentSales : data.sales;
-  const todaySales = todaySalesRows.reduce((sum, sale) => sum + sale.total, 0);
-  const yesterday = new Date(referenceDate);
-  yesterday.setUTCDate(referenceDate.getUTCDate() - 1);
+    .reduce((sum, sale) => sum + sale.total, 0) - creditTotal(range.priorStartKey, range.priorEndKey);
+  const rankingSales = recentSales;
+  const todaySales = todaySalesRows.reduce((sum, sale) => sum + sale.total, 0) - creditTotal(today, today);
+  const yesterday = addDays(new Date(`${today}T00:00:00Z`), -1);
   const yesterdayKey = dayKey(yesterday);
   const yesterdaySales = data.sales
-    .filter((sale) => sale.date.startsWith(yesterdayKey))
-    .reduce((sum, sale) => sum + sale.total, 0);
+    .filter((sale) => businessDayKey(sale.date) === yesterdayKey)
+    .reduce((sum, sale) => sum + sale.total, 0) - creditTotal(yesterdayKey, yesterdayKey);
   const todaySalesChangePct = yesterdaySales > 0 ? ((todaySales - yesterdaySales) / yesterdaySales) * 100 : null;
-  const periodSales = recentSales.reduce((sum, sale) => sum + sale.total, 0);
-  const periodProfit = canSeeFinancials ? recentSales.reduce((sum, sale) => sum + sale.profit, 0) : null;
+  const periodSales = recentSales.reduce((sum, sale) => sum + sale.total, 0) - creditTotal(range.startKey, range.endKey);
+  const periodAdjustments = adjustments.filter((row) => {
+    const key = businessDayKey(row.issuedAt);
+    return key >= range.startKey && key <= range.endKey;
+  });
+  const periodProfit = canSeeFinancials && periodAdjustments.every((row) => row.reversedProfit != null)
+    ? recentSales.reduce((sum, sale) => sum + sale.profit, 0) - periodAdjustments.reduce((sum, row) => sum + (row.reversedProfit ?? 0), 0)
+    : null;
   const periodChangePct = priorPeriodSalesTotal > 0 ? ((periodSales - priorPeriodSalesTotal) / priorPeriodSalesTotal) * 100 : null;
   const averageBase = todaySalesRows;
   const averageTotal = averageBase.reduce((sum, sale) => sum + sale.total, 0);
@@ -506,9 +549,10 @@ export function buildRetailDashboardIntelligence(
     lowStockCount: lowStock.length,
     outOfStockCount: outOfStock.length,
     inventorySellValue: activeProducts.reduce((sum, product) => sum + product.stockQty * product.sellPrice, 0),
-    inventoryCostValue: canSeeFinancials
+    inventoryCostValue: canSeeFinancials && activeProducts.every((product) => product.stockQty <= 0 || product.buyPrice > 0)
       ? activeProducts.reduce((sum, product) => sum + product.stockQty * product.buyPrice, 0)
       : null,
+    outstandingCredit: canSeeFinancials ? data.customers.reduce((sum, customer) => sum + Math.max(0, customer.creditBalance), 0) : null,
     todaySales,
     todaySalesChangePct,
     todayTransactions: todaySalesRows.length,
@@ -525,7 +569,7 @@ export function buildRetailDashboardIntelligence(
     ...expiry,
     trend: buildTrend(data.sales, canSeeFinancials, range),
     topMovers: buildTopMovers(products, rankingSales),
-    categoryMix: buildCategoryMix(products, recentSales),
+    categoryMix: buildCategoryMix(products, recentSales, categoryChanges),
     reorderQueue: buildReorderQueue(products),
     slowMovers: buildSlowMovers(products, rankingSales),
     recentActivity: buildRecentActivity(data, canSeeFinancials),

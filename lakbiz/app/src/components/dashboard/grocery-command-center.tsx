@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   BillsIcon,
   CalendarIcon,
@@ -27,6 +27,9 @@ import {
   groceryUi,
 } from "@/lib/grocery-localization";
 import { useSubscription } from "@/lib/subscription/subscription-provider";
+import { slDayKey } from "@/lib/reports/sales-summary";
+import { fetchOrgReturnAccountingAdjustments, type ReturnAccountingAdjustment } from "@/lib/supabase/return-accounting-client";
+import { fetchGroceryCategoryAudit, type CategoryAuditRow } from "@/lib/supabase/grocery-category-review-client";
 
 function Panel({ children, className = "" }: { children: ReactNode; className?: string }) {
   return (
@@ -77,7 +80,7 @@ function StatCard({
   return href ? <Link href={href} className={className}>{card}</Link> : <div className={className}>{card}</div>;
 }
 
-function SalesChart({ intel }: { intel: RetailDashboardIntelligence }) {
+function SalesChart({ intel, returnsIncluded }: { intel: RetailDashboardIntelligence; returnsIncluded: boolean }) {
   const { locale } = useLocale();
   const localizePeriodText = (value: string) => {
     const translations: Record<string, Record<"si" | "ta", string>> = {
@@ -99,9 +102,15 @@ function SalesChart({ intel }: { intel: RetailDashboardIntelligence }) {
     locale === "si" ? "si-LK" : locale === "ta" ? "ta-LK" : "en-LK",
     { day: "numeric", month: "short" },
   ).format(new Date(`${dayKey}T12:00:00`));
-  const peak = Math.max(1, ...intel.trend.map((point) => point.revenue));
+  const highest = Math.max(0, ...intel.trend.map((point) => point.revenue));
+  const lowest = Math.min(0, ...intel.trend.map((point) => point.revenue));
+  const peak = Math.max(1, highest, -lowest);
   const step = Math.pow(10, Math.floor(Math.log10(peak))) / 2;
-  const max = Math.ceil(peak / step) * step;
+  const bound = Math.ceil(peak / step) * step;
+  const max = highest > 0 ? bound : 0;
+  const min = lowest < 0 ? -bound : 0;
+  const span = max - min || 1;
+  const zeroPosition = -min / span * 100;
   return (
     <div className="px-5 pb-5 pt-4">
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
@@ -118,13 +127,14 @@ function SalesChart({ intel }: { intel: RetailDashboardIntelligence }) {
         </div>
         <p className="max-w-36 text-right text-[11px] leading-4 text-slate-400">{localizePeriodText(intel.periodComparisonLabel)}</p>
       </div>
-      {intel.periodSales === 0 ? (
+      <p className="mb-3 text-xs text-slate-500">{locale === "si" ? "තීරු මඟින් මුල් බිල්පත් පෙන්වයි. " + (returnsIncluded ? "එකතුවට ණය සටහන් ඇතුළත් වේ." : "ණය සටහන් එකතුවට ඇතුළත් වී නැත.") : locale === "ta" ? "பட்டைகள் அசல் பில்களைக் காட்டுகின்றன. " + (returnsIncluded ? "மொத்தத்தில் கடன் குறிப்புகள் அடங்கும்." : "கடன் குறிப்புகள் மொத்தத்தில் சேர்க்கப்படவில்லை.") : `Bars show invoices. ${returnsIncluded ? "The total includes issued credit notes." : "The total excludes credit notes."}`}</p>
+      {intel.trend.every(point => point.revenue === 0) ? (
         <div className="flex h-40 items-center justify-center rounded-2xl border border-dashed border-blue-100 bg-gradient-to-b from-sky-50/65 to-white px-5 text-center text-sm font-medium text-slate-500">
           {locale === "si" ? "විකුණුම් සටහන් වූ පසු දෛනික ප්‍රවණතාව මෙහි පෙන්වයි." : locale === "ta" ? "விற்பனை பதிவானதும் தினசரி நிலை இங்கே தோன்றும்." : "Daily sales will appear here after the first completed bill."}
         </div>
       ) : <div className="flex min-w-0 gap-3">
         <div className="flex h-40 shrink-0 flex-col justify-between text-right text-[10px] tabular-nums text-slate-500" aria-hidden="true">
-          {[1, .75, .5, .25, 0].map(fraction => <span key={fraction}>{formatLkr(max * fraction)}</span>)}
+          {[0, 1, 2, 3, 4].map(index => <span key={index}>{formatLkr(max - span * index / 4)}</span>)}
         </div>
         <div className="min-w-0 flex-1 overflow-x-auto pb-2">
           <div className="flex gap-2" style={{ minWidth: intel.trend.length * 44 }}>
@@ -132,7 +142,8 @@ function SalesChart({ intel }: { intel: RetailDashboardIntelligence }) {
               <div key={point.key} className="group flex min-w-0 flex-1 flex-col items-center gap-2">
                 <div tabIndex={0} title={formatLkr(point.revenue)} aria-label={`${weekdayLabel(point.key)}: ${formatLkr(point.revenue)}`} className="relative flex h-40 w-full items-end justify-center border-b border-slate-200 focus-visible:ring-2 focus-visible:ring-teal-500">
                   <div className="pointer-events-none absolute inset-0 flex flex-col justify-between" aria-hidden="true">{[0,1,2,3].map(line => <span key={line} className="border-t border-slate-100" />)}</div>
-                  <div className="relative w-full max-w-12 rounded-t-md bg-teal-600" style={{ height: `${Math.max(0, point.revenue / max * 100)}%` }} />
+                  <div className="absolute left-0 right-0 border-t border-slate-400" style={{ bottom: `${zeroPosition}%` }} />
+                  <div className="absolute w-full max-w-12 bg-teal-600" style={{ bottom: `${(Math.min(0, point.revenue) - min) / span * 100}%`, height: `${Math.abs(point.revenue) / span * 100}%` }} />
                   <span className="absolute top-1 z-10 hidden whitespace-nowrap rounded bg-slate-900 px-2 py-1 text-[10px] text-white group-hover:block group-focus-within:block">{formatLkr(point.revenue)}</span>
                 </div>
                 <span className="whitespace-nowrap text-[10px] text-slate-500">{weekdayLabel(point.key)}</span>
@@ -145,10 +156,10 @@ function SalesChart({ intel }: { intel: RetailDashboardIntelligence }) {
   );
 }
 
-function CategoryRing({ intel }: { intel: RetailDashboardIntelligence }) {
+function CategoryRing({ intel, historyAvailable }: { intel: RetailDashboardIntelligence; historyAvailable: boolean }) {
   const { locale } = useLocale();
   const text = (key: Parameters<typeof groceryUi>[1]) => groceryUi(locale, key);
-  const visible = intel.categoryMix.slice(0, 6);
+  const visible = intel.categoryMix;
   const palette = ["#2f80ed", "#10b981", "#fbbf24", "#f97316", "#a855f7", "#ec4899"];
   let current = 0;
   const stops = visible.map((item, index) => {
@@ -158,7 +169,8 @@ function CategoryRing({ intel }: { intel: RetailDashboardIntelligence }) {
   }).join(", ");
   return (
     <Panel>
-      <PanelHeading title={text("categorySales")} hint={`${locale === "si" ? "බිල්පත් වට්ටම් පෙර" : locale === "ta" ? "பில் தள்ளுபடிக்கு முன்" : "Before bill discounts"} · ${intel.trend[0]?.key ?? ""} – ${intel.trend[intel.trend.length - 1]?.key ?? ""}`} />
+      <PanelHeading title={text("categorySales")} hint={`${locale === "si" ? "බිල් වට්ටම් සහ ආපසු භාරදීම් පෙර" : locale === "ta" ? "பில் தள்ளுபடி மற்றும் திருப்புதல்களுக்கு முன்" : "Before bill discounts and returns"} · ${intel.trend[0]?.key ?? ""} – ${intel.trend[intel.trend.length - 1]?.key ?? ""}`} />
+      {!historyAvailable && <p className="px-5 pt-3 text-xs text-slate-500">{locale === "si" ? "වත්මන් භාණ්ඩ කාණ්ඩ අනුව." : locale === "ta" ? "தற்போதைய பொருள் வகைகளின் அடிப்படையில்." : "Using current product categories."}</p>}
       <div className="grid gap-5 p-5 sm:grid-cols-[150px_minmax(0,1fr)] sm:items-center">
         <div className="relative mx-auto h-36 w-36 rounded-full" style={{ background: visible.length ? `conic-gradient(${stops})` : "#e2e8f0" }}>
           <div className="absolute inset-4 flex flex-col items-center justify-center rounded-full bg-white text-center shadow-inner">
@@ -270,7 +282,7 @@ function InventorySnapshot({ intel, canSeeFinancials, data }: { intel: RetailDas
           <div className="h-3 flex-1 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-teal-600" style={{ width: `${ready}%` }} /></div>
           <span className="text-xs font-bold tabular-nums text-emerald-700">{ready}% {text("readyToSell")}</span>
         </div>
-        <p className="mt-4 text-xs text-slate-500">{canSeeFinancials ? `${locale === "si" ? "සිල්ලර වටිනාකම" : locale === "ta" ? "சில்லறை மதிப்பு" : "Retail value"} ${formatLkr(intel.inventorySellValue)} · ${locale === "si" ? "පිරිවැය" : locale === "ta" ? "செலவு மதிப்பு" : "Cost value"} ${formatLkr(intel.inventoryCostValue ?? 0)}` : `${locale === "si" ? "සිල්ලර වටිනාකම" : locale === "ta" ? "சில்லறை மதிப்பு" : "Retail value"} ${formatLkr(intel.inventorySellValue)}`}</p>
+        <p className="mt-4 text-xs text-slate-500">{locale === "si" ? "සිල්ලර වටිනාකම" : locale === "ta" ? "சில்லறை மதிப்பு" : "Retail value"} {formatLkr(intel.inventorySellValue)}{canSeeFinancials && <> · {locale === "si" ? "පිරිවැය" : locale === "ta" ? "செலவு மதிப்பு" : "Cost value"} {intel.inventoryCostValue == null ? "—" : formatLkr(intel.inventoryCostValue)}</>}</p>
       </div>
     </Panel>
   );
@@ -290,8 +302,9 @@ function CheckoutStation({ intel, shopName }: { intel: RetailDashboardIntelligen
           </div>
           <div className="mt-4 grid grid-cols-2 gap-2 text-sm">
             <div className="rounded-xl border border-white bg-white/80 px-3 py-2.5"><p className="text-[10px] font-bold uppercase tracking-[0.08em] text-slate-500">{locale === "si" ? "අද බිල්පත්" : locale === "ta" ? "இன்றைய பில்கள்" : "Today’s bills"}</p><p className="mt-1 text-xl font-extrabold tabular-nums text-blue-700">{intel.todayTransactions}</p></div>
-            <div className="rounded-xl border border-white bg-white/80 px-3 py-2.5"><p className="text-[10px] font-bold uppercase tracking-[0.08em] text-slate-500">{locale === "si" ? "අද සාමාන්‍ය බිල් අගය" : locale === "ta" ? "இன்றைய சராசரி பில்" : "Today’s average bill"}</p><p className="mt-1 text-xl font-extrabold tabular-nums text-teal-700">{formatLkr(intel.todayTransactions ? intel.todaySales / intel.todayTransactions : 0)}</p></div>
+            <div className="rounded-xl border border-white bg-white/80 px-3 py-2.5"><p className="text-[10px] font-bold uppercase tracking-[0.08em] text-slate-500">{locale === "si" ? "අද සාමාන්‍ය බිල් අගය" : locale === "ta" ? "இன்றைய சராசரி பில்" : "Today’s average bill"}</p><p className="mt-1 text-xl font-extrabold tabular-nums text-teal-700">{formatLkr(intel.averageBasket)}</p></div>
           </div>
+          {intel.outstandingCredit != null && <p className="mt-3 text-xs font-semibold text-slate-600">{locale === "si" ? "හිඟ ණය" : locale === "ta" ? "நிலுவைக் கடன்" : "Outstanding credit"} · <span className="tabular-nums">{formatLkr(intel.outstandingCredit)}</span></p>}
         </div>
         <Link href="/sales" className="mt-4 flex h-12 items-center justify-center gap-2 rounded-xl bg-teal-700 text-sm font-bold text-white  transition hover:brightness-110 active:scale-[0.99]"><CartIcon className="h-4.5 w-4.5" /> {locale === "si" ? "POS / බිල්පත් විවෘත කරන්න" : locale === "ta" ? "POS / பில்லிங்கைத் திற" : "Open POS / Billing"} <ChevronRightIcon className="h-4 w-4" /></Link>
         <div className="mt-3 grid grid-cols-2 gap-2"><Link href="/customers" className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-center text-xs font-bold text-slate-700 hover:border-blue-200 hover:text-blue-700">{text("customer")}</Link><Link href="/returns" className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-center text-xs font-bold text-slate-700 hover:border-blue-200 hover:text-blue-700">{text("return")}</Link></div>
@@ -305,11 +318,44 @@ export function GroceryCommandCenter({ data }: { data: AppData }) {
   const { locale } = useLocale();
   const text = (key: Parameters<typeof groceryUi>[1]) => groceryUi(locale, key);
   const [period, setPeriod] = useState<DashboardPeriod>("7d");
-  const [referenceDate] = useState(() => new Date());
-  const intel = useMemo(() => buildRetailDashboardIntelligence(data, "grocery", canSeeFinancials, [], referenceDate, period), [data, canSeeFinancials, referenceDate, period]);
-  const monthIntel = useMemo(() => buildRetailDashboardIntelligence(data, "grocery", canSeeFinancials, [], referenceDate, "this_month"), [data, canSeeFinancials, referenceDate]);
+  const [referenceDate, setReferenceDate] = useState(() => new Date());
+  const [accounting, setAccounting] = useState<{
+    organizationId: string; adjustments: ReturnAccountingAdjustment[]; changes: CategoryAuditRow[];
+    returnsAvailable: boolean; historyAvailable: boolean;
+  } | null>(null);
+  useEffect(() => {
+    const refreshDay = () => {
+      const now = new Date();
+      setReferenceDate(previous => slDayKey(previous.toISOString()) === slDayKey(now.toISOString()) ? previous : now);
+    };
+    const timer = window.setInterval(refreshDay, 60000);
+    document.addEventListener("visibilitychange", refreshDay);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refreshDay);
+    };
+  }, []);
+  useEffect(() => {
+    if (!org.isAuthenticated || !org.id || !canSeeFinancials) return;
+    const organizationId = org.id;
+    let cancelled = false;
+    void Promise.all([
+      fetchOrgReturnAccountingAdjustments(organizationId, true).catch(() => ({ data: [], error: "Unavailable" })),
+      fetchGroceryCategoryAudit(organizationId).catch(() => ({ data: [], error: "Unavailable" })),
+    ]).then(([returns, history]) => {
+      if (cancelled) return;
+      setAccounting({ organizationId, adjustments: returns.data, changes: history.data.filter(row => row.eventType === "changed"),
+        returnsAvailable: !returns.error, historyAvailable: !history.error });
+    });
+    return () => { cancelled = true; };
+  }, [org.id, org.isAuthenticated, canSeeFinancials]);
+  const currentAccounting = accounting?.organizationId === org.id && canSeeFinancials ? accounting : null;
+  const returnsIncluded = !org.isAuthenticated || currentAccounting?.returnsAvailable === true;
+  const historyAvailable = !org.isAuthenticated || currentAccounting?.historyAvailable === true;
+  const intel = useMemo(() => buildRetailDashboardIntelligence(data, "grocery", canSeeFinancials, [], referenceDate, period, currentAccounting?.adjustments, currentAccounting?.changes), [data, canSeeFinancials, referenceDate, period, currentAccounting]);
+  const monthIntel = useMemo(() => buildRetailDashboardIntelligence(data, "grocery", canSeeFinancials, [], referenceDate, "this_month", currentAccounting?.adjustments, currentAccounting?.changes), [data, canSeeFinancials, referenceDate, currentAccounting]);
   const shopName = data.business.name || org.name || "LakBiz Grocery";
-  const date = referenceDate.toLocaleDateString(locale === "si" ? "si-LK" : locale === "ta" ? "ta-LK" : "en-LK", { weekday: "long", day: "numeric", month: "long" });
+  const date = referenceDate.toLocaleDateString(locale === "si" ? "si-LK" : locale === "ta" ? "ta-LK" : "en-LK", { weekday: "long", day: "numeric", month: "long", timeZone: "Asia/Colombo" });
   const shortName = shopName.length > 30 ? `${shopName.slice(0, 30)}…` : shopName;
   const lastSale = [...data.sales].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())[0];
 
@@ -348,15 +394,16 @@ export function GroceryCommandCenter({ data }: { data: AppData }) {
         <StatCard label={text("todaySales")} value={formatLkr(intel.todaySales)} hint={intel.todaySalesChangePct == null ? `${intel.todayTransactions} ${locale === "si" ? "අද බිල්පත්" : locale === "ta" ? "இன்றைய பில்கள்" : "bills today"}` : <><span className={intel.todaySalesChangePct >= 0 ? "text-emerald-600" : "text-rose-600"}>{intel.todaySalesChangePct >= 0 ? "▲" : "▼"} {Math.abs(intel.todaySalesChangePct).toFixed(0)}%</span> {locale === "si" ? "ඊයේට වඩා" : locale === "ta" ? "நேற்றை விட" : "vs yesterday"}</>} icon={<SalesIcon className="h-5 w-5" />} href="/sales" />
         <StatCard label={locale === "si" ? "මුළු ඇණවුම්" : locale === "ta" ? "மொத்த ஆர்டர்கள்" : "Total orders"} value={monthIntel.periodTransactions.toLocaleString("en-LK")} hint={locale === "si" ? "මෙම මාසයේ සම්පූර්ණ කළ" : locale === "ta" ? "இந்த மாதம் முடிக்கப்பட்டது" : "Completed this month"} icon={<BillsIcon className="h-5 w-5" />} href="/sales" />
         <StatCard label={locale === "si" ? "මෙම මාසයේ ආදායම" : locale === "ta" ? "இந்த மாத வருவாய்" : "Revenue this month"} value={formatLkr(monthIntel.periodSales)} hint={locale === "si" ? "සම්පූර්ණ කළ ගෙවීම් ආදායම" : locale === "ta" ? "முடிக்கப்பட்ட checkout வருவாய்" : "Completed checkout revenue"} icon={<CartIcon className="h-5 w-5" />} href="/reports" />
-        <StatCard label={locale === "si" ? "මෙම මාසයේ ලාභය" : locale === "ta" ? "இந்த மாத லாபம்" : "Profit this month"} value={canSeeFinancials ? formatLkr(monthIntel.periodProfit ?? 0) : "—"} hint={canSeeFinancials ? (locale === "si" ? "සම්පූර්ණ කළ බිල්පත් වලින්" : locale === "ta" ? "முடிக்கப்பட்ட பில்களிலிருந்து" : "From completed bills") : (locale === "si" ? "හිමිකරුට පමණි" : locale === "ta" ? "உரிமையாளருக்கு மட்டும்" : "Owner-only metric")} icon={<SuppliersIcon className="h-5 w-5" />} href="/reports" />
+        <StatCard label={locale === "si" ? "මෙම මාසයේ ලාභය" : locale === "ta" ? "இந்த மாத லாபம்" : "Profit this month"} value={canSeeFinancials && returnsIncluded && monthIntel.periodProfit != null ? formatLkr(monthIntel.periodProfit) : "—"} hint={canSeeFinancials ? (returnsIncluded ? (locale === "si" ? "සම්පූර්ණ කළ බිල්පත් වලින්" : locale === "ta" ? "முடிக்கப்பட்ட பில்களிலிருந்து" : "From completed bills") : (locale === "si" ? "ණය සටහන් තවම නොලැබේ" : locale === "ta" ? "கடன் குறிப்புகள் கிடைக்கவில்லை" : "Credit notes unavailable")) : (locale === "si" ? "හිමිකරුට පමණි" : locale === "ta" ? "உரிமையாளருக்கு மட்டும்" : "Owner-only metric")} icon={<SuppliersIcon className="h-5 w-5" />} href="/reports" />
       </div>
+      {org.isAuthenticated && !returnsIncluded && <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">{locale === "si" ? "බිල් එකතුව පෙන්වයි. ණය සටහන් ඇතුළත් වී නැත." : locale === "ta" ? "பில் மொத்தம் காட்டப்படுகிறது. கடன் குறிப்புகள் சேர்க்கப்படவில்லை." : "Showing invoice totals. Credit note adjustments are unavailable or still loading."}</p>}
 
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.45fr)_minmax(320px,0.85fr)]">
         <Panel>
           <PanelHeading title={text("salesOverview")} hint={locale === "si" ? "සැබෑ checkout ආදායම" : locale === "ta" ? "உண்மையான checkout வருவாய்" : "Actual checkout revenue"} action={<select value={typeof period === "string" ? period : "7d"} onChange={(event) => setPeriod(event.target.value as DashboardPeriod)} className="h-9 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-slate-700 outline-none focus:border-blue-400"><option value="7d">{locale === "si" ? "පසුගිය දින 7" : locale === "ta" ? "கடந்த 7 நாட்கள்" : "Last 7 days"}</option><option value="this_week">{locale === "si" ? "මෙම සතිය" : locale === "ta" ? "இந்த வாரம்" : "This week"}</option><option value="this_month">{locale === "si" ? "මෙම මාසය" : locale === "ta" ? "இந்த மாதம்" : "This month"}</option><option value="30d">{locale === "si" ? "පසුගිය දින 30" : locale === "ta" ? "கடந்த 30 நாட்கள்" : "Last 30 days"}</option></select>} />
-          <SalesChart intel={intel} />
+          <SalesChart intel={intel} returnsIncluded={returnsIncluded} />
         </Panel>
-        <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-1"><CategoryRing intel={intel} /><LowStock data={data} /></div>
+        <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-1"><CategoryRing intel={intel} historyAvailable={historyAvailable} /><LowStock data={data} /></div>
       </div>
 
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.5fr)_minmax(320px,0.8fr)]">
