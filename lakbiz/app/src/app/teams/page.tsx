@@ -1,5 +1,7 @@
 "use client";
 
+import { WorkspaceSignInRequired } from "@/components/workspace-sign-in-required";
+
 import { useEffect, useState } from "react";
 import { AppShell } from "@/components/shell/app-shell";
 import { ProMain, ProLoadingState } from "@/components/ui/pro-shell";
@@ -114,6 +116,7 @@ export default function TeamsPage() {
     };
   }, [profileCrew, profileTab]);
 
+  if (localReady && !org.isAuthenticated) return <WorkspaceSignInRequired />;
   if (!org.isAuthenticated || !localReady || !localData || crews === null) {
     return (
       <AppShell>

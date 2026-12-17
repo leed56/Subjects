@@ -65,7 +65,7 @@ function reportTrendDays(startIso: string | null, endIso: string | null, recorde
 
 export default function ReportsPage() {
   const { t, locale } = useLocale();
-  const { org, can, canSeeFinancials } = useSubscription();
+  const { org, can, canSeeFinancials, ready: subscriptionReady, subscription } = useSubscription();
   const { data: localData, ready: localReady } = useAppStore();
 
   const [period, setPeriod] = useState<Period>("7d");
@@ -153,7 +153,7 @@ export default function ReportsPage() {
     };
   }, [canSeeFinancials, org.isAuthenticated, org.id]);
 
-  if (!org.isAuthenticated || !localReady || !localData || !jobLinkedExpenseTotals || returnAdjustments == null) {
+  if (!subscriptionReady || (!org.isAuthenticated && !subscription.isDemo) || !localReady || !localData || !jobLinkedExpenseTotals || returnAdjustments == null) {
     return (
       <AppShell>
         <ProMain>

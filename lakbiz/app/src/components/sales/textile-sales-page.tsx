@@ -275,7 +275,16 @@ export function TextileSalesPage() {
     setMessage(`${copy.completed}${saved.billNo ? ` · ${saved.billNo}` : ""}. ${copy.completedHint}`);
   }, [copy.completed, copy.completedHint]);
 
-  if (!ready || !data || loadingRolls) return <AppShell><ProMain><ProLoadingState label={copy.loading} /></ProMain></AppShell>;
+  if (!ready || !data || (org.id && loadingRolls)) return <AppShell><ProMain><ProLoadingState label={copy.loading} /></ProMain></AppShell>;
+  if (!org.id) return (
+    <AppShell><ProMain><ProCard title={copy.title} eyebrow={copy.eyebrow}>
+      <p className="text-sm leading-6 text-slate-600">{locale === "si"
+        ? "රෙදි රෝල් සහ මිනුම් අනුව විකුණුම් සඳහා ඔබේ ව්‍යාපාර ගිණුමට පිවිසෙන්න."
+        : locale === "ta" ? "துணி ரோல்களையும் அளவிலான விற்பனையையும் பயன்படுத்த உங்கள் வணிகக் கணக்கில் உள்நுழையவும்."
+          : "Sign in to your business workspace to access physical rolls and measured sales."}</p>
+      <Link href="/login" className={`${primary} mt-4`}>{locale === "si" ? "පිවිසෙන්න" : locale === "ta" ? "உள்நுழைய" : "Sign in"}</Link>
+    </ProCard></ProMain></AppShell>
+  );
 
   const selectedCustomer = customerId ? data.customers.find((c) => c.id === customerId) : undefined;
   const buyerName = selectedCustomer?.name ?? walkInName.trim();

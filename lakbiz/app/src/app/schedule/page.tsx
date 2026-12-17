@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { AppShell } from "@/components/shell/app-shell";
+import { WorkspaceSignInRequired } from "@/components/workspace-sign-in-required";
 import { ProMain, ProLoadingState } from "@/components/ui/pro-shell";
 import { PageHeader, MetricCard, EmptyState, StatusBadge } from "@/components/ui/primitives";
 import { Drawer } from "@/components/ui/overlay";
@@ -77,6 +78,7 @@ export default function SchedulePage() {
 
   const todayIso = useMemo(() => toIsoDate(new Date()), []);
 
+  if (localReady && !org.isAuthenticated) return <WorkspaceSignInRequired />;
   if (!org.isAuthenticated || !localReady || !localData) {
     return (
       <AppShell>
