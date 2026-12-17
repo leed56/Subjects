@@ -14,7 +14,7 @@ import {
   isPlatformAdminClient,
 } from "@/lib/supabase/auth-actions";
 import { createBrowserClient, isSupabaseConfigured } from "@/lib/supabase/client";
-import { canAccess, daysUntil, isReadOnlyStatus } from "./can";
+import { canAccess, daysUntil, isReadOnlyStatus, resolveSubscriptionStatus } from "./can";
 import { sectorAllowsRoute } from "@/lib/sector-features";
 import { defaultTrialSubscription } from "./plans";
 import {
@@ -40,6 +40,11 @@ const DEMO_ORG_KEY = "lakbiz-org-demo";
 const SubscriptionContext = createContext<SubscriptionContextValue | null>(
   null,
 );
+
+const unavailableSubscription: SubscriptionState = {
+  planId: "starter", status: "read_only", billingCycle: "monthly",
+  trialEndsAt: null, currentPeriodEnd: null, addons: [], isDemo: false,
+};
 
 function loadDemoSubscription(): SubscriptionState {
   if (typeof window === "undefined") {
@@ -93,6 +98,7 @@ export function SubscriptionProvider({
 }) {
   const { user, loading: authLoading } = useAuth();
   const [ready, setReady] = useState(false);
+  const [clock, setClock] = useState(() => Date.now());
   const [subscription, setSubscription] = useState<SubscriptionState>(() => ({
     ...defaultTrialSubscription(),
     isDemo: true,
@@ -157,8 +163,7 @@ export function SubscriptionProvider({
         isDemo: false,
       });
     } else {
-      const trial = defaultTrialSubscription();
-      setSubscription({ ...trial, isDemo: false });
+      setSubscription(unavailableSubscription);
     }
     return true;
   }, [user]);
@@ -185,13 +190,18 @@ export function SubscriptionProvider({
     }
 
     void loadFromCloud()
-      .then(() => {
-        if (!cancelled) setReady(true);
+      .then((loaded) => {
+        if (cancelled) return;
+        if (!loaded) {
+          setSubscription(unavailableSubscription);
+          setOrg({ id: null, name: "Workspace unavailable", sector: "grocery", isAuthenticated: true, role: "cashier" });
+        }
+        setReady(true);
       })
       .catch(() => {
         if (cancelled) return;
-        setSubscription(loadDemoSubscription());
-        setOrg(loadDemoOrg());
+        setSubscription(unavailableSubscription);
+        setOrg({ id: null, name: "Workspace unavailable", sector: "grocery", isAuthenticated: true, role: "cashier" });
         setReady(true);
       });
 
@@ -199,6 +209,16 @@ export function SubscriptionProvider({
       cancelled = true;
     };
   }, [user, authLoading, loadFromCloud]);
+
+  useEffect(() => {
+    const refreshClock = () => setClock(Date.now());
+    const timer = window.setInterval(refreshClock, 15000);
+    document.addEventListener("visibilitychange", refreshClock);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refreshClock);
+    };
+  }, []);
 
   useEffect(() => {
     if (!ready || !subscription.isDemo) return;
@@ -218,24 +238,29 @@ export function SubscriptionProvider({
     setSubscription((prev) => ({ ...prev, billingCycle }));
   }, []);
 
+  const effectiveSubscription = useMemo(() => {
+    const status = resolveSubscriptionStatus(subscription, clock);
+    return status === subscription.status ? subscription : { ...subscription, status };
+  }, [subscription, clock]);
+
   const can = useCallback(
-    (feature: FeatureKey) => canAccess(subscription, feature, org.sector),
-    [subscription, org.sector],
+    (feature: FeatureKey) => canAccess(effectiveSubscription, feature, org.sector),
+    [effectiveSubscription, org.sector],
   );
 
   const daysLeftInTrial = useMemo(() => {
-    if (subscription.status !== "trialing") return null;
-    return daysUntil(subscription.trialEndsAt);
-  }, [subscription.status, subscription.trialEndsAt]);
+    if (effectiveSubscription.status !== "trialing") return null;
+    return daysUntil(effectiveSubscription.trialEndsAt, clock);
+  }, [effectiveSubscription, clock]);
 
-  const isReadOnly = isReadOnlyStatus(subscription.status);
+  const isReadOnly = isReadOnlyStatus(effectiveSubscription.status);
   const orgRole = org.role;
 
   const value = useMemo<SubscriptionContextValue>(
     () => ({
       ready,
       org,
-      subscription,
+      subscription: effectiveSubscription,
       isPlatformAdmin,
       orgRole,
       canSeeFinancials: canSeeFinancials(orgRole),
@@ -252,7 +277,7 @@ export function SubscriptionProvider({
     [
       ready,
       org,
-      subscription,
+      effectiveSubscription,
       isPlatformAdmin,
       orgRole,
       can,

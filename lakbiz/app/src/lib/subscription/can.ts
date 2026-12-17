@@ -45,7 +45,8 @@ export function canAccess(
   feature: FeatureKey,
   sectorId?: SectorId | null,
 ): boolean {
-  const { status, planId, addons } = subscription;
+  const { planId, addons } = subscription;
+  const status = resolveSubscriptionStatus(subscription);
 
   if (
     sectorId &&
@@ -83,10 +84,23 @@ export function isReadOnlyStatus(status: SubscriptionState["status"]): boolean {
   );
 }
 
-export function daysUntil(isoDate: string | null): number | null {
+/** An expired or undated trial cannot authorize writes. Active access without
+ * a period end remains valid for existing complimentary/platform accounts. */
+export function resolveSubscriptionStatus(
+  subscription: Pick<SubscriptionState, "status" | "trialEndsAt" | "currentPeriodEnd">,
+  now = Date.now(),
+): SubscriptionState["status"] {
+  if (subscription.status !== "trialing" && subscription.status !== "active") return subscription.status;
+  const end = subscription.status === "trialing" ? subscription.trialEndsAt : subscription.currentPeriodEnd;
+  if (!end) return subscription.status === "trialing" ? "read_only" : "active";
+  const timestamp = Date.parse(end);
+  return !Number.isFinite(timestamp) || timestamp <= now ? "read_only" : subscription.status;
+}
+
+export function daysUntil(isoDate: string | null, now = Date.now()): number | null {
   if (!isoDate) return null;
   const end = new Date(isoDate).getTime();
-  const now = Date.now();
+  if (!Number.isFinite(end)) return null;
   return Math.max(0, Math.ceil((end - now) / (1000 * 60 * 60 * 24)));
 }
 
