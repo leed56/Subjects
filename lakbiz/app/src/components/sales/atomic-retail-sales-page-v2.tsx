@@ -24,7 +24,8 @@ import {
   type CompletedPosReceiptSnapshot,
 } from "@/components/receipts/pos-receipt-modal";
 import { AdvancedSaleSelector, type AdvancedSaleLineState } from "@/components/sales/advanced-sale-selector";
-import { GroceryCategoryArt, GroceryProductArt } from "@/components/sales/grocery-product-art";
+import { GroceryCategoryArt } from "@/components/sales/grocery-product-art";
+import { matchPosBarcode } from "@/lib/pos-barcode-match";
 import {
   ProBadge,
   ProButton,
@@ -368,6 +369,7 @@ export function AtomicRetailSalesPageV2() {
   const [barcodeScannerOpen, setBarcodeScannerOpen] = useState(false);
   const [conditionFilter, setConditionFilter] = useState<ConditionFilter>("all");
   const [categoryFilter, setCategoryFilter] = useState("all");
+  const [groceryBrowseRequested, setGroceryBrowseRequested] = useState(false);
   const categoryScrollerRef = useRef<HTMLDivElement>(null);
   const [categoryScrollState, setCategoryScrollState] = useState({ canScrollLeft: false, canScrollRight: false });
   const [resultLimit, setResultLimit] = useState(30);
@@ -885,6 +887,7 @@ export function AtomicRetailSalesPageV2() {
   };
 
   const resetBill = () => {
+    setGroceryBrowseRequested(false);
     setMobileCartOpen(false);
     setCart({});
     setCartOrder([]);
@@ -1260,16 +1263,15 @@ export function AtomicRetailSalesPageV2() {
       .slice(0, 12);
 
   const visibleProducts = fastRetail ? filtered.slice(0, resultLimit) : filtered;
-  // Grocery POS is search-first: the product grid only appears when the cashier
-  // types/scans a query or picks a category chip.
-  const groceryBrowseActive = !groceryPos || query.length > 0 || categoryFilter !== "all";
+  // Grocery search uses the instant results list. Browsing requires an explicit category.
+  const groceryBrowseActive = !groceryPos || (!query && groceryBrowseRequested);
   const exactMatch = query
     ? filtered.find((product) =>
         (product.sku ?? "").trim().toLowerCase() === query ||
         String(product.customFields.barcode ?? "").trim().toLowerCase() === query,
       )
     : undefined;
-  const quickAddCandidate = exactMatch ?? filtered[0];
+  const quickAddCandidate = query ? exactMatch ?? filtered[0] : undefined;
 
   const customerOptionText = (customer: (typeof data.customers)[number]) =>
     `${customerPrimaryLabel(customer)}${customer.creditBalance > 0 ? ` (${t("sales.owes")} ${formatLkr(customer.creditBalance)})` : ""}`;
@@ -1411,22 +1413,26 @@ export function AtomicRetailSalesPageV2() {
   };
 
   const handlePosBarcodeDetected = (barcode: string, options?: { keepOpen?: boolean }) => {
-    const normalized = barcode.trim().toLowerCase();
-    const matchesBarcode = (row: Product) =>
-      (row.sku ?? "").trim().toLowerCase() === normalized ||
-      String(row.customFields.barcode ?? "").trim().toLowerCase() === normalized;
-    const product = inStock.find(matchesBarcode);
+    const match = matchPosBarcode(barcode, data.products);
     if (!options?.keepOpen) {
       setBarcodeScannerOpen(false);
     }
-    if (product) {
+    if (match.status === "ambiguous") {
+      setCategoryFilter("all");
+      setSearch("");
+      setMessage(locale === "si" ? "මෙම කේතයට භාණ්ඩ කිහිපයක් ගැළපේ. නම හෝ SKU මඟින් නිවැරදි භාණ්ඩය සොයන්න."
+        : locale === "ta" ? "இந்தக் குறியீட்டுக்குப் பல பொருட்கள் பொருந்துகின்றன. பெயர் அல்லது SKU மூலம் சரியான பொருளைத் தேடவும்."
+          : "Multiple products match this code. Search by name or SKU to select the correct item.");
+      return;
+    }
+    const catalogMatch = match.status === "matched" ? match.product : undefined;
+    if (catalogMatch && inStock.some((p) => p.id === catalogMatch.id)) {
       setMessage("");
-      addOne(product);
+      addOne(catalogMatch);
       if (!options?.keepOpen && window.matchMedia("(max-width: 1279px)").matches) setMobileCartOpen(true);
       return;
     }
 
-    const catalogMatch = data.products.find(matchesBarcode);
     setCategoryFilter("all");
     setSearch(barcode);
     setResultLimit(30);
@@ -2121,6 +2127,8 @@ export function AtomicRetailSalesPageV2() {
                     onBlur={() => window.setTimeout(() => setSearchDropdownOpen(false), 160)}
                     onChange={(event) => {
                       setSearch(event.target.value);
+                      setGroceryBrowseRequested(false);
+                      if (event.target.value) setCategoryFilter("all");
                       setSearchFocusIndex(0);
                       setSearchDropdownOpen(true);
                       setResultLimit(30);
@@ -2140,7 +2148,15 @@ export function AtomicRetailSalesPageV2() {
                         return;
                       }
                       if (event.key === "Enter") {
+                        const barcodeMatch = /^\d{8,}$/.test(query) ? matchPosBarcode(query, data.products) : null;
+                        if (barcodeMatch && (barcodeMatch.status !== "matched" || !inStock.some((p) => p.id === barcodeMatch.product.id))) {
+                          event.preventDefault();
+                          handlePosBarcodeDetected(query);
+                          setSearchDropdownOpen(false);
+                          return;
+                        }
                         const target =
+                          (barcodeMatch?.status === "matched" ? inStock.find((p) => p.id === barcodeMatch.product.id) : undefined) ??
                           matches[Math.min(searchFocusIndex, Math.max(0, matches.length - 1))] ??
                           quickAddCandidate;
                         if (target) {
@@ -2464,14 +2480,6 @@ export function AtomicRetailSalesPageV2() {
               <div className="mt-3 space-y-2">
                 {lines.slice(0, 3).map((line, index) => (
                   <div key={line.product.id} className="flex min-w-0 items-center gap-2.5 rounded-xl border border-white/90 bg-white/85 p-2 shadow-sm">
-                    <div className="h-10 w-10 shrink-0 overflow-hidden rounded-lg bg-slate-50">
-                      <GroceryProductArt
-                        name={line.product.name}
-                        category={line.product.category}
-                        imageUrl={typeof line.product.customFields.imageUrl === "string" ? line.product.customFields.imageUrl : undefined}
-                        className="h-full w-full p-1"
-                      />
-                    </div>
                     <div className="min-w-0 flex-1">
                       <div className="flex min-w-0 items-center gap-1.5">
                         <p className="min-w-0 flex-1 truncate text-xs font-extrabold text-slate-900">{groceryProductLabel(line.product, locale)}</p>
@@ -2705,7 +2713,7 @@ export function AtomicRetailSalesPageV2() {
                     <button
                       type="button"
                       aria-pressed={categoryFilter === "all"}
-                      onClick={() => { setCategoryFilter("all"); setResultLimit(30); }}
+                    onClick={() => { setSearch(""); setGroceryBrowseRequested(true); setCategoryFilter("all"); setResultLimit(30); }}
                       className={`shrink-0 whitespace-nowrap rounded-lg px-3 py-2 text-xs font-semibold transition ${categoryFilter === "all" ? "border border-teal-700 bg-teal-700 text-white" : "border border-slate-200 bg-white text-slate-600 hover:border-teal-400"}`}
                     >
                       {grocery("allProducts")} <span className="opacity-70">{inStock.length}</span>
@@ -2715,7 +2723,7 @@ export function AtomicRetailSalesPageV2() {
                         key={category.name}
                         type="button"
                         aria-pressed={categoryFilter === category.name}
-                        onClick={() => { setCategoryFilter(category.name); setResultLimit(30); }}
+                        onClick={() => { setSearch(""); setGroceryBrowseRequested(true); setCategoryFilter(category.name); setResultLimit(30); }}
                         className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-2 text-xs font-semibold transition ${categoryFilter === category.name ? "border border-teal-700 bg-teal-700 text-white" : "border border-slate-200 bg-white text-slate-600 hover:border-teal-400"}`}
                       >
                         <GroceryCategoryArt label={category.name} className="h-4 w-4" />
@@ -2818,6 +2826,28 @@ export function AtomicRetailSalesPageV2() {
 
                 {groceryPos && !groceryBrowseActive ? null : filtered.length === 0 ? (
                   <ProCard><ProEmptyState title={groceryPos ? categoryFilter === "all" ? grocery("noMatchingProducts") : grocery("emptyCategory") : t("sales.no_match")} description={groceryPos ? grocery("emptyCategoryHint") : t("sales.search_no_match_desc")} /></ProCard>
+                ) : groceryPos ? (
+                  <section aria-label={grocery("allProducts")} className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+                    <ul className="divide-y divide-slate-100">
+                      {visibleProducts.map((product) => (
+                        <li key={product.id}>
+                          <button type="button" onClick={() => addOne(product)}
+                            className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-teal-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal-600">
+                            <span className="min-w-0 flex-1">
+                              <span className="block text-sm font-bold text-slate-950">{groceryProductLabel(product, locale)}</span>
+                              <span className="mt-0.5 block text-xs text-slate-600">{groceryProductUnitDescription(product, locale)} · {product.stockQty} {grocery("inStock")}{product.sku ? ` · ${product.sku}` : ""}</span>
+                            </span>
+                            <span className="shrink-0 font-mono text-sm font-bold text-slate-950">{formatLkr(effectiveUnitPrice(product, customerId, data, undefined))}</span>
+                            <span aria-hidden="true" className="rounded-lg bg-teal-700 px-2.5 py-1.5 text-white">+</span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                    {filtered.length > visibleProducts.length && (
+                      <button type="button" onClick={() => setResultLimit((n) => n + 30)}
+                        className="w-full border-t border-slate-200 px-4 py-3 text-sm font-bold text-teal-700">{grocery("showMore")}</button>
+                    )}
+                  </section>
               ) : (
                 <div className={fastRetail ? groceryPos ? "grid gap-3 sm:grid-cols-2 2xl:grid-cols-3" : "grid gap-2 md:grid-cols-2 2xl:grid-cols-3" : "grid gap-3 md:grid-cols-2"}>
                   {visibleProducts.map((product) => {
@@ -2827,18 +2857,12 @@ export function AtomicRetailSalesPageV2() {
                       groceryPos && orgRole !== "owner" && orgRole !== "manager" ? undefined : priceOverrides[product.id]);
                     const unitPrice = groceryPos && selectedPrice <= 0 ? product.sellPrice : selectedPrice;
                     const rx = org.sector === "pharmacy" && boolField(product.customFields.requiresPrescription);
-                    const hasPhoto = typeof product.customFields.imageUrl === "string" && product.customFields.imageUrl.trim().length > 0;
                     return (
                       <article
                         key={product.id}
                         className={`flex min-w-0 flex-col justify-between overflow-hidden rounded-2xl border bg-white transition ${groceryPos ? "shadow-[0_4px_14px_rgba(15,23,42,0.04)] hover:-translate-y-0.5 hover:border-teal-300 hover:shadow-[0_10px_22px_rgba(15,23,42,0.08)]" : "p-4"} ${selected ? "border-teal-400 ring-2 ring-teal-100" : "border-slate-200/90"}`}
                       >
                         <div>
-                        {groceryPos && hasPhoto && (
-                          <div className="relative h-20 overflow-hidden border-b border-slate-100 bg-slate-50">
-                            <GroceryProductArt name={product.name} sku={product.sku} barcode={typeof product.customFields.barcode === "string" ? product.customFields.barcode : undefined} category={product.category} imageUrl={typeof product.customFields.imageUrl === "string" ? product.customFields.imageUrl : undefined} className="h-full w-full" />
-                          </div>
-                        )}
                         <div className={`${groceryPos ? "p-3" : "flex items-start justify-between gap-3"}`}>
                           <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-1.5">
@@ -3932,16 +3956,6 @@ export function AtomicRetailSalesPageV2() {
                 return (
                   <article key={line.product.id} className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm">
                     <div className="flex items-start gap-3">
-                      <div className="h-12 w-12 shrink-0 overflow-hidden rounded-xl bg-slate-50">
-                        <GroceryProductArt
-                          name={line.product.name}
-                          sku={line.product.sku}
-                          barcode={typeof line.product.customFields.barcode === "string" ? line.product.customFields.barcode : undefined}
-                          category={line.product.category}
-                          imageUrl={typeof line.product.customFields.imageUrl === "string" ? line.product.customFields.imageUrl : undefined}
-                          className="h-full w-full p-1"
-                        />
-                      </div>
                       <div className="min-w-0 flex-1">
                         {canOverridePosPrice ? (
                           <input

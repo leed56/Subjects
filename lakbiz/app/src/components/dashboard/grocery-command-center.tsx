@@ -24,20 +24,9 @@ import type { AppData } from "@/lib/store/types";
 import { useLocale } from "@/lib/i18n/locale-provider";
 import {
   groceryCategoryLabel,
-  groceryProductLabel,
   groceryUi,
-  groceryUnitLabel,
 } from "@/lib/grocery-localization";
 import { useSubscription } from "@/lib/subscription/subscription-provider";
-import { GroceryProductArt } from "@/components/sales/grocery-product-art";
-
-const RETAIL_GRADIENTS = [
-  "from-emerald-500 to-teal-400",
-  "from-blue-600 to-sky-400",
-  "from-violet-600 to-fuchsia-400",
-  "from-amber-500 to-orange-400",
-  "from-rose-500 to-pink-400",
-] as const;
 
 function Panel({ children, className = "" }: { children: ReactNode; className?: string }) {
   return (
@@ -199,28 +188,30 @@ function CategoryRing({ intel }: { intel: RetailDashboardIntelligence }) {
   );
 }
 
-function LowStock({ intel, data }: { intel: RetailDashboardIntelligence; data: AppData }) {
+function LowStock({ data }: { data: AppData }) {
   const { locale } = useLocale();
   const text = (key: Parameters<typeof groceryUi>[1]) => groceryUi(locale, key);
-  const alerts = intel.reorderQueue.slice(0, 5);
+  const outOfStock = data.products.filter((p) => p.active && p.stockQty <= 0).length;
+  const lowStock = data.products.filter((p) => p.active && p.stockQty > 0 && p.reorderLevel != null && p.stockQty <= p.reorderLevel).length;
   return (
     <Panel>
       <PanelHeading title={text("shelfAlerts")} action={<Link href="/stock" className="text-xs font-bold text-teal-700 hover:text-teal-800">{text("viewStock")}</Link>} />
       <div className="divide-y divide-slate-100 px-4">
-        {alerts.length === 0 ? (
+        {outOfStock + lowStock === 0 ? (
           <div className="flex items-center gap-3 py-5 text-sm text-emerald-700"><span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-100"><CheckIcon className="h-4.5 w-4.5" /></span> {text("shelvesReady")}</div>
-        ) : alerts.map((item, index) => {
-          const exhausted = item.stockQty <= 0;
-          const source = data.products.find((product) => product.id === item.productId);
-          const label = groceryProductLabel({ name: item.name, sku: source?.sku }, locale);
-          return (
-            <Link href={`/stock?q=${encodeURIComponent(item.name)}`} key={item.productId} className="group flex items-center gap-3 py-3.5">
-              <span className={`flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br ${RETAIL_GRADIENTS[index % RETAIL_GRADIENTS.length]}`}><GroceryProductArt name={item.name} sku={source?.sku} barcode={typeof source?.customFields.barcode === "string" ? source.customFields.barcode : undefined} imageUrl={typeof source?.customFields.imageUrl === "string" ? source.customFields.imageUrl : undefined} category={item.category} className="h-full w-full p-1" /></span>
-              <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold text-slate-800 group-hover:text-blue-700">{label}</span><span className="block truncate text-[11px] text-slate-500">{groceryCategoryLabel(item.category, locale)}</span></span>
-              <span className={`rounded-full px-2 py-1 text-[10px] font-bold tabular-nums ${exhausted ? "bg-rose-100 text-rose-700" : "bg-amber-100 text-amber-700"}`}>{item.stockQty} {groceryUnitLabel(item.unit, locale)} {text("itemsLeft")}</span>
-            </Link>
-          );
-        })}
+        ) : (
+          <>
+            <div className="flex items-center justify-between gap-3 py-3">
+              <span className="text-sm font-semibold text-slate-700">{locale === "si" ? "තොග අවසන්" : locale === "ta" ? "இருப்பு இல்லை" : "Out of stock"}</span>
+              <span className="rounded-full bg-rose-50 px-3 py-1 text-sm font-bold text-rose-700">{outOfStock}</span>
+            </div>
+            <div className="flex items-center justify-between gap-3 py-3">
+              <span className="text-sm font-semibold text-slate-700">{locale === "si" ? "අඩු තොග" : locale === "ta" ? "குறைந்த இருப்பு" : "Low stock"}</span>
+              <span className="rounded-full bg-amber-50 px-3 py-1 text-sm font-bold text-amber-700">{lowStock}</span>
+            </div>
+            <Link href="/stock?filter=low-stock" className="block py-3 text-xs font-bold text-teal-700 hover:text-teal-800">{text("viewStock")} →</Link>
+          </>
+        )}
       </div>
     </Panel>
   );
@@ -365,7 +356,7 @@ export function GroceryCommandCenter({ data }: { data: AppData }) {
           <PanelHeading title={text("salesOverview")} hint={locale === "si" ? "සැබෑ checkout ආදායම" : locale === "ta" ? "உண்மையான checkout வருவாய்" : "Actual checkout revenue"} action={<select value={typeof period === "string" ? period : "7d"} onChange={(event) => setPeriod(event.target.value as DashboardPeriod)} className="h-9 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-slate-700 outline-none focus:border-blue-400"><option value="7d">{locale === "si" ? "පසුගිය දින 7" : locale === "ta" ? "கடந்த 7 நாட்கள்" : "Last 7 days"}</option><option value="this_week">{locale === "si" ? "මෙම සතිය" : locale === "ta" ? "இந்த வாரம்" : "This week"}</option><option value="this_month">{locale === "si" ? "මෙම මාසය" : locale === "ta" ? "இந்த மாதம்" : "This month"}</option><option value="30d">{locale === "si" ? "පසුගිය දින 30" : locale === "ta" ? "கடந்த 30 நாட்கள்" : "Last 30 days"}</option></select>} />
           <SalesChart intel={intel} />
         </Panel>
-        <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-1"><CategoryRing intel={intel} /><LowStock intel={intel} data={data} /></div>
+        <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-1"><CategoryRing intel={intel} /><LowStock data={data} /></div>
       </div>
 
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.5fr)_minmax(320px,0.8fr)]">
