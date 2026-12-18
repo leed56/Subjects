@@ -391,7 +391,7 @@ export function AtomicRetailSalesPageV2() {
   const [applyExtraToOldCredit, setApplyExtraToOldCredit] = useState(true);
   const [walkInName, setWalkInName] = useState("");
   const [walkInPhone, setWalkInPhone] = useState("");
-  const [walkInDetailsOpen, setWalkInDetailsOpen] = useState(false);
+  const [customerPanelOpen, setCustomerPanelOpen] = useState(false);
   const [chequeNo, setChequeNo] = useState("");
   const [chequeBank, setChequeBank] = useState(LK_BANKS[0]);
   const [chequeDate, setChequeDate] = useState(new Date().toISOString().slice(0, 10));
@@ -1313,7 +1313,7 @@ export function AtomicRetailSalesPageV2() {
     setCart((current) => ({ ...current, [productId]: clamped }));
     setCartOrder((current) => clamped <= 0
       ? current.filter((id) => id !== productId)
-      : current.includes(productId) ? current : [...current, productId]);
+      : current.includes(productId) ? current : [productId, ...current]);
     if (clamped > 0) {
       setSelectedCartProductId(productId);
     }
@@ -2970,11 +2970,11 @@ export function AtomicRetailSalesPageV2() {
               id={groceryPos ? "grocery-checkout" : undefined}
               className={groceryPos ? "scroll-mt-24 lg:fixed lg:bottom-3 lg:right-4 lg:top-10 lg:z-10 lg:w-[392px]" : "scroll-mt-24 lg:sticky lg:top-3 lg:self-start"}
             >
-              <div className={`flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm ${groceryPos ? "lg:h-full" : "lg:max-h-[calc(100vh-1.5rem)]"}`}>
+              <div className={`flex flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-[0_10px_30px_rgba(15,23,42,0.06)] ${groceryPos ? "lg:h-full" : "lg:max-h-[calc(100vh-1.5rem)]"}`}>
                 {/* Pinned Checkout Header */}
                 <div className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-100 bg-white px-4 py-2.5">
                   <div>
-                    <p className="text-[10px] font-black uppercase tracking-[0.18em] text-teal-700">
+                    <p className="text-[10px] font-extrabold uppercase tracking-[0.16em] text-teal-700">
                       {groceryPos ? grocery("checkout") : t("sales.checkout_eyebrow")}
                     </p>
                     <h2 className="text-sm font-extrabold text-slate-950">
@@ -2988,34 +2988,58 @@ export function AtomicRetailSalesPageV2() {
                   </div>
                   <div className="text-right">
                     <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{t("common.total")}</p>
-                    <p className={`${groceryPos ? "text-3xl font-bold tracking-tight tabular-nums" : "font-mono text-lg font-black"} text-slate-950`}>{formatLkr(netTotal)}</p>
+                    <p className={`${groceryPos ? "text-2xl font-extrabold tracking-tight tabular-nums" : "font-mono text-lg font-black"} text-slate-950`}>{formatLkr(netTotal)}</p>
                   </div>
                 </div>
 
-                {/* Independently Scrollable Checkout Body */}
-                <div className="min-h-0 flex-1 overflow-y-auto px-3.5 py-2.5">
+                {/* Independently Scrollable Cart Items ONLY */}
+                <div className="min-h-0 flex-1 overflow-y-auto px-3 py-2">
                 {lines.length === 0 ? (
-                  <ProEmptyState title={groceryPos ? grocery("noItemsSelected") : t("sales.no_selected")} description={groceryPos ? (locale === "si" ? "බිල්පත ආරම්භ කිරීමට භාණ්ඩයක් සොයන්න හෝ ස්කෑන් කරන්න." : locale === "ta" ? "பில்லிங் தொடங்க பொருளைத் தேடவும் அல்லது ஸ்கேன் செய்யவும்." : "Search or scan a product to start billing.") : t("sales.choose_products_desc")} />
+                  <div className="flex items-center gap-3 rounded-xl border border-dashed border-slate-200 bg-slate-50/70 px-3.5 py-4">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-400">
+                      <BillsIcon className="h-4 w-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-extrabold text-slate-800">
+                        {groceryPos ? grocery("noItemsSelected") : t("sales.no_selected")}
+                      </p>
+                      <p className="mt-0.5 text-[11px] font-medium text-slate-500">
+                        {groceryPos
+                          ? (locale === "si"
+                              ? "බිල්පත ආරම්භ කිරීමට භාණ්ඩයක් සොයන්න හෝ ස්කෑන් කරන්න."
+                              : locale === "ta"
+                                ? "பில்லிங் தொடங்க பொருளைத் தேடவும் அல்லது ஸ்கேன் செய்யவும்."
+                                : "Scan a barcode or search left to add items.")
+                          : t("sales.choose_products_desc")}
+                      </p>
+                    </div>
+                  </div>
                 ) : (
                   <div className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">
-                    {lines.map((line) => {
+                    {lines.map((line, lineIndex) => {
                       const isLineActive = activeCartLine?.product.id === line.product.id;
+                      const isLatestLine = lineIndex === 0 && lines.length > 1;
                       return (
                       <div
                         key={line.product.id}
                         onClick={() => setSelectedCartProductId(line.product.id)}
                         className={`px-2.5 py-1.5 transition ${isLineActive ? "border-l-2 border-l-teal-500 bg-teal-50/40" : "hover:bg-slate-50/70"}`}
                       >
-                        {/* Row 1: Editable Item Name + Line Total + Remove */}
+                        {/* Row 1: Editable Item Name + Latest tag + Line Total + Remove */}
                         <div className="flex items-center gap-1.5">
-                          <div className="min-w-0 flex-1">
+                          <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                            {isLatestLine && (
+                              <span className="shrink-0 rounded bg-teal-100 px-1.5 py-0.5 text-[9px] font-extrabold uppercase tracking-wide text-teal-800">
+                                {locale === "si" ? "නව" : locale === "ta" ? "புதிய" : "Latest"}
+                              </span>
+                            )}
                             {canOverridePosPrice && groceryPos ? (
                               <input
                                 type="text"
                                 aria-label={locale === "si" ? "භාණ්ඩයේ නම" : locale === "ta" ? "பொருளின் பெயர்" : "Item name"}
                                 value={nameOverrides[line.product.id] ?? line.product.name}
                                 onChange={(event) => setNameOverrides((current) => ({ ...current, [line.product.id]: event.target.value }))}
-                                className="w-full rounded border border-transparent bg-transparent px-1 py-0.5 text-xs font-bold text-slate-950 outline-none hover:border-slate-200 hover:bg-white focus:border-teal-400 focus:bg-white"
+                                className="w-full min-w-0 rounded border border-transparent bg-transparent px-1 py-0.5 text-xs font-bold text-slate-950 outline-none hover:border-slate-200 hover:bg-white focus:border-teal-400 focus:bg-white"
                               />
                             ) : (
                               <p className="truncate text-xs font-bold text-slate-950">{groceryPos ? groceryProductLabel(line.product, locale) : line.product.name}</p>
@@ -3182,8 +3206,11 @@ export function AtomicRetailSalesPageV2() {
                     })}
                   </div>
                 )}
+                </div>
 
-                <div className="mt-2 space-y-1.5 border-t border-slate-200 pt-2 text-xs font-semibold text-slate-600">
+                {/* Pinned Checkout Controls (Discount, Payment, Expandable Customer/Split) */}
+                <div className="shrink-0 border-t border-slate-200 bg-white">
+                <div className="space-y-1.5 border-b border-slate-100 bg-slate-50/70 px-3.5 py-2 text-xs font-semibold text-slate-600">
                   <div className="flex items-center justify-between gap-2">
                     <span>{t("sales.gross")}: <strong className="font-mono text-slate-950">{formatLkr(gross)}</strong></span>
                     <label className="flex items-center gap-1.5">
@@ -3195,12 +3222,12 @@ export function AtomicRetailSalesPageV2() {
                         placeholder="0"
                         value={discount || ""}
                         onChange={(event) => { setDiscount(Number(event.target.value)); setPendingSaleId(null); }}
-                        className="h-7 w-20 rounded-lg border border-slate-200 bg-white px-2 text-right font-mono text-xs font-bold text-slate-900 outline-none [appearance:textfield] focus:border-teal-300 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                        className="h-7 w-20 rounded-lg border border-slate-200 bg-white px-2 text-right font-mono text-xs font-bold text-slate-900 outline-none [appearance:textfield] focus:border-teal-400 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                       />
                     </label>
                   </div>
                   {billVat && (
-                    <div className={`flex items-center justify-between rounded-lg px-2.5 py-1.5 text-[11px] ${groceryPos ? "border border-violet-100 bg-violet-50 text-slate-700" : "bg-slate-900 text-slate-200"}`}>
+                    <div className={`flex items-center justify-between rounded-lg px-2.5 py-1 text-[11px] ${groceryPos ? "border border-violet-100 bg-violet-50 text-slate-700" : "bg-slate-900 text-slate-200"}`}>
                       <span>{t("vat.taxable")}: <strong className="font-mono">{formatLkr(billVat.subtotal)}</strong></span>
                       <span className={groceryPos ? "text-violet-700" : "text-teal-300"}>{t("vat.output_vat")} (18%): <strong className="font-mono">{formatLkr(billVat.vat)}</strong></span>
                     </div>
@@ -3208,249 +3235,32 @@ export function AtomicRetailSalesPageV2() {
                 </div>
 
                 {!testMode && (
-                  <div className="mt-3 space-y-3">
-                  <label className="block text-xs font-bold text-slate-700">
-                    {t("common.customer")}
-                    <select
-                      value={customerId}
-                      onChange={(event) => resetPricingForCustomer(event.target.value)}
-                      className="mt-1 h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-800 outline-none focus:border-teal-300"
-                    >
-                      <option value="">{t("sales.walk_in_label")}</option>
-                      {data.customers.map((customer) => <option key={customer.id} value={customer.id}>{customerOptionText(customer)}</option>)}
-                    </select>
-                  </label>
-
-                  {selectedCustomer && (
-                    <div className="rounded-2xl border border-amber-200 bg-amber-50/75 p-3.5 text-xs">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div>
-                          <p className="font-extrabold text-amber-950">
-                            {selectedCustomer.name}
-                          </p>
-                          <p className="text-[11px] font-semibold text-amber-800">
-                            {locale === "si"
-                              ? "පෙර ණය (Naya):"
-                              : locale === "ta"
-                                ? "முந்தைய கடன்:"
-                                : "Previous Credit (Naya):"}{" "}
-                            <span className="font-mono font-extrabold">
-                              {formatLkr(selectedCustomer.creditBalance)}
-                            </span>
-                            {" · "}
-                            {locale === "si"
-                              ? "මුළු ණය + බිල:"
-                              : locale === "ta"
-                                ? "மொத்த நிலுவை:"
-                                : "Combined Due:"}{" "}
-                            <span className="font-mono font-black text-slate-950">
-                              {formatLkr(selectedCustomer.creditBalance + netTotal)}
-                            </span>
-                          </p>
-                        </div>
+                  <div className="space-y-2 px-3.5 py-2.5">
+                  <div>
+                    <div className="flex items-center justify-between gap-1.5">
+                      <p className="text-[11px] font-extrabold uppercase tracking-wide text-slate-500">{t("common.payment")}</p>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setCustomerPanelOpen((prev) => !prev)}
+                          aria-expanded={customerPanelOpen || Boolean(customerId)}
+                          className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-bold transition ${
+                            customerId
+                              ? "border-amber-300 bg-amber-50 text-amber-900"
+                              : customerPanelOpen
+                                ? "border-teal-300 bg-teal-50 text-teal-800"
+                                : "border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-300"
+                          }`}
+                        >
+                          <span className="max-w-[96px] truncate">
+                            {selectedCustomer ? selectedCustomer.name : walkInName.trim() || t("sales.walk_in_label")}
+                          </span>
+                          <span aria-hidden="true">{customerPanelOpen ? "▴" : "▾"}</span>
+                        </button>
                         <button
                           type="button"
                           onClick={() => {
-                            setPartialCreditMode((prev) => !prev);
-                            setPendingSaleId(null);
-                          }}
-                          className={`rounded-xl border px-2.5 py-1.5 text-[11px] font-extrabold transition ${
-                            partialCreditMode
-                              ? "border-amber-600 bg-amber-600 text-white"
-                              : "border-amber-300 bg-white text-amber-900 hover:bg-amber-100"
-                          }`}
-                        >
-                          {partialCreditMode
-                            ? locale === "si"
-                              ? "✓ කොටස් ගෙවීම / ණය සක්‍රියයි"
-                              : locale === "ta"
-                                ? "✓ பகுதி கட்டணம் / கடன் செயலில்"
-                                : "✓ Partial Pay / Naya Active"
-                            : locale === "si"
-                              ? "කොටස් ගෙවීම / ණය ගණනය"
-                              : locale === "ta"
-                                ? "பகுதி கட்டணம் / கடன்"
-                                : "Partial Pay / Naya Mode"}
-                        </button>
-                      </div>
-
-                      {creditCheckout && (
-                        <div className="mt-3 space-y-3 border-t border-amber-200/80 pt-3">
-                          <div>
-                            <label className="mb-1 block text-[11px] font-bold text-slate-700">
-                              {locale === "si"
-                                ? "පාරිභෝගිකයා දැන් ගෙවන මුදල (රු.)"
-                                : locale === "ta"
-                                  ? "வாடிக்கையாளர் இப்போது செலுத்தும் தொகை (ரூ.)"
-                                  : "Amount Customer Pays Now (LKR)"}
-                            </label>
-                            <input
-                              type="number"
-                              min={0}
-                              step="any"
-                              value={partialPayInput}
-                              onChange={(event) => {
-                                setPartialPayInput(event.target.value);
-                                setPendingSaleId(null);
-                              }}
-                              placeholder="0"
-                              className="h-11 w-full rounded-xl border border-amber-300 bg-white px-3 font-mono text-base font-black text-slate-950 outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-100"
-                            />
-                            <div className="mt-2 flex flex-wrap gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() => setPartialPayInput("0")}
-                                className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-bold text-slate-700 hover:border-amber-400"
-                              >
-                                {locale === "si" ? "රු. 0 (සම්පූර්ණ ණය)" : locale === "ta" ? "ரூ. 0 (முழு கடன்)" : "Rs. 0 (All Credit)"}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setPartialPayInput(String(netTotal))}
-                                className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-bold text-slate-700 hover:border-amber-400"
-                              >
-                                {locale === "si" ? "අද බිල" : locale === "ta" ? "இன்றைய பில்" : "Today's Bill"} ({formatLkr(netTotal)})
-                              </button>
-                              {selectedCustomer.creditBalance > 0 && (
-                                <button
-                                  type="button"
-                                  onClick={() => setPartialPayInput(String(creditCheckout.combinedTotalOwed))}
-                                  className="rounded-lg border border-emerald-300 bg-emerald-50 px-2 py-1 text-[11px] font-bold text-emerald-800 hover:bg-emerald-100"
-                                >
-                                  {locale === "si" ? "මුළු ණයම පියවන්න" : locale === "ta" ? "முழுவதும் தீர்" : "Settle All"} ({formatLkr(creditCheckout.combinedTotalOwed)})
-                                </button>
-                              )}
-                              {[500, 1000, 2000, 5000].map((chip) => (
-                                <button
-                                  key={chip}
-                                  type="button"
-                                  onClick={() => setPartialPayInput(String(chip))}
-                                  className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-bold text-slate-700 hover:border-amber-400"
-                                >
-                                  {formatLkr(chip)}
-                                </button>
-                              ))}
-                            </div>
-                          </div>
-
-                          {selectedCustomer.creditBalance > 0 && creditCheckout.amountPaidNow > netTotal && (
-                            <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] font-bold text-emerald-900">
-                              <input
-                                type="checkbox"
-                                checked={applyExtraToOldCredit}
-                                onChange={(e) => setApplyExtraToOldCredit(e.target.checked)}
-                                className="h-4 w-4 accent-emerald-600"
-                              />
-                              <span>
-                                {locale === "si"
-                                  ? `අමතර ${formatLkr(Math.min(selectedCustomer.creditBalance, creditCheckout.amountPaidNow - netTotal))} පෙර ණයෙන් අඩු කරන්න`
-                                  : locale === "ta"
-                                    ? `கூடுதல் ${formatLkr(Math.min(selectedCustomer.creditBalance, creditCheckout.amountPaidNow - netTotal))}-ஐ முந்தைய கடனில் கழி`
-                                    : `Apply extra ${formatLkr(Math.min(selectedCustomer.creditBalance, creditCheckout.amountPaidNow - netTotal))} toward Previous Credit (Naya)`}
-                              </span>
-                            </label>
-                          )}
-
-                          <div className="space-y-1.5 rounded-xl border border-white bg-white/95 p-3 font-mono text-xs">
-                            <div className="flex justify-between text-slate-600">
-                              <span className="font-sans">{locale === "si" ? "පෙර ණය ශේෂය" : locale === "ta" ? "முந்தைய கடன்" : "Previous Credit"}</span>
-                              <span>{formatLkr(creditCheckout.previousCredit)}</span>
-                            </div>
-                            <div className="flex justify-between text-slate-600">
-                              <span className="font-sans">{locale === "si" ? "+ අද බිල්පත" : locale === "ta" ? "+ இன்றைய பில்" : "+ Today's Bill"}</span>
-                              <span>{formatLkr(creditCheckout.currentBill)}</span>
-                            </div>
-                            <div className="flex justify-between font-bold text-emerald-700">
-                              <span className="font-sans">{locale === "si" ? "− දැන් ගෙවන මුදල" : locale === "ta" ? "− இப்போது செலுத்துவது" : "− Paid Now"}</span>
-                              <span>−{formatLkr(creditCheckout.amountPaidNow)}</span>
-                            </div>
-                            {creditCheckout.addedToCreditFromCurrentBill > 0 && (
-                              <div className="flex justify-between text-amber-800">
-                                <span className="font-sans">{locale === "si" ? "අද බිලෙන් ණයට එකතුව" : locale === "ta" ? "இன்றைய பில் கடன்" : "Added to Credit today"}</span>
-                                <span>+{formatLkr(creditCheckout.addedToCreditFromCurrentBill)}</span>
-                              </div>
-                            )}
-                            {creditCheckout.paidTowardPreviousCredit > 0 && (
-                              <div className="flex justify-between text-teal-800">
-                                <span className="font-sans">{locale === "si" ? "පෙර ණයෙන් අඩුවීම" : locale === "ta" ? "முந்தைய கடனில் கழிவு" : "Settled off Previous Credit"}</span>
-                                <span>−{formatLkr(creditCheckout.paidTowardPreviousCredit)}</span>
-                              </div>
-                            )}
-                            {creditCheckout.changeDue > 0 && (
-                              <div className="flex justify-between font-bold text-blue-700">
-                                <span className="font-sans">{locale === "si" ? "ඉතිරි මාරු මුදල" : locale === "ta" ? "மீதி சில்லறை" : "Change to Return"}</span>
-                                <span>{formatLkr(creditCheckout.changeDue)}</span>
-                              </div>
-                            )}
-                            <div className="flex justify-between border-t border-slate-200 pt-2 text-sm font-black">
-                              <span className="font-sans text-slate-900">
-                                {locale === "si" ? "නව මුළු ණය ශේෂය" : locale === "ta" ? "புதிய மொத்த கடன்" : "New Total Credit Balance"}
-                              </span>
-                              <span className={creditCheckout.newCreditBalance === 0 ? "text-emerald-700" : "text-amber-800"}>
-                                {creditCheckout.newCreditBalance === 0
-                                  ? locale === "si"
-                                    ? "රු. 0 (සම්පූර්ණයෙන් පියවුණි ✓)"
-                                    : locale === "ta"
-                                      ? "ரூ. 0 (முழுதும் தீர்ந்தது ✓)"
-                                      : "Rs. 0 (Settled ✓)"
-                                  : formatLkr(creditCheckout.newCreditBalance)}
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  {!customerId && (
-                    <div>
-                      <button
-                        type="button"
-                        onClick={() => setWalkInDetailsOpen((prev) => !prev)}
-                        className="text-xs font-bold text-teal-700 hover:underline"
-                      >
-                        {walkInDetailsOpen || walkInName || walkInPhone
-                          ? (locale === "si" ? "▾ පාරිභෝගික නම / WhatsApp සඟවන්න" : locale === "ta" ? "▾ பெயர் / WhatsApp மறை" : "▾ Hide walk-in name / WhatsApp")
-                          : (locale === "si" ? "+ පාරිභෝගික නම / WhatsApp එක් කරන්න (විකල්ප)" : locale === "ta" ? "+ வாடிக்கையாளர் பெயர் / WhatsApp (விருப்பம்)" : "+ Add walk-in name / WhatsApp (optional)")}
-                      </button>
-                      {(walkInDetailsOpen || walkInName || walkInPhone) && (
-                        <div className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                          <label className="block text-xs font-bold text-slate-700">
-                            {t("sales.walkin_name")}
-                            <input
-                              value={walkInName}
-                              onChange={(event) => { setWalkInName(event.target.value); setPendingSaleId(null); }}
-                              className="mt-1 h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold outline-none focus:border-teal-300"
-                            />
-                          </label>
-                          <label className="block text-xs font-bold text-slate-700">
-                            {t("sales.walkin_phone")}
-                            <input
-                              type="tel"
-                              inputMode="tel"
-                              placeholder="07X XXX XXXX"
-                              value={walkInPhone}
-                              onChange={(event) => { setWalkInPhone(event.target.value); setPendingSaleId(null); }}
-                              className="mt-1 h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold outline-none focus:border-teal-300"
-                            />
-                            {walkInPhone.trim() !== "" && !isValidSlMobile(walkInPhone) && (
-                              <span className="mt-1 block text-xs font-semibold text-amber-600">{t("msg.phone_invalid")}</span>
-                            )}
-                          </label>
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  <div>
-                    <div className="flex items-center justify-between">
-                      <p className="text-[11px] font-bold text-slate-700">{t("common.payment")}</p>
-                      <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-bold text-slate-600">
-                        <input
-                          type="checkbox"
-                          checked={splitPayment}
-                          onChange={(event) => {
-                            const enabled = event.target.checked;
+                            const enabled = !splitPayment;
                             setSplitPayment(enabled);
                             if (enabled) {
                               if (secondaryPayment === payment) {
@@ -3463,12 +3273,18 @@ export function AtomicRetailSalesPageV2() {
                             }
                             setPendingSaleId(null);
                           }}
-                          className="h-3.5 w-3.5 accent-teal-600"
-                        />
-                        <span>{groceryPos ? grocery("splitPayment") : si ? "බෙදා ගෙවීම" : "Split"}</span>
-                      </label>
+                          aria-pressed={splitPayment}
+                          className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-bold transition ${
+                            splitPayment
+                              ? "border-teal-600 bg-teal-600 text-white"
+                              : "border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-300"
+                          }`}
+                        >
+                          {groceryPos ? grocery("splitPayment") : si ? "බෙදා ගෙවීම" : "Split"}
+                        </button>
+                      </div>
                     </div>
-                    <div className="mt-1 grid grid-cols-5 gap-1">
+                    <div className="mt-1.5 grid grid-cols-5 gap-1">
                       {(PAYMENT_OPTIONS as CheckoutPayment[]).map((method) => (
                         <button
                           key={method}
@@ -3482,7 +3298,7 @@ export function AtomicRetailSalesPageV2() {
                             setPendingSaleId(null);
                           }}
                           aria-pressed={payment === method}
-                          className={`min-h-10 break-words rounded-lg border px-1 py-2 text-[11px] font-semibold transition ${payment === method ? "border-teal-700 bg-teal-700 text-white" : "border-slate-200 bg-white text-slate-700 hover:border-teal-400 hover:bg-teal-50"}`}
+                          className={`h-9 rounded-lg border px-1 text-[11px] font-bold transition ${payment === method ? "border-teal-700 bg-teal-700 text-white shadow-xs" : "border-slate-200 bg-white text-slate-700 hover:border-teal-300 hover:bg-teal-50/70"}`}
                           title={paymentLabel(t, method)}
                         >
                           {method === "bank_transfer"
@@ -3493,64 +3309,203 @@ export function AtomicRetailSalesPageV2() {
                     </div>
                   </div>
 
-                  {splitPayment && (
-                    <div className="rounded-xl border border-teal-200 bg-teal-50 p-4">
-                      <div className="flex items-center justify-between gap-3">
-                        <div>
-                          <p className="text-xs font-bold uppercase tracking-[0.14em] text-teal-700">{si ? "දෙවන ගෙවීම" : "Second payment"}</p>
-                          <p className="mt-1 text-xs text-slate-500">{si ? "මෙම මුදල දෙවන ක්‍රමයට යයි. ඉතිරිය පළමු ක්‍රමයට." : "This amount uses the second method; the balance stays on the first."}</p>
-                        </div>
-                        <ProBadge tone="emerald">Mixed</ProBadge>
-                      </div>
-
-                      <div className="mt-3 grid grid-cols-2 gap-2">
-                        {(PAYMENT_OPTIONS as CheckoutPayment[])
-                          .filter((method) => method !== payment)
-                          .map((method) => (
-                            <button
-                              key={method}
-                              type="button"
-                              onClick={() => { setSecondaryPayment(method); setPendingSaleId(null); }}
-                              className={`rounded-lg border px-3 py-2.5 text-xs font-bold transition ${secondaryPayment === method ? "border-teal-300 bg-white text-teal-800 ring-2 ring-teal-100" : "border-slate-200 bg-white/70 text-slate-600 hover:border-teal-200"}`}
+                  {(customerPanelOpen || Boolean(customerId) || splitPayment || payment === "cheque" || (splitPayment && secondaryPayment === "cheque")) && (
+                    <div className="max-h-44 space-y-2.5 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50/70 p-2.5">
+                      {(customerPanelOpen || Boolean(customerId)) && (
+                        <>
+                          <label className="block text-[11px] font-bold text-slate-700">
+                            {t("common.customer")}
+                            <select
+                              value={customerId}
+                              onChange={(event) => resetPricingForCustomer(event.target.value)}
+                              className="mt-1 h-8 w-full rounded-lg border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-800 outline-none focus:border-teal-400"
                             >
-                              {paymentLabel(t, method)}
-                            </button>
-                          ))}
-                      </div>
+                              <option value="">{t("sales.walk_in_label")}</option>
+                              {data.customers.map((customer) => <option key={customer.id} value={customer.id}>{customerOptionText(customer)}</option>)}
+                            </select>
+                          </label>
 
-                      <label className="mt-3 block text-xs font-bold text-slate-600">
-                        {si ? "දෙවන ගෙවීම් මුදල" : "Second payment amount"}
-                        <input
-                          type="number"
-                          min={0.01}
-                          max={Math.max(0.01, netTotal - 0.01)}
-                          step="any"
-                          value={secondaryAmount}
-                          onChange={(event) => {
-                            setSecondaryAmount(event.target.value === "" ? "" : Number(event.target.value));
-                            setPendingSaleId(null);
-                          }}
-                          className="mt-1.5 h-11 w-full rounded-lg border border-slate-200 bg-white px-3 text-right text-sm font-bold text-slate-900 outline-none focus:border-teal-300"
-                        />
-                      </label>
+                          {selectedCustomer && (
+                            <div className="rounded-xl border border-amber-200 bg-amber-50/80 p-2.5 text-xs">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div>
+                                  <p className="font-extrabold text-amber-950">{selectedCustomer.name}</p>
+                                  <p className="text-[11px] font-semibold text-amber-800">
+                                    {locale === "si" ? "පෙර ණය:" : locale === "ta" ? "முந்தைய கடன்:" : "Previous Credit:"}{" "}
+                                    <span className="font-mono font-extrabold">{formatLkr(selectedCustomer.creditBalance)}</span>
+                                    {" · "}
+                                    {locale === "si" ? "මුළු:" : locale === "ta" ? "மொத்தம்:" : "Due:"}{" "}
+                                    <span className="font-mono font-black text-slate-950">{formatLkr(selectedCustomer.creditBalance + netTotal)}</span>
+                                  </p>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setPartialCreditMode((prev) => !prev);
+                                    setPendingSaleId(null);
+                                  }}
+                                  className={`rounded-lg border px-2 py-1 text-[10px] font-extrabold transition ${
+                                    partialCreditMode
+                                      ? "border-amber-600 bg-amber-600 text-white"
+                                      : "border-amber-300 bg-white text-amber-900 hover:bg-amber-100"
+                                  }`}
+                                >
+                                  {partialCreditMode
+                                    ? (locale === "si" ? "✓ කොටස් ගෙවීම" : locale === "ta" ? "✓ பகுதி கட்டணம்" : "✓ Partial / Naya")
+                                    : (locale === "si" ? "කොටස් ගෙවීම / ණය" : locale === "ta" ? "பகுதி / கடன்" : "Partial / Naya")}
+                                </button>
+                              </div>
 
-                      <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
-                        <div className="rounded-lg bg-white p-3 ring-1 ring-slate-200">
-                          <p className="font-semibold text-slate-500">{paymentLabel(t, payment)}</p>
-                          <p className="mt-1 font-mono text-sm font-bold text-slate-900">{formatLkr(primaryTenderPreview)}</p>
+                              {creditCheckout && (
+                                <div className="mt-2 space-y-2 border-t border-amber-200/80 pt-2">
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    step="any"
+                                    value={partialPayInput}
+                                    onChange={(event) => {
+                                      setPartialPayInput(event.target.value);
+                                      setPendingSaleId(null);
+                                    }}
+                                    placeholder={locale === "si" ? "දැන් ගෙවන මුදල (රු.)" : "Amount paid now (LKR)"}
+                                    className="h-9 w-full rounded-lg border border-amber-300 bg-white px-2.5 font-mono text-sm font-black text-slate-950 outline-none focus:border-teal-500"
+                                  />
+                                  <div className="flex flex-wrap gap-1">
+                                    <button type="button" onClick={() => setPartialPayInput("0")} className="rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-bold text-slate-700">Rs. 0</button>
+                                    <button type="button" onClick={() => setPartialPayInput(String(netTotal))} className="rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-bold text-slate-700">{formatLkr(netTotal)}</button>
+                                    {selectedCustomer.creditBalance > 0 && (
+                                      <button type="button" onClick={() => setPartialPayInput(String(creditCheckout.combinedTotalOwed))} className="rounded border border-emerald-300 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800">
+                                        {locale === "si" ? "සියල්ල" : "Settle"} ({formatLkr(creditCheckout.combinedTotalOwed)})
+                                      </button>
+                                    )}
+                                  </div>
+                                  {selectedCustomer.creditBalance > 0 && creditCheckout.amountPaidNow > netTotal && (
+                                    <label className="flex cursor-pointer items-center gap-1.5 text-[10px] font-bold text-emerald-900">
+                                      <input
+                                        type="checkbox"
+                                        checked={applyExtraToOldCredit}
+                                        onChange={(e) => setApplyExtraToOldCredit(e.target.checked)}
+                                        className="h-3.5 w-3.5 accent-emerald-600"
+                                      />
+                                      <span>{locale === "si" ? "අමතර මුදල පෙර ණයෙන් අඩු කරන්න" : "Apply extra to previous credit"}</span>
+                                    </label>
+                                  )}
+                                  <div className="flex items-center justify-between rounded-lg bg-white px-2 py-1.5 font-mono text-[11px] font-bold">
+                                    <span className="font-sans text-slate-600">{locale === "si" ? "නව ණය:" : "New Credit:"}</span>
+                                    <span className={creditCheckout.newCreditBalance === 0 ? "text-emerald-700" : "text-amber-800"}>
+                                      {formatLkr(creditCheckout.newCreditBalance)}
+                                    </span>
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          )}
+
+                          {!customerId && (
+                            <div className="grid grid-cols-2 gap-2">
+                              <input
+                                value={walkInName}
+                                placeholder={t("sales.walkin_name")}
+                                onChange={(event) => { setWalkInName(event.target.value); setPendingSaleId(null); }}
+                                className="h-8 w-full rounded-lg border border-slate-200 bg-white px-2 text-xs font-semibold outline-none focus:border-teal-400"
+                              />
+                              <input
+                                type="tel"
+                                inputMode="tel"
+                                placeholder="07X XXX XXXX"
+                                value={walkInPhone}
+                                onChange={(event) => { setWalkInPhone(event.target.value); setPendingSaleId(null); }}
+                                className="h-8 w-full rounded-lg border border-slate-200 bg-white px-2 text-xs font-semibold outline-none focus:border-teal-400"
+                              />
+                            </div>
+                          )}
+
+                          {lines.length > 0 && (
+                            <div className="flex gap-1.5">
+                              <a
+                                href={quoteWaUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="flex h-8 flex-1 items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 px-2 text-[11px] font-bold text-emerald-800 hover:bg-emerald-100"
+                              >
+                                {t("bills.quote_whatsapp")}
+                              </a>
+                              {canApiWhatsApp && (
+                                <button
+                                  type="button"
+                                  disabled={sendingQuoteApi || !isValidSlMobile(recipientPhone)}
+                                  title={!isValidSlMobile(recipientPhone) ? t("msg.phone_invalid") : undefined}
+                                  onClick={() => void handleSendQuoteApi()}
+                                  className="flex h-8 flex-1 items-center justify-center rounded-lg border border-teal-200 bg-teal-50 px-2 text-[11px] font-bold text-teal-800 hover:bg-teal-100 disabled:opacity-40"
+                                >
+                                  {sendingQuoteApi ? t("msg.sending") : t("msg.send_api_whatsapp")}
+                                </button>
+                              )}
+                            </div>
+                          )}
+                          {quoteApiFeedback && (
+                            <p className={`text-[11px] font-semibold ${quoteApiFeedback.ok ? "text-emerald-700" : "text-amber-800"}`}>
+                              {quoteApiFeedback.message}
+                            </p>
+                          )}
+                        </>
+                      )}
+
+                      {splitPayment && (
+                        <div className="space-y-2 rounded-lg border border-teal-200 bg-teal-50/70 p-2.5">
+                          <div className="flex items-center justify-between text-[11px] font-bold text-teal-800">
+                            <span>{si ? "දෙවන ගෙවීම" : "Second payment"}</span>
+                            <span className="font-mono">{paymentLabel(t, payment)}: {formatLkr(primaryTenderPreview)}</span>
+                          </div>
+                          <div className="grid grid-cols-4 gap-1">
+                            {(PAYMENT_OPTIONS as CheckoutPayment[])
+                              .filter((method) => method !== payment)
+                              .map((method) => (
+                                <button
+                                  key={method}
+                                  type="button"
+                                  onClick={() => { setSecondaryPayment(method); setPendingSaleId(null); }}
+                                  className={`rounded-md border px-1.5 py-1 text-[10px] font-bold transition ${secondaryPayment === method ? "border-teal-600 bg-white text-teal-800 ring-1 ring-teal-300" : "border-slate-200 bg-white/80 text-slate-600"}`}
+                                >
+                                  {method === "bank_transfer" ? "Bank" : paymentLabel(t, method)}
+                                </button>
+                              ))}
+                          </div>
+                          <input
+                            type="number"
+                            min={0.01}
+                            max={Math.max(0.01, netTotal - 0.01)}
+                            step="any"
+                            placeholder={si ? "දෙවන මුදල" : "Second amount"}
+                            value={secondaryAmount}
+                            onChange={(event) => {
+                              setSecondaryAmount(event.target.value === "" ? "" : Number(event.target.value));
+                              setPendingSaleId(null);
+                            }}
+                            className="h-8 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-right font-mono text-xs font-bold text-slate-900 outline-none focus:border-teal-400"
+                          />
                         </div>
-                        <div className="rounded-lg bg-white p-3 ring-1 ring-slate-200">
-                          <p className="font-semibold text-slate-500">{paymentLabel(t, secondaryPayment)}</p>
-                          <p className="mt-1 font-mono text-sm font-bold text-slate-900">{formatLkr(secondaryAmountValue)}</p>
+                      )}
+
+                      {(payment === "cheque" || (splitPayment && secondaryPayment === "cheque")) && (
+                        <div className="grid grid-cols-2 gap-2">
+                          <input placeholder="Cheque no." value={chequeNo} onChange={(event) => { setChequeNo(event.target.value); setPendingSaleId(null); }} className="h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs outline-none focus:border-teal-400" />
+                          <select value={chequeBank} onChange={(event) => { setChequeBank(event.target.value); setPendingSaleId(null); }} className="h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs outline-none focus:border-teal-400">
+                            {LK_BANKS.map((bank) => <option key={bank}>{bank}</option>)}
+                          </select>
+                          <input type="date" value={chequeDate} onChange={(event) => { setChequeDate(event.target.value); setPendingSaleId(null); }} className="h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs outline-none focus:border-teal-400" />
+                          <label className="flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2 text-[11px] font-bold text-slate-700">
+                            <input type="checkbox" checked={postDated} onChange={(event) => { setPostDated(event.target.checked); setPendingSaleId(null); }} /> Post-dated
+                          </label>
                         </div>
-                      </div>
+                      )}
                     </div>
                   )}
 
                   {cashTenderPreview > 0 && netTotal > 0 && (
-                    <div className="rounded-xl border border-slate-200 bg-slate-50/90 px-3 py-2">
+                    <div className="rounded-xl border border-slate-200 bg-slate-50/90 px-2.5 py-2">
                       <div className="flex items-center justify-between gap-2">
-                        <label htmlFor="pos-cash-received" className="text-xs font-bold text-slate-700">
+                        <label htmlFor="pos-cash-received" className="text-[11px] font-bold text-slate-700">
                           {t("sales.cash_received")}
                         </label>
                         <input
@@ -3561,14 +3516,14 @@ export function AtomicRetailSalesPageV2() {
                           placeholder={String(cashTenderPreview)}
                           value={cashReceived}
                           onChange={(event) => setCashReceived(event.target.value === "" ? "" : Number(event.target.value))}
-                          className="h-8 w-28 rounded-lg border border-slate-200 bg-white px-2.5 text-right font-mono text-sm font-extrabold text-slate-950 outline-none [appearance:textfield] focus:border-teal-400 focus:ring-2 focus:ring-teal-100 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                          className="h-7 w-24 rounded-lg border border-slate-200 bg-white px-2 text-right font-mono text-xs font-extrabold text-slate-950 outline-none [appearance:textfield] focus:border-teal-400 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                         />
                       </div>
-                      <div className="mt-1.5 flex flex-wrap gap-1">
+                      <div className="mt-1.5 flex flex-wrap items-center gap-1">
                         <button
                           type="button"
                           onClick={() => setCashReceived(cashTenderPreview)}
-                          className={`rounded-md border px-2 py-1 text-[11px] font-extrabold transition ${
+                          className={`rounded-md border px-2 py-0.5 text-[10px] font-extrabold transition ${
                             cashReceived === cashTenderPreview
                               ? "border-teal-600 bg-teal-600 text-white"
                               : "border-teal-200 bg-teal-50 text-teal-800 hover:bg-teal-100"
@@ -3581,7 +3536,7 @@ export function AtomicRetailSalesPageV2() {
                             key={note}
                             type="button"
                             onClick={() => setCashReceived(note)}
-                            className={`rounded-md border px-2 py-1 font-mono text-[11px] font-bold transition ${
+                            className={`rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-bold transition ${
                               cashReceived === note
                                 ? "border-slate-900 bg-slate-900 text-white"
                                 : "border-slate-200 bg-white text-slate-700 hover:border-teal-300 hover:bg-teal-50"
@@ -3590,103 +3545,29 @@ export function AtomicRetailSalesPageV2() {
                             {note.toLocaleString()}
                           </button>
                         ))}
-                      </div>
-                      {cashReceived !== "" && (
-                        Number(cashReceived) >= cashTenderPreview ? (
-                          <div className="mt-2 flex items-center justify-between rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-emerald-900">
-                            <span className="text-[11px] font-extrabold uppercase tracking-wide">{t("sales.change_due")}</span>
-                            <span className="font-mono text-base font-black">{formatLkr(changeDue)}</span>
-                          </div>
-                        ) : (
-                          <div className="mt-2 flex items-center justify-between rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-amber-900">
-                            <span className="text-[11px] font-bold">
-                              {si ? "තව අවශ්‍යයි" : locale === "ta" ? "மீதம் தேவை" : "Short by"}
-                            </span>
-                            <span className="font-mono text-sm font-extrabold">
-                              {formatLkr(Math.max(0, cashTenderPreview - Number(cashReceived)))}
-                            </span>
-                          </div>
-                        )
-                      )}
-                    </div>
-                  )}
-
-                  {(payment === "cheque" || (splitPayment && secondaryPayment === "cheque")) && (
-                    <div className="grid gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-2">
-                      <label className="text-xs font-bold text-slate-600">Cheque no.
-                        <input value={chequeNo} onChange={(event) => { setChequeNo(event.target.value); setPendingSaleId(null); }} className="mt-1 h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm outline-none focus:border-teal-300" />
-                      </label>
-                      <label className="text-xs font-bold text-slate-600">Bank
-                        <select value={chequeBank} onChange={(event) => { setChequeBank(event.target.value); setPendingSaleId(null); }} className="mt-1 h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm outline-none focus:border-teal-300">
-                          {LK_BANKS.map((bank) => <option key={bank}>{bank}</option>)}
-                        </select>
-                      </label>
-                      <label className="text-xs font-bold text-slate-600">Cheque date
-                        <input type="date" value={chequeDate} onChange={(event) => { setChequeDate(event.target.value); setPendingSaleId(null); }} className="mt-1 h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm outline-none focus:border-teal-300" />
-                      </label>
-                      <label className="flex min-h-10 items-center gap-2 self-end rounded-lg border border-slate-200 bg-white px-3 text-xs font-bold text-slate-700">
-                        <input type="checkbox" checked={postDated} onChange={(event) => { setPostDated(event.target.checked); setPendingSaleId(null); }} /> Post-dated
-                      </label>
-                    </div>
-                  )}
-
-                  {lines.length > 0 && !testMode && (
-                    <div className="space-y-2">
-                      <div className="flex gap-2">
-                        <a
-                          href={quoteWaUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="flex min-h-11 flex-1 items-center justify-center rounded-lg border border-emerald-300 bg-emerald-50 px-4 text-sm font-bold text-emerald-800 hover:bg-emerald-100"
-                        >
-                          {t("bills.quote_whatsapp")}
-                        </a>
-                        {/* Was always just this one deep link — opens
-                            WhatsApp with the quote pre-filled, but someone
-                            still has to press Send by hand. When the real
-                            WhatsApp API is available for this org, offer an
-                            actual auto-send too instead of only the manual
-                            open-and-send flow. */}
-                        {canApiWhatsApp && (
-                          <button
-                            type="button"
-                            disabled={sendingQuoteApi || !isValidSlMobile(recipientPhone)}
-                            title={!isValidSlMobile(recipientPhone) ? t("msg.phone_invalid") : undefined}
-                            onClick={() => void handleSendQuoteApi()}
-                            className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg border border-teal-300 bg-teal-50 px-4 text-sm font-bold text-teal-800 hover:bg-teal-100 disabled:cursor-not-allowed disabled:opacity-40"
-                          >
-                            🚀 {sendingQuoteApi ? t("msg.sending") : t("msg.send_api_whatsapp")}
-                          </button>
+                        {cashReceived !== "" && (
+                          <span className={`ml-auto rounded px-1.5 py-0.5 font-mono text-[11px] font-extrabold ${
+                            Number(cashReceived) >= cashTenderPreview ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-800"
+                          }`}>
+                            {Number(cashReceived) >= cashTenderPreview
+                              ? `${t("sales.change_due")}: ${formatLkr(changeDue)}`
+                              : `${si ? "තව:" : "Short:"} ${formatLkr(Math.max(0, cashTenderPreview - Number(cashReceived)))}`}
+                          </span>
                         )}
                       </div>
-                      {quoteApiFeedback && (
-                        quoteApiFeedback.ok ? (
-                          <p className="text-center text-xs font-semibold text-emerald-700">{quoteApiFeedback.message}</p>
-                        ) : (
-                          <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs leading-5 text-amber-900">
-                            <p className="font-semibold">{quoteApiFeedback.message}</p>
-                            <Link
-                              href="/settings/notifications"
-                              className="mt-1 inline-block font-semibold text-amber-800 underline underline-offset-2 hover:text-amber-900"
-                            >
-                              {t("msg.configure_whatsapp_link")}
-                            </Link>
-                          </div>
-                        )
-                      )}
                     </div>
                   )}
                 </div>
                 )}
                 {testMode && (
-                  <div className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4">
-                    <p className="text-sm font-semibold leading-6 text-amber-950">{testCopy.noPayment}</p>
+                  <div className="mx-3.5 my-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2">
+                    <p className="text-xs font-semibold text-amber-950">{testCopy.noPayment}</p>
                   </div>
                 )}
                 </div>
 
                 {/* Always-Visible Pinned Bottom Checkout Footer */}
-                <div className="shrink-0 border-t border-slate-200 bg-white/95 px-5 py-3.5 backdrop-blur">
+                <div className="shrink-0 border-t border-slate-100 bg-white px-3.5 py-2.5">
                   {lines.length > 0 && !testMode && (
                     <div className="mb-2.5 flex items-center justify-between gap-2 text-xs">
                       <span className="font-bold text-slate-600">
@@ -4041,8 +3922,40 @@ export function AtomicRetailSalesPageV2() {
                 );
               })}
             </div>
-            <div className="shrink-0 border-t border-slate-100 bg-white px-4 pb-4 pt-3">
-              <div className="mb-3 flex items-center justify-between">
+            <div className="shrink-0 space-y-2.5 border-t border-slate-200 bg-white px-4 pb-4 pt-3">
+              <div className="flex items-center justify-between gap-2 text-xs font-semibold text-slate-600">
+                <span>{t("sales.gross")}: <strong className="font-mono text-slate-950">{formatLkr(gross)}</strong></span>
+                <label className="flex items-center gap-1.5">
+                  <span>{t("sales.discount")}</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={gross}
+                    placeholder="0"
+                    value={discount || ""}
+                    onChange={(event) => { setDiscount(Number(event.target.value)); setPendingSaleId(null); }}
+                    className="h-8 w-20 rounded-lg border border-slate-200 bg-slate-50 px-2 text-right font-mono text-xs font-bold text-slate-900 outline-none focus:border-teal-400 focus:bg-white"
+                  />
+                </label>
+              </div>
+              {!testMode && (
+                <div className="grid grid-cols-5 gap-1">
+                  {(PAYMENT_OPTIONS as CheckoutPayment[]).map((method) => (
+                    <button
+                      key={method}
+                      type="button"
+                      onClick={() => { setPayment(method); setPendingSaleId(null); }}
+                      aria-pressed={payment === method}
+                      className={`h-9 rounded-lg border px-1 text-[11px] font-bold transition ${payment === method ? "border-teal-700 bg-teal-700 text-white" : "border-slate-200 bg-white text-slate-700"}`}
+                    >
+                      {method === "bank_transfer"
+                        ? (locale === "si" ? "බැංකු" : locale === "ta" ? "வங்கி" : "Bank")
+                        : paymentLabel(t, method)}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <div className="flex items-center justify-between">
                 <span className="text-sm font-semibold text-slate-600">{locale === "si" ? "මුළු එකතුව" : locale === "ta" ? "மொத்தம்" : "Total"}</span>
                 <span className="font-mono text-xl font-extrabold text-slate-950">{formatLkr(netTotal)}</span>
               </div>
@@ -4056,13 +3969,11 @@ export function AtomicRetailSalesPageV2() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    setMobileCartOpen(false);
-                    window.setTimeout(() => document.getElementById("grocery-checkout")?.scrollIntoView({ behavior: "smooth", block: "start" }), 80);
-                  }}
-                  className="inline-flex min-h-12 items-center justify-center rounded-xl bg-slate-950 px-3 text-sm font-extrabold text-white hover:bg-slate-800"
+                  disabled={!canWrite || saving || identityBlocked || netTotal <= 0}
+                  onClick={() => { setMobileCartOpen(false); void handleSale(); }}
+                  className="inline-flex min-h-12 items-center justify-center rounded-xl bg-teal-700 px-3 text-sm font-extrabold text-white hover:bg-teal-800 disabled:opacity-45"
                 >
-                  {locale === "si" ? "බිල්පත බලන්න" : locale === "ta" ? "பில்லைப் பார்க்க" : "Review bill"}
+                  {saving ? t("common.saving") : groceryPos && testMode ? (editingTestBillId ? testCopy.update : testCopy.save) : groceryPos ? grocery("completed") : t("sales.complete")}
                 </button>
               </div>
             </div>
