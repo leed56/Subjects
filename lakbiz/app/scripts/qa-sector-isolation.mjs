@@ -29,6 +29,7 @@ try {
       // Keep these network assertions outside the PWA cache and its first-install
       // controller reload. Service-worker/offline journeys are a separate gate.
       const context = await browser.newContext({ viewport: { width, height: 900 }, serviceWorkers: "block" });
+      await context.addCookies([{ name: "lakbiz-demo-mode", value: "1", url: new URL(base).origin }]);
       await context.addInitScript(({ sector, locale }) => {
         localStorage.setItem("lakbiz-org-demo", JSON.stringify({ id: null, name: `${sector} QA demo`, sector, role: "owner", isAuthenticated: false }));
         localStorage.setItem("lakbiz-subscription-demo", JSON.stringify({ planId: "pro", status: "active", billingCycle: "monthly", trialEndsAt: null, currentPeriodEnd: null, addons: [], isDemo: true }));
@@ -60,9 +61,9 @@ try {
           acControls: document.querySelector('[data-ui="ac-service-notification-settings"]') !== null,
           legacyMessage: document.body.textContent.includes("LEGACY AC PRIVATE MESSAGE"),
           acText: /AC service|AC job|Technician phone|Send due reminders now|from Jobs|on Jobs/.test(document.querySelector("main")?.textContent ?? ""),
-          serviceNav: document.querySelector('a[href="/jobs"]') !== null,
-          jobNavLabel: document.querySelector('aside a[href="/jobs"]')?.textContent?.trim() ?? "",
-          vehicleNav: document.querySelector('a[href="/vehicles"]') !== null,
+          serviceNav: document.querySelector('a[href$="/jobs"]') !== null,
+          jobNavLabel: document.querySelector('aside a[href$="/jobs"]')?.textContent?.trim() ?? "",
+          vehicleNav: document.querySelector('a[href$="/vehicles"]') !== null,
           clippedSettingsTabs: Array.from(document.querySelectorAll('nav[aria-label="Settings"] a')).some((link) => {
             const rect = link.getBoundingClientRect();
             return rect.left < 0 || rect.right > innerWidth || link.scrollWidth > link.clientWidth + 2;
