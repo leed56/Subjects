@@ -78,12 +78,40 @@ function isRoleGuardedPath(pathname: string): boolean {
 }
 
 function clearDemoModeCookie(response: NextResponse, request: NextRequest): void {
-  response.cookies.set(DEMO_MODE_COOKIE, "", {
-    path: "/",
-    sameSite: "lax",
-    secure: request.nextUrl.protocol === "https:",
-    maxAge: 0,
-  });
+  const secure = request.nextUrl.protocol === "https:";
+  for (const path of ["/", "/lakbiz"]) {
+    response.cookies.set(DEMO_MODE_COOKIE, "", {
+      path,
+      sameSite: "lax",
+      secure,
+      maxAge: 0,
+      expires: new Date(0),
+    });
+  }
+}
+
+function isConcurrentRefreshRaceError(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const candidate = error as { code?: unknown; message?: unknown };
+  const code = typeof candidate.code === "string" ? candidate.code.toLowerCase() : "";
+  const msg = typeof candidate.message === "string" ? candidate.message.toLowerCase() : "";
+  return (
+    code === "refresh_token_already_used" ||
+    msg.includes("already used") ||
+    msg.includes("already_used")
+  );
+}
+
+function isClientRscNavigation(request: NextRequest): boolean {
+  return (
+    request.headers.get("rsc") === "1" ||
+    request.headers.get("next-router-prefetch") === "1" ||
+    request.headers.get("purpose") === "prefetch"
+  );
+}
+
+function hasSupabaseSessionCookies(request: NextRequest): boolean {
+  return request.cookies.getAll().some((cookie) => isSupabaseAuthCookie(cookie.name) && Boolean(cookie.value));
 }
 
 async function fetchOrgRole(
@@ -103,6 +131,19 @@ export async function updateSession(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
   const demoModeEnabled =
     request.cookies.get(DEMO_MODE_COOKIE)?.value === "1";
+  const hasAuthCookie = hasSupabaseSessionCookies(request);
+
+  // Fast path for client-side Next.js App Router tab switches & prefetches:
+  // Avoids two sequential Supabase cloud roundtrips (getUser + org_members) on
+  // every sidebar click AND prevents parallel prefetch requests from racing a
+  // refresh-token rotation and wiping out a valid session. Full document loads
+  // still run complete server-side auth + role checks below, and every data
+  // query remains protected by Supabase RLS + client ShopRouteGuard.
+  if (isClientRscNavigation(request) && hasAuthCookie && !pathname.startsWith("/admin")) {
+    if (demoModeEnabled) clearDemoModeCookie(supabaseResponse, request);
+    return supabaseResponse;
+  }
+
   let userId: string | null = null;
 
   if (
@@ -137,7 +178,7 @@ export async function updateSession(request: NextRequest) {
       } = await supabase.auth.getUser();
 
       if (error) {
-        if (isStaleSupabaseRefreshError(error)) {
+        if (isStaleSupabaseRefreshError(error) && !isConcurrentRefreshRaceError(error)) {
           clearStaleSupabaseSessionCookies(supabaseResponse, request);
         }
       } else {
@@ -161,7 +202,7 @@ export async function updateSession(request: NextRequest) {
         }
       }
     } catch (error) {
-      if (isStaleSupabaseRefreshError(error)) {
+      if (isStaleSupabaseRefreshError(error) && !isConcurrentRefreshRaceError(error)) {
         clearStaleSupabaseSessionCookies(supabaseResponse, request);
       }
       // Protected routes fail closed; demo access remains an explicit choice.

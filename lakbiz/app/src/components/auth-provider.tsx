@@ -68,9 +68,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (u) {
         clearDemoSessionArtifacts();
         setUser((prev) => (prev?.id === u.id ? prev : u));
-      } else if (error && !isDefinitiveAuthRejection(error) && sessionUser) {
-        // Transient network / offline error: keep the verified local session
-        // user instead of dropping a signed-in shop into an unauthenticated state.
+      } else if (sessionUser && (!error || !isDefinitiveAuthRejection(error))) {
+        // Transient network / offline error or concurrent refresh race: keep the
+        // verified local session user instead of dropping a signed-in shop.
+        clearDemoSessionArtifacts();
         setUser((prev) => (prev?.id === sessionUser?.id ? prev : sessionUser));
       } else {
         setUser(null);

@@ -1,16 +1,16 @@
 /* Only public assets are cached. Tenant HTML and API responses remain network-only. */
-const VERSION = 'lakbiz-pos-v9';
+const VERSION = 'lakbiz-pos-v10';
 const STATIC = VERSION + '-static';
 const BASE = self.location.pathname.replace(/\/sw\.js$/, '');
 const OFFLINE = BASE + '/pos-offline.html';
 const ASSETS = [OFFLINE, BASE + '/pos-offline.css', BASE + '/pos-offline.js',
-  BASE + '/pos-offline-db.js', BASE + '/manifest.webmanifest', BASE + '/icon', BASE + '/apple-icon'];
+  BASE + '/pos-offline-db.js', BASE + '/manifest.webmanifest', BASE + '/icon-192', BASE + '/icon', BASE + '/apple-icon'];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(STATIC).then(cache => cache.addAll(ASSETS)).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', event => {
   event.waitUntil(caches.keys().then(keys => Promise.all(keys
-    .filter(key => key === 'lakbiz-v7-static' || key === 'lakbiz-v7-pages' || key === 'lakbiz-pos-v8-static')
+    .filter(key => key === 'lakbiz-v7-static' || key === 'lakbiz-v7-pages' || key === 'lakbiz-pos-v8-static' || key === 'lakbiz-pos-v9-static')
     .map(key => caches.delete(key)))).then(() => self.clients.claim()));
 });
 self.addEventListener('message', event => {

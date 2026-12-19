@@ -80,7 +80,11 @@ export default function ReportsPage() {
   const canExport = can("export");
 
   // Job-linked expenses are cloud-only, same pattern as job-costing/dashboard.
-  const [jobLinkedExpenseTotals, setJobLinkedExpenseTotals] = useState<Map<string, JobLinkedExpense[]> | null>(null);
+  // Initialize to an empty Map so switching to /reports renders immediately
+  // from already-loaded localData while expenses hydrate in the background.
+  const [jobLinkedExpenseTotals, setJobLinkedExpenseTotals] = useState<Map<string, JobLinkedExpense[]>>(
+    () => new Map(),
+  );
   useEffect(() => {
     if (!showAcJobs || !canSeeFinancials || !org.isAuthenticated || !org.id) {
       setJobLinkedExpenseTotals(new Map());
@@ -105,7 +109,9 @@ export default function ReportsPage() {
 
   // Issued credit notes are the accounting boundary for returns. Physical
   // return intake alone must not reduce revenue/profit in this report.
-  const [returnAdjustments, setReturnAdjustments] = useState<ReturnAccountingAdjustment[] | null>(null);
+  // Initialize to [] so switching to /reports is instant while credit notes
+  // load in the background.
+  const [returnAdjustments, setReturnAdjustments] = useState<ReturnAccountingAdjustment[]>([]);
   const [returnAccountingError, setReturnAccountingError] = useState<string | null>(null);
   const [categoryHistory, setCategoryHistory] = useState<{
     organizationId: string; changes: CategoryChange[]; unavailable: boolean;
@@ -131,7 +137,6 @@ export default function ReportsPage() {
       return;
     }
     let cancelled = false;
-    setReturnAdjustments(null);
     setReturnAccountingError(null);
     void fetchOrgReturnAccountingAdjustments(org.id, true).then((result) => {
       if (cancelled) return;
@@ -153,7 +158,7 @@ export default function ReportsPage() {
     };
   }, [canSeeFinancials, org.isAuthenticated, org.id]);
 
-  if (!subscriptionReady || (!org.isAuthenticated && !subscription.isDemo) || !localReady || !localData || !jobLinkedExpenseTotals || returnAdjustments == null) {
+  if (!subscriptionReady || (!org.isAuthenticated && !subscription.isDemo) || !localReady || !localData) {
     return (
       <AppShell>
         <ProMain>

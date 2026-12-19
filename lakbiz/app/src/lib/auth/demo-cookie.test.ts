@@ -1,12 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { hasExplicitDemoCookie, isDefinitiveAuthRejection } from "./demo-cookie";
+import {
+  hasExplicitDemoCookie,
+  hasSupabaseAuthCookie,
+  isDefinitiveAuthRejection,
+} from "./demo-cookie";
 
 describe("demo-cookie guards", () => {
-  it("only enables demo mode when lakbiz-demo-mode=1 cookie is explicitly set", () => {
+  it("only enables demo mode when lakbiz-demo-mode=1 cookie is explicitly set and no Supabase auth cookie exists", () => {
     expect(hasExplicitDemoCookie("")).toBe(false);
     expect(hasExplicitDemoCookie("sb-xyz-auth-token=abc")).toBe(false);
     expect(hasExplicitDemoCookie("lakbiz-demo-mode=0")).toBe(false);
     expect(hasExplicitDemoCookie("foo=1; lakbiz-demo-mode=1; bar=2")).toBe(true);
+    expect(hasExplicitDemoCookie("lakbiz-demo-mode=1; sb-xyz-auth-token.0=abc")).toBe(false);
+    expect(hasSupabaseAuthCookie("sb-xyz-auth-token.0=abc")).toBe(true);
+    expect(hasSupabaseAuthCookie("lakbiz-demo-mode=1")).toBe(false);
   });
 
   it("treats transient fetch errors as non-definitive so offline users stay signed in", () => {

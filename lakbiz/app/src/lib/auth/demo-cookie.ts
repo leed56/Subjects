@@ -3,14 +3,14 @@ import { isStaleSupabaseRefreshError } from "@/lib/supabase/session-error";
 export const DEMO_MODE_COOKIE = "lakbiz-demo-mode";
 export const DEMO_ORG_KEY = "lakbiz-org-demo";
 export const DEMO_SUBSCRIPTION_KEY = "lakbiz-subscription-demo";
+const SUPABASE_AUTH_COOKIE_PATTERN = /^sb-.+-auth-token(?:\.\d+)?=/i;
 
 /**
- * Demo mode is ONLY allowed when the user explicitly opted in via "Try demo"
- * (which sets `lakbiz-demo-mode=1`). A signed-in shop whose session fails to
- * refresh or hits a transient network error must NEVER silently flip into
- * Demo Shop.
+ * Returns true if the browser currently holds a Supabase auth session cookie.
+ * When a real Supabase session cookie is present, LakBiz must NEVER fall back
+ * into Demo Shop.
  */
-export function hasExplicitDemoCookie(cookieString?: string): boolean {
+export function hasSupabaseAuthCookie(cookieString?: string): boolean {
   const source =
     cookieString !== undefined
       ? cookieString
@@ -20,20 +20,41 @@ export function hasExplicitDemoCookie(cookieString?: string): boolean {
   if (!source) return false;
   return source
     .split(";")
+    .some((part) => SUPABASE_AUTH_COOKIE_PATTERN.test(part.trim()));
+}
+
+/**
+ * Demo mode is ONLY allowed when the user explicitly opted in via "Try demo"
+ * (which sets `lakbiz-demo-mode=1`) AND no real Supabase auth cookie is present.
+ * A signed-in shop whose session fails to refresh or hits a transient network
+ * error must NEVER silently flip into Demo Shop.
+ */
+export function hasExplicitDemoCookie(cookieString?: string): boolean {
+  const source =
+    cookieString !== undefined
+      ? cookieString
+      : typeof document !== "undefined"
+        ? document.cookie
+        : "";
+  if (!source) return false;
+  if (hasSupabaseAuthCookie(source)) return false;
+  return source
+    .split(";")
     .some((part) => part.trim() === `${DEMO_MODE_COOKIE}=1`);
 }
 
 /**
- * Clears any leftover demo cookie and localStorage demo state as soon as a real
- * authenticated user signs in or restores a valid session.
+ * Clears any leftover demo cookie (across both `/` and `/lakbiz` paths) and
+ * localStorage demo state as soon as a real authenticated user signs in or
+ * restores a valid session.
  */
 export function clearDemoSessionArtifacts(): void {
   if (typeof document !== "undefined") {
-    const secure =
-      typeof window !== "undefined" && window.location.protocol === "https:"
-        ? "; Secure"
-        : "";
-    document.cookie = `${DEMO_MODE_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax${secure}`;
+    const expired = "Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax";
+    for (const path of ["/", "/lakbiz", "/lakbiz/"]) {
+      document.cookie = `${DEMO_MODE_COOKIE}=; Path=${path}; ${expired}`;
+      document.cookie = `${DEMO_MODE_COOKIE}=; Path=${path}; ${expired}; Secure`;
+    }
   }
   if (typeof window !== "undefined") {
     try {

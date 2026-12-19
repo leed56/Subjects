@@ -199,15 +199,27 @@ export function SubscriptionProvider({
       .then((loaded) => {
         if (cancelled) return;
         if (!loaded) {
-          setSubscription(unavailableSubscription);
-          setOrg({ id: null, name: "Workspace unavailable", sector: "grocery", isAuthenticated: true, role: "cashier" });
+          setOrg((prev) =>
+            prev.isAuthenticated && prev.id
+              ? prev
+              : { id: null, name: "Workspace unavailable", sector: "grocery", isAuthenticated: true, role: "cashier" },
+          );
+          setSubscription((prev) =>
+            !prev.isDemo && prev.status !== "read_only" ? prev : unavailableSubscription,
+          );
         }
         setReady(true);
       })
       .catch(() => {
         if (cancelled) return;
-        setSubscription(unavailableSubscription);
-        setOrg({ id: null, name: "Workspace unavailable", sector: "grocery", isAuthenticated: true, role: "cashier" });
+        setOrg((prev) =>
+          prev.isAuthenticated && prev.id
+            ? prev
+            : { id: null, name: "Workspace unavailable", sector: "grocery", isAuthenticated: true, role: "cashier" },
+        );
+        setSubscription((prev) =>
+          !prev.isDemo && prev.status !== "read_only" ? prev : unavailableSubscription,
+        );
         setReady(true);
       });
 

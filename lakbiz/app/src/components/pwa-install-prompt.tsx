@@ -28,6 +28,46 @@ if (typeof window !== "undefined") {
   });
 }
 
+export function usePwaInstall() {
+  const [deferred, setDeferred] = useState<BeforeInstallPromptEvent | null>(
+    () => capturedDeferredPrompt,
+  );
+  const [standalone, setStandalone] = useState(true);
+  const [iosSafari, setIosSafari] = useState(false);
+
+  useEffect(() => {
+    setStandalone(isPwaStandalone());
+    setIosSafari(isIosSafari());
+    const sync = (ev: BeforeInstallPromptEvent | null) => setDeferred(ev);
+    promptListeners.add(sync);
+    if (capturedDeferredPrompt) setDeferred(capturedDeferredPrompt);
+    return () => {
+      promptListeners.delete(sync);
+    };
+  }, []);
+
+  const promptInstall = useCallback(async (): Promise<"accepted" | "dismissed" | "unavailable"> => {
+    const promptEvent = deferred ?? capturedDeferredPrompt;
+    if (!promptEvent) return "unavailable";
+    await promptEvent.prompt();
+    const choice = await promptEvent.userChoice;
+    capturedDeferredPrompt = null;
+    setDeferred(null);
+    if (choice.outcome === "accepted") {
+      setStandalone(true);
+      dismissPwaInstallPrompt();
+    }
+    return choice.outcome;
+  }, [deferred]);
+
+  return {
+    canInstallPrompt: Boolean(deferred),
+    isStandalone: standalone,
+    isIosSafari: iosSafari,
+    promptInstall,
+  };
+}
+
 export function PwaInstallPrompt() {
   const { t, locale } = useLocale();
   const { org, isPlatformAdmin } = useSubscription();

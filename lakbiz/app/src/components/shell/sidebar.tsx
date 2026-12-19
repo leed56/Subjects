@@ -14,6 +14,7 @@ import type { NavItem } from "@/lib/nav-sections";
 import { useCriticalAlertCount } from "@/lib/dashboard/use-critical-alert-count";
 import { GlobalSearch } from "@/components/shell/global-search";
 import { WorkspaceProfileMenu } from "@/components/shell/workspace-profile-menu";
+import { usePwaInstall } from "@/components/pwa-install-prompt";
 
 function navLabel(item: NavItem, locale: "si" | "en" | "ta", t: (key: string) => string): string {
   if (locale === "si" && item.labelSi) return item.labelSi;
@@ -58,6 +59,8 @@ export function Sidebar() {
   };
   const { locale, setLocale, t } = useLocale();
   const { isPlatformAdmin, org } = useSubscription();
+  const { canInstallPrompt, isStandalone, isIosSafari, promptInstall } = usePwaInstall();
+  const [installTip, setInstallTip] = useState(false);
   const { sections, managementItems } = useShopNav();
   const criticalAlertCount = useCriticalAlertCount();
   const allItems = [...sections.flatMap((section) => section.items), ...managementItems];
@@ -160,6 +163,47 @@ export function Sidebar() {
       )}
 
       <div className={collapsed ? "shrink-0 border-t border-white/[0.06] p-2 [&>div>button]:justify-center [&>div>button]:px-0 [&>div>button>span:nth-child(2)]:hidden [&>div>button>svg]:hidden [&>div>section]:right-auto [&>div>section]:w-64" : "shrink-0 border-t border-white/[0.06] p-2.5"}>
+        {!isStandalone && !isPlatformAdmin && (
+          <div className="mb-1.5">
+            <button
+              type="button"
+              onClick={async () => {
+                if (canInstallPrompt) {
+                  setInstallTip(false);
+                  await promptInstall();
+                } else {
+                  setInstallTip((prev) => !prev);
+                }
+              }}
+              title={locale === "si" ? "ඇප් එක ස්ථාපනය කරන්න (Offline)" : locale === "ta" ? "ஆப்பை நிறுவவும் (Offline)" : "Install App (Offline)"}
+              className="flex min-h-9 w-full items-center justify-center gap-2 rounded-lg border border-teal-400/25 bg-teal-500/15 px-2 py-1.5 text-xs font-semibold text-teal-100 transition hover:bg-teal-500/25"
+            >
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4 shrink-0">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+              </svg>
+              {!collapsed && (
+                <span className="truncate">
+                  {locale === "si"
+                    ? "ඇප් එක ස්ථාපනය කරන්න"
+                    : locale === "ta"
+                      ? "ஆப்பை நிறுவவும்"
+                      : "Install App (Offline)"}
+                </span>
+              )}
+            </button>
+            {installTip && !collapsed && (
+              <p className="mt-1 rounded-lg bg-slate-900/90 px-2.5 py-1.5 text-[11px] leading-snug text-slate-300 ring-1 ring-white/10">
+                {isIosSafari
+                  ? t("pwa.ios_hint")
+                  : locale === "si"
+                    ? "Chrome/Edge හි Address Bar දකුණු කෙළවරේ Install අයිකනය (හෝ ⋮ → Install app) ක්ලික් කරන්න."
+                    : locale === "ta"
+                      ? "Chrome/Edge முகவரிப் பட்டியில் உள்ள Install ஐகானை (அல்லது ⋮ → Install app) கிளிக் செய்யவும்."
+                      : "Click the Install icon in the Chrome/Edge address bar (or menu ⋮ → Install app)."}
+              </p>
+            )}
+          </div>
+        )}
         <WorkspaceProfileMenu />
         {/* Desktop had no language control at all before this — only the
             mobile top bar could switch locale. Cycles si → en → ta → si. */}
