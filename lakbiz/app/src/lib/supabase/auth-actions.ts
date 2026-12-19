@@ -1,5 +1,6 @@
 "use client";
 
+import { withBasePath } from "@/lib/base-path";
 import { createBrowserClient } from "./client";
 import { parseSectorId } from "@/lib/sectors";
 import { parseOrgRole } from "@/lib/org-role/permissions";
@@ -87,7 +88,7 @@ export async function resendConfirmationEmail(email: string) {
 
   const redirectTo =
     typeof window !== "undefined"
-      ? `${window.location.origin}/login`
+      ? `${window.location.origin}${withBasePath("/login")}`
       : undefined;
 
   const { error } = await supabase.auth.resend({

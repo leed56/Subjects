@@ -10,6 +10,11 @@ import {
 } from "react";
 import { useAuth } from "@/components/auth-provider";
 import {
+  DEMO_ORG_KEY,
+  DEMO_SUBSCRIPTION_KEY,
+  hasExplicitDemoCookie,
+} from "@/lib/auth/demo-cookie";
+import {
   fetchUserOrg,
   isPlatformAdminClient,
 } from "@/lib/supabase/auth-actions";
@@ -33,9 +38,6 @@ import type {
   SubscriptionContextValue,
   SubscriptionState,
 } from "./types";
-
-const DEMO_SUBSCRIPTION_KEY = "lakbiz-subscription-demo";
-const DEMO_ORG_KEY = "lakbiz-org-demo";
 
 const SubscriptionContext = createContext<SubscriptionContextValue | null>(
   null,
@@ -99,16 +101,13 @@ export function SubscriptionProvider({
   const { user, loading: authLoading } = useAuth();
   const [ready, setReady] = useState(false);
   const [clock, setClock] = useState(() => Date.now());
-  const [subscription, setSubscription] = useState<SubscriptionState>(() => ({
-    ...defaultTrialSubscription(),
-    isDemo: true,
-  }));
+  const [subscription, setSubscription] = useState<SubscriptionState>(unavailableSubscription);
   const [org, setOrg] = useState<OrganizationState>({
     id: null,
-    name: "Demo Shop",
+    name: "",
     sector: "grocery",
     isAuthenticated: false,
-    role: "owner",
+    role: "cashier",
   });
   const [isPlatformAdmin, setIsPlatformAdmin] = useState(false);
 
@@ -181,8 +180,15 @@ export function SubscriptionProvider({
     setReady(false);
     if (!user) {
       setIsPlatformAdmin(false);
-      setSubscription(loadDemoSubscription());
-      setOrg(loadDemoOrg());
+      if (hasExplicitDemoCookie()) {
+        setSubscription(loadDemoSubscription());
+        setOrg(loadDemoOrg());
+      } else {
+        // Never silently switch an unauthenticated or session-expired browser into
+        // Demo Shop unless the user explicitly opted into demo mode.
+        setSubscription(unavailableSubscription);
+        setOrg({ id: null, name: "", sector: "grocery", isAuthenticated: false, role: "cashier" });
+      }
       setReady(true);
       return () => {
         cancelled = true;
@@ -226,9 +232,9 @@ export function SubscriptionProvider({
   }, [subscription, ready]);
 
   useEffect(() => {
-    if (!ready || org.isAuthenticated) return;
+    if (!ready || org.isAuthenticated || !subscription.isDemo) return;
     localStorage.setItem(DEMO_ORG_KEY, JSON.stringify(org));
-  }, [org, ready]);
+  }, [org, ready, subscription.isDemo]);
 
   const setDemoPlan = useCallback((planId: PlanId) => {
     setSubscription((prev) => ({ ...prev, planId }));

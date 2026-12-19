@@ -10,6 +10,10 @@ import {
 import type { User } from "@supabase/supabase-js";
 import type { SectorId } from "@/lib/types";
 import { clearSnapshot, clearSnapshotForOtherUser } from "../../public/pos-offline-db.js";
+import {
+  clearDemoSessionArtifacts,
+  isDefinitiveAuthRejection,
+} from "@/lib/auth/demo-cookie";
 import { createBrowserClient } from "@/lib/supabase/client";
 import {
   signInWithEmail,
@@ -45,14 +49,38 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setLoading(false);
       return;
     }
+    let sessionUser: User | null = null;
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      sessionUser = sessionData.session?.user ?? null;
+      if (sessionUser) {
+        clearDemoSessionArtifacts();
+        setUser((prev) => (prev?.id === sessionUser?.id ? prev : sessionUser));
+      }
+    } catch {
+      /* ignore local session read failure */
+    }
     try {
       const {
         data: { user: u },
+        error,
       } = await supabase.auth.getUser();
-      setUser(u);
-    } catch {
-      // Network/CORS blocks to Supabase should not break local demo mode.
-      setUser(null);
+      if (u) {
+        clearDemoSessionArtifacts();
+        setUser((prev) => (prev?.id === u.id ? prev : u));
+      } else if (error && !isDefinitiveAuthRejection(error) && sessionUser) {
+        // Transient network / offline error: keep the verified local session
+        // user instead of dropping a signed-in shop into an unauthenticated state.
+        setUser((prev) => (prev?.id === sessionUser?.id ? prev : sessionUser));
+      } else {
+        setUser(null);
+      }
+    } catch (err) {
+      if (!isDefinitiveAuthRejection(err) && sessionUser) {
+        setUser((prev) => (prev?.id === sessionUser?.id ? prev : sessionUser));
+      } else {
+        setUser(null);
+      }
     } finally {
       setLoading(false);
     }
@@ -85,7 +113,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // effects downstream don't re-fire on a routine token refresh.
       const nextUser = session?.user ?? null;
       if (_event === "SIGNED_OUT") void clearSnapshot().catch(() => {});
-      else if (nextUser) void clearSnapshotForOtherUser(nextUser.id).catch(() => {});
+      else if (nextUser) {
+        clearDemoSessionArtifacts();
+        void clearSnapshotForOtherUser(nextUser.id).catch(() => {});
+      }
       setUser((prev) => (prev?.id === nextUser?.id ? prev : nextUser));
       setLoading(false);
     });
@@ -95,6 +126,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signIn = async (email: string, password: string) => {
     const data = await signInWithEmail(email, password);
+    if (data.user) clearDemoSessionArtifacts();
     setUser(data.user ?? null);
     setLoading(false);
   };
