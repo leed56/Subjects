@@ -55,7 +55,7 @@ export const MESSAGE_TEMPLATES: MessageTemplate[] = [
     labelSi: "ඉන්වොයිසිය",
     category: "jobs",
     en: `Hi {{customerName}}, your invoice from *{{shopName}}*.\n\nJob: {{jobNo}}\nTotal: *{{quotedAmount}}*\nDeposit: {{depositAmount}}\nBalance: *{{balance}}*\n\n{{shopPhone}}\nThank you!`,
-    si: `ආයුබෝවන් {{customerName}}, *{{shopName}}* ඉන්වොයිසිය.\n\nවැඩ අංකය: {{jobNo}}\nමුළු මුදල: *{{quotedAmount}}*\nඅත්තිකාරම්: {{depositAmount}}\nඉතිරි මුදල: *{{balance}}*\n\n{{shopPhone}}\nස්තූතියි!`,
+    si: `ආයුබෝවන් {{customerName}}, *{{shopName}}* ඉන්වොයිසිය.\n\nවැඩ අංකය: {{jobNo}}\nමුළු මුදල: *{{quotedAmount}}*\nDeposit: {{depositAmount}}\nඉතිරි මුදල: *{{balance}}*\n\n{{shopPhone}}\nස්තූතියි!`,
   },
   {
     id: "job_quote",
@@ -64,16 +64,16 @@ export const MESSAGE_TEMPLATES: MessageTemplate[] = [
     labelSi: "AC ඇස්තමේන්තුව",
     category: "jobs",
     en: `Hi {{customerName}}, your AC quote from *{{shopName}}*.\n\nJob: {{jobNo}}\n{{description}}\nQuoted: *{{quotedAmount}}*\nDeposit: {{depositAmount}}\nSite: {{address}}\n\nReply or call {{shopPhone}} to confirm.`,
-    si: `ආයුබෝවන් {{customerName}}, *{{shopName}}* AC ඇස්තමේන්තුව.\n\nවැඩ අංකය: {{jobNo}}\n{{description}}\nමුදල: *{{quotedAmount}}*\nඅත්තිකාරම්: {{depositAmount}}\nලිපිනය: {{address}}\n\n{{shopPhone}}`,
+    si: `ආයුබෝවන් {{customerName}}, *{{shopName}}* AC ඇස්තමේන්තුව.\n\nවැඩ අංකය: {{jobNo}}\n{{description}}\nමුදල: *{{quotedAmount}}*\nDeposit: {{depositAmount}}\nලිපිනය: {{address}}\n\n{{shopPhone}}`,
   },
   {
     id: "job_deposit",
     icon: "💰",
     labelEn: "Deposit received",
-    labelSi: "අත්තිකාරම් ලැබුණා",
+    labelSi: "Deposit ලැබුණා",
     category: "jobs",
     en: `Hi {{customerName}}, deposit received for AC job *{{jobNo}}* at *{{shopName}}*.\n\nBalance due: *{{balance}}*\nWe will confirm your install date shortly.\n{{shopPhone}}`,
-    si: `ආයුබෝවන් {{customerName}}, *{{shopName}}* AC වැඩය *{{jobNo}}* සඳහා අත්තිකාරම් මුදල ලැබුණා.\n\nඉතිරි මුදල: *{{balance}}*\nසවිකිරීමේ දිනය ඉක්මනින් දන්වන්නෙමු.\n{{shopPhone}}`,
+    si: `ආයුබෝවන් {{customerName}}, *{{shopName}}* AC වැඩය *{{jobNo}}* සඳහා Deposit මුදල ලැබුණා.\n\nඉතිරි මුදල: *{{balance}}*\nසවිකිරීමේ දිනය ඉක්මනින් දන්වන්නෙමු.\n{{shopPhone}}`,
   },
   {
     id: "job_scheduled",
