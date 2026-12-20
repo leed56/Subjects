@@ -73,7 +73,10 @@ export function MessageSendButton({
         <button
           type="button"
           disabled={disabled}
-          onClick={() => setOpen(true)}
+          onClick={(e) => {
+            e.stopPropagation();
+            setOpen(true);
+          }}
           className={`${baseClass} disabled:opacity-40`}
           title={label ?? t("msg.send_message")}
           aria-label={variant === "icon" ? (label ?? t("msg.send_message")) : undefined}

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { useLocale } from "@/lib/i18n/locale-provider";
 import { useSubscription } from "@/lib/subscription/subscription-provider";
 import {
@@ -73,7 +74,7 @@ export function MessageComposer({
   contextId,
 }: MessageComposerProps) {
   const { t } = useLocale();
-  const { can, refreshOrg, org } = useSubscription();
+  const { can, org } = useSubscription();
   const canApiSms = can("bulk_messaging");
   // WhatsApp API sending is a rollout pilot, not yet every sector (see
   // wasender-sectors.ts for why — one connected number, shared by whichever
@@ -125,7 +126,6 @@ export function MessageComposer({
   // different record, unlike `context` itself.
   useEffect(() => {
     if (!open) return;
-    void refreshOrg();
     const requestedTemplate = defaultTemplate ?? defaultTemplateForContext(context);
     setTemplateId(sectorAllowsMessage(org.sector, context.type, requestedTemplate) ? requestedTemplate : "custom");
     setChannel(
@@ -139,7 +139,7 @@ export function MessageComposer({
     setEditablePhone(phone ?? "");
     setFeedback(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, contextId, defaultTemplate, settings.defaultChannel, settings.preferredLanguage, canApiSms, canApiWhatsApp, refreshOrg, org.sector]);
+  }, [open, contextId, defaultTemplate, settings.defaultChannel, settings.preferredLanguage, canApiSms, canApiWhatsApp, org.sector]);
 
   // Same unstable-`context`-reference issue as the effect above, and
   // arguably worse here: without this, a manually edited message body
@@ -197,13 +197,20 @@ export function MessageComposer({
     }
   };
 
-  return (
-    <div className="fixed inset-0 z-[60] flex items-end justify-center sm:items-center sm:p-4">
+  const modal = (
+    <div
+      className="fixed inset-0 z-[90] flex items-end justify-center sm:items-center sm:p-4"
+      onClick={(e) => e.stopPropagation()}
+      onPointerDown={(e) => e.stopPropagation()}
+    >
       <button
         type="button"
         aria-label="Close"
         className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm"
-        onClick={onClose}
+        onClick={(e) => {
+          e.stopPropagation();
+          onClose();
+        }}
       />
       <div className="relative flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl sm:rounded-3xl">
         <div className="border-b border-slate-100 bg-gradient-to-r from-teal-600 to-cyan-600 px-5 py-4 text-white">
@@ -382,4 +389,7 @@ export function MessageComposer({
       </div>
     </div>
   );
+
+  if (typeof document === "undefined") return modal;
+  return createPortal(modal, document.body);
 }

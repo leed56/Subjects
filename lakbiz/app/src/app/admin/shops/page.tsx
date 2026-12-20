@@ -149,9 +149,9 @@ export default function AdminShopsPage() {
         <p className="mt-8 text-slate-400">{t("common.loading")}</p>
       ) : (
         <div className="mt-8 overflow-x-auto rounded-2xl border border-slate-800">
-          <table className="min-w-full text-left text-sm">
+          <table className="min-w-[880px] w-full text-left text-sm">
             <thead className="bg-slate-900 text-slate-400">
-              <tr>
+              <tr className="whitespace-nowrap">
                 <th className="px-4 py-3">{t("admin.shop_col")}</th>
                 <th className="px-4 py-3">{t("admin.template_col")}</th>
                 <th className="px-4 py-3">{t("admin.owner_login_col")}</th>
@@ -174,17 +174,17 @@ export default function AdminShopsPage() {
                       expiringSoon ? "bg-amber-950/20" : ""
                     }`}
                   >
-                    <td className="px-4 py-3">
+                    <td className="whitespace-nowrap px-4 py-3">
                       <p className="font-medium text-white">{shop.name}</p>
                       <p className="text-xs text-slate-500">{shop.phone ?? t("admin.trial_none")}</p>
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="whitespace-nowrap px-4 py-3">
                       <span className="mr-1.5 inline-flex align-text-bottom">
                         {sector ? <SectorIcon sectorId={sector.id} className="h-4 w-4" /> : <ShopIcon className="h-4 w-4" />}
                       </span>
                       {adminSectorLabel(locale, shop.sector)}
                     </td>
-                    <td className="px-4 py-3 text-slate-300">
+                    <td className="whitespace-nowrap px-4 py-3 text-slate-300">
                       {shop.ownerEmail ?? t("admin.trial_none")}
                     </td>
                     <td className="px-4 py-3 text-slate-300">
@@ -212,7 +212,7 @@ export default function AdminShopsPage() {
                         <option value="annual">{t("sub.annual")}</option>
                       </select>
                     </td>
-                    <td className="px-4 py-3 text-slate-300">
+                    <td className="whitespace-nowrap px-4 py-3 text-slate-300">
                       {adminStatusLabel(t, shop.status)}
                       {expiringSoon && daysLeft != null && (
                         <span className="ml-2 rounded-full bg-amber-900/80 px-2 py-0.5 text-[10px] font-bold uppercase text-amber-100">

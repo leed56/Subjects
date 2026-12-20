@@ -105,7 +105,11 @@ export function MobileNav() {
     );
   };
 
-  const bottomItems = ["/dashboard", "/sales", "/stock", "/jobs", "/schedule", "/vehicles"]
+  const bottomPriority =
+    org.sector === "ac_hvac"
+      ? ["/dashboard", "/jobs", "/schedule", "/sales", "/stock"]
+      : ["/dashboard", "/sales", "/stock", "/jobs", "/schedule", "/vehicles"];
+  const bottomItems = bottomPriority
     .map((href) => allItems.find((item) => item.href === href))
     .filter((item): item is NavItem => Boolean(item))
     .slice(0, 3);
