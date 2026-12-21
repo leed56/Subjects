@@ -103,7 +103,12 @@ function isConcurrentRefreshRaceError(error: unknown): boolean {
 }
 
 function isClientRscNavigation(request: NextRequest): boolean {
+  const fetchMode = request.headers.get("sec-fetch-mode");
+  const fetchDest = request.headers.get("sec-fetch-dest");
   return (
+    (fetchMode === "cors" && fetchDest === "empty") ||
+    request.nextUrl.searchParams.has("_rsc") ||
+    Boolean(request.headers.get("next-router-state-tree")) ||
     request.headers.get("rsc") === "1" ||
     request.headers.get("next-router-prefetch") === "1" ||
     request.headers.get("purpose") === "prefetch"
