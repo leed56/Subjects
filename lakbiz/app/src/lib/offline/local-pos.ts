@@ -30,13 +30,17 @@ export async function verifyLocalPosAccess(userId: string, orgId: string) {
   });
   if (status !== "active" && status !== "trialing") return null;
   const end = status === "trialing" ? sub.trialEndsAt : sub.currentPeriodEnd;
-  return { shopName: verified.org.name, expiresAt: Math.min(Date.now() + MAX_OFFLINE_MS, end ? Date.parse(end) : Infinity) };
+  return {
+    shopName: verified.org.name,
+    shopPhone: verified.org.phone,
+    expiresAt: Math.min(Date.now() + MAX_OFFLINE_MS, end ? Date.parse(end) : Infinity),
+  };
 }
 
 type ProfileRow = { product_id: string; tracking_mode: string };
 
 type ProductRow = {
-  id: string; name: string; sku: string | null; category: string | null;
+  id: string; name: string; sku: string | null; category: string | null; unit: string | null;
   sell_price: number | string; stock_qty: number | string; active: boolean;
   custom_fields: Record<string, unknown> | null;
 };
@@ -45,8 +49,13 @@ export async function refreshLocalPosSnapshot(userId: string, orgId: string) {
   const access = await verifyLocalPosAccess(userId, orgId);
   const client = createBrowserClient();
   if (!access || !client) return false;
+  const { data: orgMeta } = await client
+    .from("organizations")
+    .select("address, phone")
+    .eq("id", orgId)
+    .maybeSingle();
   const rows = await fetchAllPages<ProductRow>((from, to) => client.from("products")
-    .select("id,name,sku,category,sell_price,stock_qty,active,custom_fields")
+    .select("id,name,sku,category,unit,sell_price,stock_qty,active,custom_fields")
     .eq("organization_id", orgId).eq("active", true).order("id").range(from, to));
   if (rows.error || !rows.data) throw new Error(rows.error?.message || "Catalogue could not be saved.");
   const profiles = await fetchAllPages<ProfileRow>((from, to) => client.from("product_inventory_profiles")
@@ -55,13 +64,19 @@ export async function refreshLocalPosSnapshot(userId: string, orgId: string) {
   const tracked = new Set(profiles.data.filter(profile => profile.tracking_mode !== "simple").map(profile => profile.product_id));
   const snapshot: PosSnapshot = {
     userId, orgId, ...access,
+    shopAddress: typeof orgMeta?.address === "string" && orgMeta.address.trim() ? orgMeta.address.trim() : undefined,
+    shopPhone: (typeof orgMeta?.phone === "string" && orgMeta.phone.trim() ? orgMeta.phone.trim() : access.shopPhone) || undefined,
     products: rows.data.filter(row => !tracked.has(row.id) && Number.isFinite(Number(row.sell_price)) && Number(row.sell_price) > 0 &&
       Number.isFinite(Number(row.stock_qty)) && Number(row.stock_qty) >= 0).map(row => {
       const label = { name: row.name, sku: row.sku, category: row.category, customFields: row.custom_fields ?? {} };
+      const rawMrp = Number(row.custom_fields?.mrp ?? row.custom_fields?.retailPrice ?? 0);
       return {
         id: row.id, name: row.name, nameSi: groceryProductLabel(label, "si"),
         nameTa: groceryProductLabel(label, "ta"), sku: row.sku ?? undefined,
         barcode: typeof row.custom_fields?.barcode === "string" ? row.custom_fields.barcode : undefined,
+        category: row.category ?? undefined,
+        unit: row.unit ?? undefined,
+        mrp: Number.isFinite(rawMrp) && rawMrp > Number(row.sell_price) ? rawMrp : undefined,
         sellPrice: Number(row.sell_price), stockQty: Number(row.stock_qty),
       };
     }),
