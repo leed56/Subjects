@@ -128,10 +128,21 @@ $('search').onkeydown = event => {
   if (event.key !== 'Enter' || !snapshot) return;
   event.preventDefault();
   const value = $('search').value.trim().toLowerCase();
+  if (!value) return;
   const exact = snapshot.products.filter(p => [p.sku, p.barcode].some(v => v && v.toLowerCase() === value));
-  if (exact.length === 1) add(exact[0]);
-  else if (exact.length > 1) $('status').textContent = t('multiple');
+  if (exact.length === 1) { add(exact[0]); return; }
+  if (exact.length > 1) { $('status').textContent = t('multiple'); return; }
+  if (value.length >= 3) {
+    const suffix = snapshot.products.filter(p => [p.sku, p.barcode].some(v => v && v.toLowerCase().endsWith(value)));
+    if (suffix.length === 1) { add(suffix[0]); return; }
+    if (suffix.length > 1) { $('status').textContent = t('multiple'); return; }
+  }
 };
+window.addEventListener('keydown', event => {
+  if (!snapshot) return;
+  if (event.key === 'F2') { event.preventDefault(); $('search').focus(); $('search').select(); }
+  else if (event.key === 'F9' && !$('save').disabled) { event.preventDefault(); $('save').click(); }
+});
 $('discount').oninput = render;
 $('save').onclick = async () => {
   if (saving || !cart.size || !snapshot) return;
@@ -153,7 +164,7 @@ $('save').onclick = async () => {
   } finally { saving = false; render(); }
 };
 $('print').onclick = () => { if (lastReceipt) window.print(); };
-$('dismiss').onclick = () => { $('receipt').hidden = true; void reconnect(); };
+$('dismiss').onclick = () => { $('receipt').hidden = true; $('search').focus(); void reconnect(); };
 $('lock').onclick = async () => {
   if (cart.size && !confirm(t('discard'))) return;
   try { await clearSnapshot(); snapshot = undefined; cart.clear(); $('receipt').hidden = true; await load(); signal(); }
