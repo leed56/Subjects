@@ -1,5 +1,5 @@
 /* Only public assets are cached. Tenant HTML and API responses remain network-only. */
-const VERSION = 'lakbiz-pos-v10';
+const VERSION = 'lakbiz-pos-v11';
 const STATIC = VERSION + '-static';
 const BASE = self.location.pathname.replace(/\/sw\.js$/, '');
 const OFFLINE = BASE + '/pos-offline.html';
@@ -10,7 +10,7 @@ self.addEventListener('install', event => {
 });
 self.addEventListener('activate', event => {
   event.waitUntil(caches.keys().then(keys => Promise.all(keys
-    .filter(key => key === 'lakbiz-v7-static' || key === 'lakbiz-v7-pages' || key === 'lakbiz-pos-v8-static' || key === 'lakbiz-pos-v9-static')
+    .filter(key => key === 'lakbiz-v7-static' || key === 'lakbiz-v7-pages' || key === 'lakbiz-pos-v8-static' || key === 'lakbiz-pos-v9-static' || key === 'lakbiz-pos-v10-static')
     .map(key => caches.delete(key)))).then(() => self.clients.claim()));
 });
 self.addEventListener('message', event => {
@@ -41,7 +41,9 @@ async function cachePublicAsset(request) {
 }
 async function networkDocument(request, posRoute) {
   const controller = posRoute ? new AbortController() : null;
-  const timeout = controller ? setTimeout(() => controller.abort(), 5000) : null;
+  // Allow enough time for Vercel cold starts / Sri Lankan networks while online.
+  // When truly offline, fetch() fails immediately without waiting for this timer.
+  const timeout = controller ? setTimeout(() => controller.abort(), 15000) : null;
   try {
     const response = await fetch(request, controller ? { signal: controller.signal } : undefined);
     if (response.status < 500 || !posRoute) return response;
