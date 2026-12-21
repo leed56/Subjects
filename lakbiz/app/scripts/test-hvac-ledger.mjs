@@ -28,7 +28,7 @@ try {
   `);
   await db.exec(
     await readFile(
-      new URL("../../supabase/migrations/20261220120000_hvac_dispatch_invoicing.sql", import.meta.url),
+      new URL("../../supabase/migrations/20261221062243_hvac_dispatch_invoicing.sql", import.meta.url),
       "utf8",
     ),
   );
