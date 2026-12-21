@@ -9,7 +9,7 @@ import { resolveSubscriptionStatus } from "@/lib/subscription/can";
 import { saveSnapshot, type PosSnapshot } from "../../../public/pos-offline-db.js";
 
 export const POS_CHANGED = "lakbiz-local-pos-changed";
-const MAX_OFFLINE_MS = 8 * 60 * 60 * 1000;
+const MAX_OFFLINE_MS = 24 * 60 * 60 * 1000;
 
 export function notifyLocalPosChanged() {
   if (typeof window === "undefined") return;
