@@ -499,3 +499,102 @@
     break-inside: avoid;
   }
 }
+
+/* Compact dispatch directory, with the financial summary kept distinct from the work stage. */
+.hv-dispatch-head {
+  display: none;
+  color: #40586b;
+  background: #eff5f8;
+  font-size: 12px;
+  font-weight: 700;
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+.hv-job-financial {
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.hv-job-financial p {
+  display: flex;
+  justify-content: space-between;
+  gap: 5px;
+  margin: 2px 0;
+}
+.hv-job-financial p > b {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: inherit;
+}
+.hv-dispatch-late {
+  border-left: 3px solid #c33a48;
+  padding-left: 10px;
+}
+.hv-dispatch {
+  align-items: start;
+}
+.hv-dispatch > div:nth-child(2) {
+  overflow-wrap: anywhere;
+}
+@media (min-width: 1221px) {
+  .hv-list .hv-dispatch,
+  .hv-calendar .hv-dispatch,
+  .hv-dispatch-head {
+    grid-template-columns: 0.9fr 1.1fr 1.15fr 1.25fr 0.85fr;
+    gap: 12px;
+  }
+  .hv-dispatch-head {
+    display: grid;
+  }
+  .hv-list .hv-dispatch {
+    padding: 12px 10px;
+  }
+}
+@media (max-width: 650px) {
+  .hv-dispatch .hv-job-financial {
+    font-size: 12px;
+  }
+  .hv-dispatch-late {
+    padding-left: 8px;
+  }
+}
+.msg-settings label {
+  font-weight: 550;
+  color: #34495d;
+}
+.msg-settings :is(select, input[type="tel"], input[type="number"]) {
+  border: 1px solid #ccdce6;
+  border-radius: 9px;
+  background: white;
+}
+.msg-settings :is(select, input):focus-visible {
+  outline: 2px solid #0284c7;
+  outline-offset: 2px;
+}
+
+.hv-job-form section[id] {
+  scroll-margin-top: 116px;
+}
+.hv-job-form section {
+  padding-top: 14px;
+}
+.hv-strip {
+  grid-template-columns: repeat(auto-fit, minmax(122px, 1fr));
+}
+@media (max-width: 650px) {
+  .hv-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.hv-strip b.hv-danger { color: #ae2538; }
+.hv-field.team-search { max-width: none; }
+@media (max-width:650px) { .hv-jobs-summary { grid-template-columns: repeat(3,minmax(0,1fr)); padding: 12px; } }
+
+.msg-settings label.flex { display:flex; gap:10px; align-items:center; }
+.msg-settings label.flex input[type=checkbox] { flex-shrink:0; }
+.hv-field.team-search { width:100%; max-width:420px; }
+
+.hv-btn.hv-preview-toggle { justify-content: space-between; gap: 8px; flex-wrap:wrap; text-align:left; }
+.hv-preview-toggle span { font-size:12px; }
+@media (max-width:650px) { .hv-team-summary { grid-template-columns:repeat(3,minmax(0,1fr)); } }

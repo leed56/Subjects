@@ -6,7 +6,16 @@ import { useSubscription } from "@/lib/subscription/subscription-provider";
 import { jobTypeLabel } from "@/lib/ac-job-types";
 import { jobStatusLabel } from "@/lib/ac-jobs";
 import { formatLkr as rs } from "@/lib/format";
-import { appointment, eligible, unassigned, overdue, localDay, shiftDay, type Register } from "@/lib/hvac";
+import {
+  appointment,
+  eligible,
+  unassigned,
+  overdue,
+  localDay,
+  shiftDay,
+  phoneDigits,
+  type Register,
+} from "@/lib/hvac";
 import type { ACJob, AppData } from "@/lib/store/types";
 import { useLedger, useWords, LedgerStatus } from "./ledger";
 import { invoicePath, jobPath } from "./billing";
@@ -236,23 +245,54 @@ export function Dispatch({ jobs, mode, register, money, open, edit, complete, se
   const today = localDay();
   const [day, setDay] = useState(today);
   const dates = Array.from({ length: 7 }, (_, i) => shiftDay(day, i));
+  const displayDate = (value?: string) =>
+    value
+      ? new Date(value.slice(0, 10) + "T12:00:00Z").toLocaleDateString(
+          locale === "en" ? "en-GB" : locale + "-LK",
+          { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Colombo" },
+        )
+      : w("No date", "දිනයක් නැත", "தேதி இல்லை");
   const render = (j: ACJob) => {
     const bill = register.get(j.id);
     const install = j.status === "scheduled" && j.jobType === "installation";
+    const digits = phoneDigits(j.phone ?? "");
+    const late = overdue(j, today);
+    const needsTechnician = unassigned(j);
+    const quoteDue = Math.max(0, j.quotedAmount - j.depositAmount);
     return (
-      <div className="hv-dispatch" key={j.id}>
+      <div className={`hv-dispatch ${late ? "hv-dispatch-late" : ""}`} key={j.id}>
         <div>
-          <b>
-            {j.scheduledDate || "—"} {j.scheduledTime}
-          </b>
-          <p>{j.assignedTechnician || w("Unassigned", "පවරා නැත", "ஒதுக்கப்படவில்லை")}</p>
+          <b>{displayDate(j.scheduledDate)}</b>
+          <p>{j.scheduledDate ? j.scheduledTime || w("Time not set", "වේලාව නැත", "நேரம் இல்லை") : ""}</p>
+          <p className={needsTechnician ? "hv-warn font-semibold" : ""}>
+            {j.assignedTechnician || w("Unassigned", "පවරා නැත", "ஒதுக்கப்படவில்லை")}
+          </p>
         </div>
         <div>
           <button className="hv-link" onClick={() => open(j)}>
             {j.customerName || j.jobNo}
           </button>
           <p>{j.address}</p>
-          <p>{j.jobNo}</p>
+          <p className="text-xs">{j.jobNo}</p>
+          {digits && (
+            <div className="mt-1 flex flex-wrap gap-2">
+              <a
+                className="hv-link text-xs"
+                href={"tel:+" + digits}
+                aria-label={w("Call", "අමතන්න", "அழை") + " " + j.customerName}
+              >
+                {w("Call", "අමතන්න", "அழை")}
+              </a>
+              <a
+                className="hv-link text-xs"
+                target="_blank"
+                rel="noopener noreferrer"
+                href={"https://wa.me/" + digits}
+              >
+                WhatsApp ↗
+              </a>
+            </div>
+          )}
         </div>
         <div>
           <b>{jobTypeLabel(j.jobType, locale)}</b>
@@ -265,36 +305,74 @@ export function Dispatch({ jobs, mode, register, money, open, edit, complete, se
               .filter(Boolean)
               .join(" · ")}
           </p>
-          {overdue(j, today) && (
-            <p className="hv-danger">
-              {t("jobs.service_due_label")} · {j.serviceDueDate}
+          {late && (
+            <p className="hv-danger font-semibold">
+              {w("Overdue", "කල් ඉකුත්", "தாமதம்")} · {displayDate(j.serviceDueDate)}
             </p>
           )}
           {(j.pipeMeters ?? 0) > 100 && (
             <p className="hv-warn">
-              {w("Check length", "දිග බලන්න", "நீளத்தைச் சரிபார்")} · {j.pipeMeters} m
+              {w("Check length", "දිග බලන්න", "நீளத்தைச் சரிபார்")} · {j.pipeMeters?.toLocaleString("en-LK")}{" "}
+              m
             </p>
           )}
         </div>
         <div>
           <Stage job={j} />
-          {money && (bill || eligible(j)) && (
-            <p>
-              <Link className="hv-link" href={invoicePath(j.id)}>
-                {bill
-                  ? bill.due
-                    ? t("common.balance") + " " + rs(bill.due)
-                    : t("jinv.paid_in_full")
-                  : t("inv.invoice") + " →"}
-              </Link>
-            </p>
-          )}
-          {money && !bill && !eligible(j) && j.status !== "cancelled" && (
-            <p>
-              {j.depositAmount > 0
-                ? t("jobs.deposit_label") + " · " + rs(j.depositAmount)
-                : w("Not invoiced", "ඉන්වොයිසි කර නැත", "வழங்கப்படவில்லை")}
-            </p>
+          {money && j.status !== "cancelled" && (
+            <div className="hv-job-financial">
+              <p>
+                <span>{t("jobs.quote_label")}</span>
+                <b>{rs(j.quotedAmount)}</b>
+              </p>
+              <p>
+                <span>{t("jobs.deposit_label")}</span>
+                <b>{rs(bill ? bill.doc.job.depositAmount : j.depositAmount)}</b>
+              </p>
+              {bill ? (
+                <>
+                  <p>
+                    <span>{w("Invoice", "ඉන්වොයිසිය", "விலைப்பட்டியல்")}</span>
+                    <b>{rs(bill.issue.amount)}</b>
+                  </p>
+                  <p>
+                    <span>{w("Received", "ලැබුණු", "பெற்றது")}</span>
+                    <b>{rs(bill.received)}</b>
+                  </p>
+                  <p className={bill.due > 0 ? "hv-warn" : "hv-ok"}>
+                    <span>{t("common.balance")}</span>
+                    <b>{rs(bill.due)}</b>
+                  </p>
+                  <Link
+                    className={"hv-link " + (bill.due > 0 ? "hv-warn" : "hv-ok")}
+                    href={invoicePath(j.id)}
+                  >
+                    {bill.due === 0
+                      ? t("jinv.paid_in_full")
+                      : bill.received > 0
+                        ? w("Partially paid", "අර්ධ ගෙවීම", "பகுதி கட்டணம்")
+                        : w("Unpaid", "නොගෙවූ", "செலுத்தப்படவில்லை")}{" "}
+                    →
+                  </Link>
+                </>
+              ) : (
+                <>
+                  <p>
+                    <span>{w("Quote balance", "මිල ගණනේ ඉතිරි", "மதிப்பீட்டு மீதி")}</span>
+                    <b>{rs(quoteDue)}</b>
+                  </p>
+                  {eligible(j) ? (
+                    <Link className="hv-link" href={invoicePath(j.id)}>
+                      {t("inv.invoice")} →
+                    </Link>
+                  ) : (
+                    <small>
+                      {w("Awaiting invoice", "ඉන්වොයිසියක් බලාපොරොත්තු වේ", "விலைப்பட்டியல் நிலுவை")}
+                    </small>
+                  )}
+                </>
+              )}
+            </div>
           )}
         </div>
         <div className="hv-actions">
@@ -406,5 +484,18 @@ export function Dispatch({ jobs, mode, register, money, open, edit, complete, se
       </div>
     );
   }
-  return <section className="hv-panel hv-list">{jobs.map(render)}</section>;
+  return (
+    <section className="hv-panel hv-list">
+      <div className="hv-dispatch-head" aria-hidden="true">
+        <span>{w("Appointment / team", "හමුවීම / කණ්ඩායම", "சந்திப்பு / குழு")}</span>
+        <span>{t("nav.customers")}</span>
+        <span>{w("Work / equipment", "වැඩ / උපකරණ", "பணி / உபகரணம்")}</span>
+        <span>
+          {money ? w("Stage & billing", "තත්ත්වය සහ බිල්පත්", "நிலை & கட்டணம்") : t("common.status")}
+        </span>
+        <span>{w("Actions", "ක්‍රියා", "செயல்கள்")}</span>
+      </div>
+      {jobs.map(render)}
+    </section>
+  );
 }

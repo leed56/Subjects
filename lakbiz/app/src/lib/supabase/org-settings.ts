@@ -16,18 +16,11 @@ export type OrgShopSettings = {
   companyIncomeTaxRate: number;
 };
 
-export function mergeBusinessSettings(
-  local: BusinessInfo,
-  cloud: BusinessInfo | null,
-): BusinessInfo {
+export function mergeBusinessSettings(local: BusinessInfo, cloud: BusinessInfo | null): BusinessInfo {
   if (!cloud) return local;
 
   const localIsDefault =
-    local.name === "My Shop" &&
-    !local.phone &&
-    !local.address &&
-    !local.vatRegistered &&
-    !local.vatNumber;
+    local.name === "My Shop" && !local.phone && !local.address && !local.vatRegistered && !local.vatNumber;
 
   return {
     ...cloud,
@@ -41,14 +34,10 @@ export function mergeBusinessSettings(
     brNumber: cloud.brNumber?.trim() || local.brNumber?.trim() || undefined,
     logoDataUrl: local.logoDataUrl ?? cloud.logoDataUrl,
     invoiceFooter: local.invoiceFooter ?? cloud.invoiceFooter,
-    vatRegistered:
-      local.vatRegistered != null
-        ? local.vatRegistered
-        : (cloud.vatRegistered ?? false),
+    vatRegistered: local.vatRegistered != null ? local.vatRegistered : (cloud.vatRegistered ?? false),
     vatNumber: local.vatNumber ?? cloud.vatNumber,
     quarterStartMonth: local.quarterStartMonth ?? cloud.quarterStartMonth ?? 4,
-    companyIncomeTaxRate:
-      local.companyIncomeTaxRate ?? cloud.companyIncomeTaxRate ?? 30,
+    companyIncomeTaxRate: local.companyIncomeTaxRate ?? cloud.companyIncomeTaxRate ?? 30,
   };
 }
 
@@ -100,29 +89,20 @@ export function businessFromOrg(row: OrgSettingsRow): BusinessInfo {
     vatRegistered: row.vat_registered ?? false,
     vatNumber: row.vat_number ?? undefined,
     quarterStartMonth: row.quarter_start_month ?? 4,
-    companyIncomeTaxRate: clampCompanyIncomeTaxRatePct(
-      row.company_income_tax_rate ?? undefined,
-    ),
+    companyIncomeTaxRate: clampCompanyIncomeTaxRatePct(row.company_income_tax_rate ?? undefined),
   };
 }
 
-const BASE_COLUMNS =
-  "name, phone, address, tin, vat_registered, vat_number, quarter_start_month";
+const BASE_COLUMNS = "name, phone, address, tin, vat_registered, vat_number, quarter_start_month";
 const BASE_WITH_TAX = `${BASE_COLUMNS}, company_income_tax_rate`;
 const PREMIUM_COLUMNS = "name_si, email, br_number, logo_url, invoice_footer";
 
-export async function fetchOrgShopSettings(
-  organizationId: string,
-): Promise<BusinessInfo | null> {
+export async function fetchOrgShopSettings(organizationId: string): Promise<BusinessInfo | null> {
   const supabase = createBrowserClient();
   if (!supabase) return null;
 
   const trySelect = async (columns: string) =>
-    supabase
-      .from("organizations")
-      .select(columns)
-      .eq("id", organizationId)
-      .maybeSingle();
+    supabase.from("organizations").select(columns).eq("id", organizationId).maybeSingle();
 
   const withTaxPremium = await trySelect(`${BASE_WITH_TAX}, ${PREMIUM_COLUMNS}`);
   if (!withTaxPremium.error && withTaxPremium.data) {
@@ -151,49 +131,31 @@ export async function saveOrgShopSettings(
   const supabase = createBrowserClient();
   if (!supabase) return "Supabase not configured";
 
-  // Primary update — only columns that always exist. Must succeed.
+  // Persist the full invoice identity in one statement. A partial write
+  // would incorrectly confirm cloud synchronization and lose invoice details.
   const { data, error } = await supabase
     .from("organizations")
     .update({
       name: business.name.trim() || "My Shop",
+      name_si: business.nameSi?.trim() || null,
       phone: business.phone?.trim() || null,
+      email: business.email?.trim() || null,
       address: business.address?.trim() || null,
       tin: business.tin?.trim() || null,
+      br_number: business.brNumber?.trim() || null,
+      logo_url: business.logoDataUrl || null,
+      invoice_footer: business.invoiceFooter?.trim() || null,
       vat_registered: business.vatRegistered ?? false,
       vat_number: business.vatNumber?.trim() || null,
       quarter_start_month: business.quarterStartMonth ?? 4,
+      company_income_tax_rate: clampCompanyIncomeTaxRatePct(business.companyIncomeTaxRate),
       updated_at: new Date().toISOString(),
     })
     .eq("id", organizationId)
     .select("id")
     .maybeSingle();
-
   if (error) return error.message;
-  if (!data) {
-    return "No permission to update shop (sign in as shop owner)";
-  }
-
-  // Best-effort — column added in migration 20250625000001.
-  await supabase
-    .from("organizations")
-    .update({
-      company_income_tax_rate: clampCompanyIncomeTaxRatePct(
-        business.companyIncomeTaxRate,
-      ),
-    })
-    .eq("id", organizationId);
-
-  // Best-effort premium fields — silently ignored until the migration runs.
-  await supabase
-    .from("organizations")
-    .update({
-      name_si: business.nameSi?.trim() || null,
-      email: business.email?.trim() || null,
-      br_number: business.brNumber?.trim() || null,
-      logo_url: business.logoDataUrl || null,
-      invoice_footer: business.invoiceFooter?.trim() || null,
-    })
-    .eq("id", organizationId);
+  if (!data) return "No permission to update shop (sign in as shop owner)";
 
   return null;
 }

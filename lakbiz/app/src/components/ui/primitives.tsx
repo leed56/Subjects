@@ -52,12 +52,14 @@ export function SectionHeader({
 }
 
 export function FormSection({
+  id,
   title,
   hint,
   collapsible = false,
   defaultOpen = true,
   children,
 }: {
+  id?: string;
   title: string;
   hint?: string;
   collapsible?: boolean;
@@ -68,7 +70,7 @@ export function FormSection({
   const showBody = !collapsible || open;
 
   return (
-    <section className="border-t border-slate-100 pt-5 first:border-t-0 first:pt-0">
+    <section id={id} className="border-t border-slate-100 pt-5 first:border-t-0 first:pt-0">
       {collapsible ? (
         <button
           type="button"

@@ -439,10 +439,11 @@ export default function JobsPage() {
             {canOperateJobs&&<button className="hv-btn primary" disabled={!canWrite} onClick={openCreate}>{t("jobs.new")}</button>}
           </div>
         </div>
-        <div className="hv-strip">
+        <div className="hv-strip hv-jobs-summary">
           <span>{w("Pending", "පොරොත්තුවෙන්", "நிலுவை")} <b>{pending.length}</b></span>
           <span>{w("Scheduled","සැලසුම් කළ","திட்டமிட்டவை")} <b>{scheduled.length}</b></span>
-          <span>{w("Overdue","කල් ඉකුත්","தாமதம்")} <b>{serviceDue.length}</b></span>
+          <span>{w("Overdue","කල් ඉකුත්","தாமதம்")} <b className={serviceDue.length ? "hv-danger" : ""}>{serviceDue.length}</b></span>
+          <span>{w("Unassigned","පවරා නැත","ஒதுக்கப்படவில்லை")} <b className={data.acJobs.some(unassigned)?"hv-warn":""}>{data.acJobs.filter(unassigned).length}</b></span>
           {canSeeFinancials&&<span>{t("jobs.quote_label")} <b>{formatLkr(quoteTotal)}</b></span>}
         </div>
         <WriteDisabledHint className="mb-4" />
@@ -451,7 +452,7 @@ export default function JobsPage() {
 
 
         <Dialog open={alertSettingsOpen} onClose={() => setAlertSettingsOpen(false)} title={t("ac_alerts.settings_title")} size="sm">
-          <AcRemindersBanner/>
+          {alertSettingsOpen && <AcRemindersBanner/>}
           {alertsFeatureEnabled&&<AcInAppAlertSettings />}
         </Dialog>
 
@@ -642,8 +643,11 @@ export default function JobsPage() {
           />
         }
       >
-        <form id="job-form" onSubmit={handleJobSubmit} className="space-y-5">
-          <FormSection title={t("jobs.section_schedule")}>
+        <form id="job-form" onSubmit={handleJobSubmit} className="space-y-4 hv-job-form">
+          <nav aria-label={w("Jump to section","කොටසට යන්න","பகுதிக்குச் செல்")} className="sticky top-0 z-10 -mx-2 flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-white p-2 shadow-sm">
+            {[["schedule",t("jobs.section_schedule")],["customer",t("jobs.section_customer_site")],["equipment",t("jobs.section_equipment")],...(canSeeFinancials?[["commercial",t("jobs.section_commercial")]]:[]),["work",t("jobs.section_work_details")]].map(([id,label])=><button key={id} type="button" className="rounded-lg px-2 py-2 text-xs font-semibold text-teal-800 hover:bg-teal-50" onClick={()=>document.getElementById("job-section-"+id)?.scrollIntoView({block:"start",behavior:"smooth"})}>{label}</button>)}
+          </nav>
+          <FormSection id="job-section-schedule" title={t("jobs.section_schedule")}>
             <div className="grid grid-cols-2 gap-3">
               <FormField label={t("common.status")}>
                 <SelectInput value={status} onChange={(v) => setStatus(v as ACJobStatus)} options={AC_JOB_STATUSES.map((s) => ({ value: s.value, label: s.value==="scheduled"?w("Scheduled","සැලසුම් කළ","திட்டமிட்டவை"):jobStatusLabel(s.value,locale) }))} />
@@ -654,7 +658,6 @@ export default function JobsPage() {
               <FormField label={w("Appointment time","හමුවීමේ වේලාව","சந்திப்பு நேரம்")}>
                 <TextInput aria-label={w("Appointment time","හමුවීමේ වේලාව","சந்திப்பு நேரம்")} type="time" value={scheduledTime} onChange={e=>setScheduledTime(e.target.value)}/>
               </FormField>
-            </div>
             <FormField label={t("jobs.assignee")}>
               <SelectInput
                 value={assigneeKey}
@@ -669,6 +672,7 @@ export default function JobsPage() {
                 ]}
               />
             </FormField>
+            </div>
             {canSeeFinancials && assigneeKey.startsWith("contractor:") && (
               <FormField label={t("jobs.subcontract_cost")}>
                 <MoneyInput value={subcontractCost} onChange={setSubcontractCost} />
@@ -679,14 +683,14 @@ export default function JobsPage() {
           <FormSection title={t("jobs.section_job_type")}>
             <div className="flex flex-wrap gap-2">
               {AC_JOB_TYPES.map((tpe) => (
-                <button key={tpe.value} type="button" onClick={() => { setJobType(tpe.value); if (!editing) setStatus(defaultStatusForJobType(tpe.value)); }} className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${jobType === tpe.value ? "bg-teal-600 text-white" : "border border-slate-300 bg-white text-slate-600"}`}>
+                <button key={tpe.value} type="button" aria-pressed={jobType===tpe.value} onClick={() => { setJobType(tpe.value); if (!editing) setStatus(defaultStatusForJobType(tpe.value)); }} className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${jobType === tpe.value ? "bg-teal-600 text-white" : "border border-slate-300 bg-white text-slate-600"}`}>
                   {jobTypeLabel(tpe.value,locale)}
                 </button>
               ))}
             </div>
           </FormSection>
 
-          <FormSection title={t("jobs.section_customer_site")}>
+          <FormSection id="job-section-customer" title={t("jobs.section_customer_site")}>
             <FormField label={t("jobs.customer_opt")}>
               <SelectInput
                 value={customerId}
@@ -737,7 +741,7 @@ export default function JobsPage() {
             </FormField>
           </FormSection>
 
-          <FormSection title={t("jobs.section_equipment")}>
+          <FormSection id="job-section-equipment" title={t("jobs.section_equipment")}>
             <FormField label={w("Model / description","මාදිලිය / විස්තරය","மாதிரி / விளக்கம்")}>
               <TextInput value={description} onChange={e=>setDescription(e.target.value)}/>
             </FormField>
@@ -763,7 +767,7 @@ export default function JobsPage() {
             )}
           </FormSection>
 
-          {canSeeFinancials&&<FormSection title={t("jobs.section_commercial")}>
+          {canSeeFinancials&&<FormSection id="job-section-commercial" title={t("jobs.section_commercial")}>
             <div className="grid grid-cols-2 gap-3">
               <FormField label={t("jobs.quote")}>
                 <MoneyInput value={quotedAmount} disabled={!!posted || (!!editing && !ledger.ready)} onChange={setQuotedAmount} />
@@ -774,7 +778,7 @@ export default function JobsPage() {
             </div>
           </FormSection>}
 
-          <FormSection title={t("jobs.section_work_details")}>
+          <FormSection id="job-section-work" title={t("jobs.section_work_details")}>
             <FormField label={t("jobs.complaint")} hint={t("jobs.complaint_hint")}>
               <TextInput value={complaint} onChange={(e) => setComplaint(e.target.value)} placeholder={t("jobs.complaint_ph")} />
             </FormField>

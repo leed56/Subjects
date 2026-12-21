@@ -17,8 +17,8 @@ export function SettingsNav() {
   ].filter((item) => canAccessSettingsPath(item.href));
 
   return (
-    <nav aria-label="Settings" className="mb-7 border-b border-slate-200">
-      <div className="grid grid-cols-2 gap-1 sm:flex sm:flex-wrap">
+    <nav aria-label="Settings" className="mb-5 border-b border-slate-200">
+      <div className="flex gap-1 overflow-x-auto whitespace-nowrap [scrollbar-width:none]">
         {items.map((item) => {
           const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
           return (
@@ -26,7 +26,7 @@ export function SettingsNav() {
               key={item.href}
               href={item.href}
               aria-current={active ? "page" : undefined}
-              className={`relative min-w-0 px-3 py-3 text-center text-sm font-semibold leading-relaxed transition-colors sm:px-4 ${
+              className={`relative shrink-0 px-2.5 py-3 text-center text-sm font-semibold leading-relaxed transition-colors sm:px-4 ${
                 active ? "text-teal-700" : "text-slate-500 hover:text-slate-900"
               }`}
             >

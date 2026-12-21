@@ -49,7 +49,10 @@ export async function GET() {
     return NextResponse.json({ ok: false, error: error?.message ?? "Not found" }, { status: 500 });
   }
 
-  const settings = notificationSettingsForSector(parseNotificationSettings(data.notification_settings), data.sector);
+  const settings = notificationSettingsForSector(
+    parseNotificationSettings(data.notification_settings),
+    data.sector,
+  );
   return NextResponse.json({ ok: true, settings });
 }
 
@@ -79,27 +82,48 @@ export async function PUT(request: Request) {
     .eq("id", ctx.organizationId)
     .maybeSingle();
 
-  if (!existingRow?.sector) return NextResponse.json({ ok: false, error: "Workspace template could not be verified." }, { status: 403 });
-  if (!supportsAcServiceMessaging(existingRow.sector) && (
-    body.autoPromptOnJobStatus === true || body.autoSendServiceDueSms === true || body.autoSendOnServiceComplete === true ||
-    body.notifyCustomerOnServiceDue === true || body.notifyOwnerOnServiceDue === true || body.notifyTechnicianOnServiceDue === true ||
-    (typeof body.technicianPhone === "string" && body.technicianPhone.trim() !== "")
-  )) return NextResponse.json({ ok: false, error: "AC service settings are available only to HVAC workspaces." }, { status: 403 });
+  if (!existingRow?.sector)
+    return NextResponse.json(
+      { ok: false, error: "Workspace template could not be verified." },
+      { status: 403 },
+    );
+  if (
+    !supportsAcServiceMessaging(existingRow.sector) &&
+    (body.autoPromptOnJobStatus === true ||
+      body.autoSendServiceDueSms === true ||
+      body.autoSendOnServiceComplete === true ||
+      body.notifyCustomerOnServiceDue === true ||
+      body.notifyOwnerOnServiceDue === true ||
+      body.notifyTechnicianOnServiceDue === true ||
+      (typeof body.technicianPhone === "string" && body.technicianPhone.trim() !== ""))
+  )
+    return NextResponse.json(
+      { ok: false, error: "AC service settings are available only to HVAC workspaces." },
+      { status: 403 },
+    );
 
-  const merged = notificationSettingsForSector(parseNotificationSettings({
-    ...(existingRow?.notification_settings as object),
-    ...body,
-  }), existingRow.sector);
+  const merged = notificationSettingsForSector(
+    parseNotificationSettings({
+      ...(existingRow?.notification_settings as object),
+      ...body,
+    }),
+    existingRow.sector,
+  );
 
   const payload = toShopNotificationPayload(merged);
 
-  const { error } = await ctx.supabase
+  const { data: saved, error } = await ctx.supabase
     .from("organizations")
     .update({ notification_settings: payload })
-    .eq("id", ctx.organizationId);
+    .eq("id", ctx.organizationId)
+    .select("id")
+    .maybeSingle();
 
-  if (error) {
-    return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
+  if (error || !saved) {
+    return NextResponse.json(
+      { ok: false, error: error?.message ?? "Unable to verify the saved shop settings" },
+      { status: 500 },
+    );
   }
 
   return NextResponse.json({ ok: true, settings: parseNotificationSettings(payload) });
