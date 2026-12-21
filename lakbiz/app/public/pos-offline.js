@@ -26,6 +26,7 @@ const copy = {
     cashReceived: 'ලැබුණු මුදල',
     changeLabel: 'ඉතිරි මුදල',
     save: 'ගෙවීම සම්පූර්ණ කරන්න (F9)',
+    previewBill: 'බිල බලන්න',
     lastBill: 'අවසන් බිල',
     limit: 'නොබැඳිව මුදල් (Cash) විකුණුම් පමණි · අන්තර්ජාලය ලැබුණු විගස සමමුහුර්ත වේ.',
     print: 'මුද්‍රණය කරන්න (Enter)',
@@ -81,6 +82,7 @@ const copy = {
     cashReceived: 'பெற்ற பணம்',
     changeLabel: 'மீதி',
     save: 'கட்டணத்தை முடிக்கவும் (F9)',
+    previewBill: 'பில் பார்',
     lastBill: 'கடைசி பில்',
     limit: 'இணைப்பில்லாமல் பண விற்பனை மட்டும் · இணையம் வந்ததும் தானாக ஒத்திசையும்.',
     print: 'அச்சிடு (Enter)',
@@ -136,6 +138,7 @@ const copy = {
     cashReceived: 'Cash received',
     changeLabel: 'Balance',
     save: 'Complete payment (F9)',
+    previewBill: 'Invoice',
     lastBill: 'Last bill',
     limit: 'Walk-in Cash only offline · Auto-syncs to cloud when internet returns.',
     print: 'Print receipt (Enter)',
@@ -418,6 +421,7 @@ function renderCart() {
   $('total').textContent = money(amounts.net);
   $('change-amount').textContent = money(amounts.change);
   $('save').disabled = saving || !cart.size || amounts.net <= 0 || !snapshot || Date.now() >= snapshot.expiresAt;
+  $('preview-bill').disabled = !cart.size || amounts.net <= 0;
   $('last-bill').disabled = !lastReceipt && !pending.length;
 }
 
@@ -606,6 +610,31 @@ $('new-bill').onclick = () => {
 $('discount').oninput = renderCart;
 $('cash-received').oninput = renderCart;
 
+$('preview-bill').onclick = () => {
+  if (!cart.size) return;
+  const amounts = total();
+  const lines = [...cart].map(([productId, qty]) => {
+    const prod = products.get(productId);
+    return {
+      name: prod ? label(prod) : productId,
+      qty,
+      unitPrice: prod?.sellPrice ?? 0,
+      mrp: prod?.mrp || prod?.sellPrice || 0,
+    };
+  });
+  renderThermalReceipt({
+    billNo: 'PREVIEW',
+    createdAt: new Date().toISOString(),
+    lines,
+    gross: amounts.gross,
+    discount: amounts.discount,
+    net: amounts.net,
+    cashIn: amounts.cashIn || amounts.net,
+    change: amounts.change,
+    savings: amounts.savings,
+  });
+};
+
 $('last-bill').onclick = () => {
   if (lastReceipt) renderThermalReceipt(lastReceipt);
   else if (pending.length) openReceiptFromSale(pending[pending.length - 1]);
@@ -649,7 +678,7 @@ $('save').onclick = async () => {
   }
 };
 
-$('print').onclick = () => { if (lastReceipt) window.print(); };
+$('print').onclick = () => { window.print(); };
 $('dismiss').onclick = () => { $('receipt').hidden = true; $('search').focus(); void reconnect(); };
 
 $('lock').onclick = async () => {
