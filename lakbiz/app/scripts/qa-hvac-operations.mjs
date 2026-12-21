@@ -3,12 +3,17 @@ import { mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import assert from "node:assert/strict";
-const origin = "http://127.0.0.1:3186";
-const dir = join(tmpdir(), "lakbiz-hvac-qa");
+const origin = process.env.QA_ORIGIN || "http://127.0.0.1:3186";
+const dir = join(tmpdir(), process.env.QA_ORIGIN ? "lakbiz-hvac-live-qa" : "lakbiz-hvac-qa");
 await mkdir(dir, { recursive: true });
 const browser = await chromium.launch({ headless: true });
 const errors = [];
 const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Colombo" }).format(new Date());
+const offsetDay = (n) => {
+  const d = new Date(today + "T12:00:00Z");
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+};
 const fixture = {
   business: { name: "Northwind Cooling", phone: "0770000000", address: "Test address, Colombo" },
   customers: ["Asha Perera", "Sahan Silva", "Maya Fernando", "East Coast Studio"].map((name, i) => ({
@@ -94,7 +99,7 @@ fixture.acJobs = fixture.customers.map((c, i) => ({
   customerName: c.name,
   address: ["Colombo 03", "Mount Lavinia", "Dehiwala", "Nugegoda"][i],
   date: today,
-  scheduledDate: i === 2 ? "2026-01-05" : today,
+  scheduledDate: i === 2 ? "2026-01-05" : i === 3 ? offsetDay(2) : offsetDay(-1),
   scheduledTime: ["09:00", "12:30", "08:00", "15:00"][i],
   description: "Inverter · 18,000 BTU",
   brand: "Daikin",
@@ -102,9 +107,10 @@ fixture.acJobs = fixture.customers.map((c, i) => ({
   assignedTechnician: i === 1 ? undefined : "Ravi",
   status: i === 2 ? "completed" : "scheduled",
   quotedAmount: 6500,
-  depositAmount: i === 2 ? 1000 : 0,
+  depositAmount: i === 2 ? 1000 : i === 0 ? 3500 : 0,
+  pipeMeters: i === 0 ? 100000 : 4,
   lastServiceDate: i === 2 ? "2026-01-05" : null,
-  serviceDueDate: i === 2 ? "2026-04-05" : null,
+  serviceDueDate: i === 2 ? offsetDay(-40) : i === 0 ? offsetDay(48) : null,
 }));
 let count = 0;
 try {
@@ -122,10 +128,9 @@ try {
     });
     await context.addCookies([{ name: "lakbiz-demo-mode", value: "1", url: origin }]);
     await context.route("**/*", (route) =>
-      route
-        .request()
-        .url()
-        .startsWith(origin + "/")
+      route.request().url().startsWith(origin + "/") &&
+      ["GET", "HEAD"].includes(route.request().method()) &&
+      !new URL(route.request().url()).pathname.includes("/api/")
         ? route.continue()
         : route.abort(),
     );
@@ -162,6 +167,7 @@ try {
       },
       { role, locale, fixture },
     );
+    await context.routeWebSocket("**/*", (socket) => socket.close());
     const page = await context.newPage();
     page.on("pageerror", (err) => errors.push(err.message));
     page.setDefaultTimeout(12000);
@@ -173,6 +179,7 @@ try {
         console.log(page.url(), (await page.locator("body").innerText()).slice(0, 500));
         throw error;
       }
+      if (process.env.QA_SHA) assert.equal(await page.locator("body").getAttribute("data-lakbiz-build-sha"), process.env.QA_SHA);
       await page.evaluate(() => document.fonts.ready);
       await page.waitForTimeout(200);
     }
@@ -206,6 +213,9 @@ try {
       await open("jobs");
       assert.equal(await page.locator('main a[href*="/invoice"]').count(), 0);
       await shot("jobs", 390, 844);
+      await page.getByRole("button", { name: "Cards", exact: true }).click();
+      assert.equal(await page.locator(".hv-card-finance").count(), 0);
+      await shot("Cards", 390, 844);
       await context.close();
       continue;
     }
@@ -233,6 +243,21 @@ try {
     for (const path of ["dashboard", "jobs", "sales", "bills", "customers", "stock", "suppliers"]) {
       await open(path);
       if (locale === "en") console.log(path, (await page.locator("main").innerText()).slice(0, 90));
+      if (path === "dashboard" && locale === "en") {
+        await page.getByText("No appointments today", { exact: true }).waitFor();
+        await page.getByRole("heading", { name: "Next services due" }).waitFor();
+        await page.getByRole("heading", { name: "Team workload" }).waitFor();
+        const billing = page.locator(".hv-billing-overview");
+        await billing.getByText("Recorded advances", { exact: true }).waitFor();
+        assert.match(await billing.locator(".hv-billing-groups > div").first().innerText(), /3,500/);
+        assert.match(await billing.locator(".hv-billing-groups > div").last().innerText(), /4,000/);
+        await page.getByRole("link", { name: "Schedule a job", exact: false }).click();
+        const scheduledForm = page.locator("#job-form");
+        await scheduledForm.waitFor();
+        assert.equal(await scheduledForm.locator("select").filter({ has: page.locator('option[value="scheduled"]') }).inputValue(), "scheduled");
+        assert.equal(await scheduledForm.locator("input[type=date]").first().inputValue(), today);
+        await open("dashboard");
+      }
       for (const [width, height] of locale === "en"
         ? [
             [1364, 686],
@@ -246,6 +271,15 @@ try {
       if (path === "jobs" && locale === "en") {
         for (const name of ["Board", "Calendar", "Cards", "List"]) {
           await page.getByRole("button", { name, exact: true }).click();
+          if (name === "Cards") {
+            const legacy = page.locator(".hv-job-card").filter({ hasText: "JOB-0100" });
+            await legacy.getByText(/Check pipe length.*100,000/).waitFor();
+            await legacy.getByText("Invoice not issued", { exact: true }).waitFor();
+            const billed = page.locator(".hv-job-card").filter({ hasText: "JOB-0102" });
+            await billed.getByText("Partially paid", { exact: true }).waitFor();
+            assert.match(await billed.locator(".hv-card-amounts").innerText(), /4,000/);
+            assert.equal(await billed.locator('a[href$="#payment"]').count(), 1);
+          }
           await shot(name, 390, 844);
           await shot(name);
         }

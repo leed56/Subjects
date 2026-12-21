@@ -25,7 +25,7 @@ import {
 import { Drawer, DrawerFooter, Dialog, ConfirmDialog } from "@/components/ui/overlay";
 import { Dispatch, type Mode } from "@/components/hvac/dispatch";
 import { useLedger, useWords, LedgerStatus } from "@/components/hvac/ledger";
-import { appointment, localDay, overdue, unassigned, validMaterial, phoneDigits } from "@/lib/hvac";
+import { appointment, eligible, localDay, overdue, unassigned, validMaterial, phoneDigits } from "@/lib/hvac";
 import { FormField, TextInput, SelectInput, MoneyInput, DateInput } from "@/components/ui/form";
 import { useToast } from "@/components/ui/toast";
 import { AssetIcon, FilterIcon, CloseIcon } from "@/components/ui/icons";
@@ -149,6 +149,7 @@ export default function JobsPage() {
     if(params.has("job"))setSheetJob(data.acJobs.find(j=>j.id===params.get("job"))??null);
     if(params.has("new")&&canOperateJobs&&canWrite){
       if(params.get("new")==="service"){setJobType("service");setStatus(defaultStatusForJobType("service"));setPipeMeters(0);}
+      if(params.get("new")==="scheduled"){setStatus("scheduled");setScheduledDate(localDay());}
       setFormOpen(true);
     }
   },[ready,data,canOperateJobs,canWrite]);
@@ -591,9 +592,9 @@ export default function JobsPage() {
             complete={canOperateJobs&&canWrite?(job)=>void handleJobStatusUpdate(job.id,job.status==="scheduled"&&job.jobType==="installation"?{status:"installed",installedDate:localDay()}:{status:"completed"}):undefined}
           />
         ) : (
-          <div className="grid gap-4 xl:grid-cols-2">
+          <div className="hv-job-cards">
             {jobs.map((job) => (
-              <JobCard issuedDue={ledger.register.get(job.id)?.due}
+              <JobCard issued={ledger.register.get(job.id)} ledgerReady={ledger.ready}
                 key={job.id}
                 job={job}
                 profit={computeJobProfitability(job, jobItemsByJob.get(job.id) ?? [], jobLinkedExpenseTotals?.get(job.id) ?? [])}
@@ -611,7 +612,7 @@ export default function JobsPage() {
                 onJobSheet={() => setSheetJob(job)}
                 onEdit={() => loadJob(job)}
                 onSchedule={() => {loadJob(job);setStatus("scheduled");}}
-                onInstalled={() => void handleJobStatusUpdate(job.id, { status: "installed", installedDate: new Date().toISOString().slice(0, 10) })}
+                onInstalled={() => void handleJobStatusUpdate(job.id, { status: "installed", installedDate: localDay() })}
                 onComplete={() => void handleJobStatusUpdate(job.id, { status: "completed" })}
                 onDelete={() => setDeleteTarget(job)}
                 deleting={deletingJobId === job.id}
@@ -894,149 +895,163 @@ export default function JobsPage() {
   );
 }
 
-/** Redesigned per docs/UI_POLISH_AUDIT.md Part 4/3: the previous version's
- * heavy dark header and up to 7-8 equal-weight action buttons are replaced
- * with a light card (a thin teal marker instead of a full dark block) and
- * a single primary action + Call + a "More" menu for everything else.
- * Only one primary action per context: the status-workflow action
- * (Schedule/Mark installed/Complete) when one applies, otherwise "Open"
- * is promoted to primary so the card never has zero primary actions. */
-function JobCard({ issuedDue, job, profit, assigneePhone, locale, business, notificationLogs, notifySettings, canManageJobs, canOperateJobs, canSeeFinancials, canWrite, disabledHint, onServiceDone, onJobSheet, onEdit, onSchedule, onInstalled, onComplete, onDelete, deleting }: { issuedDue?:number; job: ACJob; profit: JobProfitability; assigneePhone?: string; locale: Locale; business: BusinessInfo; notificationLogs: ReturnType<typeof useNotificationLogs>; notifySettings: ReturnType<typeof loadNotificationSettings>; canManageJobs: boolean; canOperateJobs: boolean; canSeeFinancials: boolean; canWrite: boolean; disabledHint: string | null; onServiceDone: () => void; onJobSheet: () => void; onEdit: () => void; onSchedule: () => void; onInstalled: () => void; onComplete: () => void; onDelete: () => void; deleting?: boolean }) {
+function JobCard({
+  issued, ledgerReady, job, profit, assigneePhone, locale, business, notificationLogs, notifySettings,
+  canManageJobs, canOperateJobs, canSeeFinancials, canWrite, disabledHint,
+  onServiceDone, onJobSheet, onEdit, onSchedule, onInstalled, onComplete, onDelete, deleting,
+}: {
+  issued?: ReturnType<ReturnType<typeof useLedger>["register"]["get"]>;
+  ledgerReady: boolean;
+  job: ACJob;
+  profit: JobProfitability;
+  assigneePhone?: string;
+  locale: Locale;
+  business: BusinessInfo;
+  notificationLogs: ReturnType<typeof useNotificationLogs>;
+  notifySettings: ReturnType<typeof loadNotificationSettings>;
+  canManageJobs: boolean;
+  canOperateJobs: boolean;
+  canSeeFinancials: boolean;
+  canWrite: boolean;
+  disabledHint: string | null;
+  onServiceDone: () => void;
+  onJobSheet: () => void;
+  onEdit: () => void;
+  onSchedule: () => void;
+  onInstalled: () => void;
+  onComplete: () => void;
+  onDelete: () => void;
+  deleting?: boolean;
+}) {
   const { t } = useLocale();
+  const w = useWords();
   const router = useRouter();
-  const balance = issuedDue??(job.quotedAmount - job.depositAmount);
+  const bill = ledgerReady ? issued : undefined;
+  const invoiceHref = "/jobs/" + encodeURIComponent(job.id) + "/invoice";
+  const quoteBalance = Math.max(0, job.quotedAmount - job.depositAmount);
   const isContractor = job.assigneeType === "contractor";
+  const late = overdue(job, localDay());
   const [messageTarget, setMessageTarget] = useState<"customer" | "assignee" | null>(null);
-
+  const displayDate = (day: string) => new Date(day.slice(0, 10) + "T12:00:00Z").toLocaleDateString(
+    locale === "en" ? "en-GB" : locale + "-LK",
+    { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Colombo" },
+  );
+  const equipment = job.description || [job.brand, job.btu && job.btu + " BTU", job.unitType, job.unitCount && "× " + job.unitCount].filter(Boolean).join(" ");
+  const serviceAction = job.status === "service_due" || (job.status === "completed" && late);
   const statusAction = !canOperateJobs ? null :
-    job.status === "deposit_received"
-      ? { label: t("jobs.schedule"), onClick: onSchedule }
+    job.status === "quote" || job.status === "deposit_received"
+      ? { label: w("Schedule / edit", "සැලසුම් / වෙනස් කරන්න", "அட்டவணை / திருத்து"), onClick: onSchedule }
       : job.status === "scheduled"
-        ? job.jobType==="installation"?{ label: t("jobs.mark_installed"), onClick: onInstalled }:{label:t("jobs.complete"),onClick:onComplete}
-        : job.status === "installed"
-          ? { label: t("jobs.complete"), onClick: onComplete }
-          : null;
+        ? job.jobType === "installation" ? { label: t("jobs.mark_installed"), onClick: onInstalled } : { label: t("jobs.complete"), onClick: onComplete }
+        : serviceAction
+          ? { label: w("Record service", "සේවාව සටහන් කරන්න", "சேவையைப் பதிவு செய்"), onClick: onServiceDone }
+          : job.status === "installed"
+            ? { label: t("jobs.complete"), onClick: onComplete }
+            : null;
 
+  const invoiceAction = bill
+    ? bill.due > 0
+      ? w("Receive payment", "ගෙවීම ගන්න", "பணம் பெறு")
+      : t("jinv.view_invoice")
+    : eligible(job)
+      ? w("Create invoice", "ඉන්වොයිසිය සාදන්න", "விலைப்பட்டியல் உருவாக்கு")
+      : "";
   const menuItems: ActionMenuItem[] = [
     ...(job.phone ? [{ label: t("msg.send_message"), onSelect: () => setMessageTarget("customer") }] : []),
     ...(canOperateJobs && assigneePhone && job.assignedTechnician
       ? [{ label: t("jobs.notify_assignee"), onSelect: () => setMessageTarget("assignee") }]
       : []),
-    ...(canOperateJobs&&canMarkServiceDone(job)
+    ...(canOperateJobs && canMarkServiceDone(job) && !serviceAction
       ? [{ label: t("jobs.service_done"), onSelect: onServiceDone, disabled: !canWrite }]
       : []),
-    ...(statusAction ? [{ label: t("jobs.open"), onSelect: onJobSheet }] : []),
-    // Part 12's overflow list includes Invoice directly from the card —
-    // previously only reachable by first opening the Job Sheet drawer.
-    ...(canSeeFinancials ? [{ label: t("jinv.view_invoice"), onSelect: () => router.push(`/jobs/${job.id}/invoice`) }] : []),
+    ...(canSeeFinancials ? [{ label: t("jinv.view_invoice"), onSelect: () => router.push(invoiceHref) }] : []),
     ...(canOperateJobs ? [{ label: t("common.edit"), onSelect: onEdit, disabled: !canWrite }] : []),
-    ...(canManageJobs
-      ? [{ label: deleting ? t("common.saving") : t("common.delete"), onSelect: onDelete, tone: "danger" as const, disabled: !canWrite || deleting }]
-      : []),
+    ...(canManageJobs ? [{ label: deleting ? t("common.saving") : t("common.delete"), onSelect: onDelete, tone: "danger" as const, disabled: !canWrite || deleting }] : []),
   ];
 
   return (
-    <article className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-      <div className="h-1 bg-teal-500" />
-      <div className="p-4">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <p className="font-mono text-xs font-semibold text-teal-700">{job.jobNo}</p>
-            <h2 className="mt-1 truncate text-base font-semibold text-slate-900">{job.customerName}</h2>
-            <p className="mt-0.5 text-xs text-slate-500">{jobTypeLabel(job.jobType ?? "installation", locale)}</p>
+    <article className={"hv-job-card" + (late ? " is-overdue" : "")}>
+      <div className="hv-job-card-heading">
+        <div>
+          <p className="hv-job-ref">{job.jobNo}</p>
+          <button type="button" onClick={onJobSheet} className="hv-job-customer">{job.customerName || job.jobNo}</button>
+          <p className="hv-card-muted">{jobTypeLabel(job.jobType ?? "installation", locale)}</p>
+        </div>
+        <span className={`hv-job-stage ${jobStatusClass(job.status)}`}>
+          {job.status === "scheduled" && job.jobType !== "installation" ? w("Scheduled", "සැලසුම් කර ඇත", "திட்டமிடப்பட்டது") : jobStatusLabel(job.status, locale)}
+          {job.amcContract && " · AMC"}
+        </span>
+      </div>
+
+      <div className="hv-card-site">
+        <div>
+          <p className="hv-job-equipment">{equipment}</p>
+          {job.address && <p className="hv-card-muted">{job.address}</p>}
+        </div>
+        {job.address && <NavigateLink address={job.address} label={t("common.navigate")} variant="icon" />}
+      </div>
+
+      <div className="hv-card-details">
+        <div>
+          <small>{t("jobs.assignee")}</small>
+          <b className={unassigned(job) ? "hv-warn" : ""}>{job.assignedTechnician || (unassigned(job) ? w("Unassigned", "පවරා නැත", "ஒதுக்கப்படவில்லை") : "—")}</b>
+          {job.assignedTechnician && job.assigneeType && <span className="hv-card-muted"> · {isContractor ? t("work.contractors") : t("work.team")}</span>}
+        </div>
+        <div>
+          <small>{t("common.date")}</small>
+          <b>{job.scheduledDate ? displayDate(job.scheduledDate) : w("Not scheduled", "සැලසුම් කර නැත", "திட்டமிடப்படவில்லை")}</b>
+          {job.scheduledTime && job.scheduledDate && <span className="hv-card-muted"> · {job.scheduledTime}</span>}
+        </div>
+        {job.serviceDueDate && (
+          <div className={"hv-card-service " + serviceDueUrgencyClass(serviceDueUrgency(job.serviceDueDate))}>
+            <b>{t("jobs.service_due_label")} · {displayDate(job.serviceDueDate)}</b>
+            <span>{serviceDueLabel(job.serviceDueDate, locale)}{job.serviceDueManual && " · " + t("jobs.service_due_manual_short")}</span>
           </div>
-          <span className={`shrink-0 rounded-md px-2 py-1 text-xs font-semibold ${jobStatusClass(job.status)}`}>
-            {jobStatusLabel(job.status, locale)}
-            {job.amcContract && " · AMC"}
-          </span>
-        </div>
-
-        {job.assignedTechnician && (
-          <p className="mt-2 flex items-center gap-2 text-xs font-medium text-slate-600">
-            {t("jobs.assignee")}: {job.assignedTechnician}
-            {job.assigneeType === "contractor" && <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-amber-800">{t("work.contractors")}</span>}
-            {job.assigneeType === "team" && <span className="rounded-md bg-teal-100 px-1.5 py-0.5 text-teal-800">{t("work.team")}</span>}
-          </p>
         )}
-        <div className="mt-2 flex items-center gap-2">
-          <p className="min-w-0 flex-1 truncate text-sm text-slate-500">{job.address}</p>
-          <NavigateLink address={job.address} label={t("common.navigate")} variant="icon" />
-        </div>
-        <p className="mt-2 line-clamp-2 text-sm text-slate-700">
-          {job.description}
-          {job.btu && ` · ${job.btu} BTU`}
-          {job.pipeMeters != null && ` · ${job.pipeMeters}m pipe`}
-        </p>
-        {canSeeFinancials&&<div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
-          <Metric label={t("jobs.quote_label")} value={formatLkr(job.quotedAmount)} />
-          <Metric label={t("jobs.deposit_label")} value={formatLkr(job.depositAmount)} />
-          <Metric label={t("jobs.balance_label")} value={formatLkr(balance)} />
-          {canSeeFinancials && isContractor && job.subcontractCost != null && (
-            <Metric label={t("jobs.subcontract_cost")} value={formatLkr(job.subcontractCost)} />
-          )}
-          {/* Round 5 finding: this used to be its own quotedAmount -
-              subcontractCost shortcut, bypassing computeJobProfitability
-              entirely -- wrong the moment a contractor job also has
-              material/other costs recorded, and a real cross-page
-              mismatch against the Job Sheet's Net Profit. Now the same
-              authoritative figure, with the same "—" until hasCostData
-              is true as everywhere else it's shown. */}
-          {canSeeFinancials && isContractor && job.subcontractCost != null && (
-            <Metric label={t("jobs.margin")} value={profit.hasCostData ? formatLkr(profit.grossProfit) : "—"} />
-          )}
-        </div>}
-        {(job.scheduledDate || job.serviceDueDate) && <div className="mt-3 flex flex-wrap gap-1.5 text-xs font-semibold">{job.scheduledDate && <span className="rounded-md bg-slate-100 px-2 py-1 text-slate-700">{t("common.date")}: {job.scheduledDate} {job.scheduledTime}</span>}{job.serviceDueDate && <span className={`rounded-md border px-2 py-1 ${serviceDueUrgencyClass(serviceDueUrgency(job.serviceDueDate))}`}>{t("jobs.service_due_label")}: {job.serviceDueDate} ({serviceDueLabel(job.serviceDueDate, locale)}){job.serviceDueManual && ` · ${t("jobs.service_due_manual_short")}`}</span>}</div>}
-        <div className="mt-3"><AcJobReminderTimeline job={job} logs={notificationLogs} settings={notifySettings} /></div>
+        {(job.pipeMeters ?? 0) > 100 ? (
+          <p className="hv-card-pipe-warning">{w("Check pipe length", "නල දිග පරීක්ෂා කරන්න", "குழாய் நீளத்தைச் சரிபார்")} · {job.pipeMeters?.toLocaleString("en-LK")} m</p>
+        ) : job.pipeMeters != null && job.pipeMeters > 0 && <p className="hv-card-muted">{w("Pipe", "නල", "குழாய்")} · {job.pipeMeters} m</p>}
+      </div>
 
-        <div className="mt-3 flex items-center gap-2 border-t border-slate-100 pt-3">
-          {statusAction ? (
-            <Button variant="primary" size="sm" onClick={statusAction.onClick} disabled={!canWrite} title={!canWrite ? (disabledHint ?? undefined) : undefined}>
-              {statusAction.label}
-            </Button>
-          ) : (
-            <Button variant="primary" size="sm" onClick={onJobSheet}>
-              {t("jobs.open")}
-            </Button>
-          )}
-          {statusAction && (
-            <Button variant="secondary" size="sm" onClick={onJobSheet}>
-              {t("jobs.open")}
-            </Button>
-          )}
-          {job.phone && <CallLink phone={job.phone} label={t("common.call")} variant="icon" />}
-          {menuItems.length > 0 && (
-            <div className="ml-auto">
-              <ActionMenu items={menuItems} label={t("jobs.more_actions")} />
+      {canSeeFinancials && (job.status !== "cancelled" || bill) && (
+        <div className="hv-card-finance">
+          <div className="hv-pair">
+            <b>{bill ? w("Issued invoice", "නිකුත් කළ ඉන්වොයිසිය", "வழங்கிய விலைப்பட்டியல்") : w("Job quotation", "වැඩ මිල ගණන", "பணி மதிப்பீடு")}</b>
+            {bill ? <span className={"hv-pill " + (bill.due > 0 ? "amber" : "green")}>{bill.due === 0 ? t("jinv.paid_in_full") : bill.received > 0 ? w("Partially paid", "අර්ධ ගෙවීම", "பகுதி கட்டணம்") : w("Unpaid", "නොගෙවූ", "செலுத்தப்படவில்லை")}</span> : <span className="hv-card-muted">{ledgerReady ? w("Invoice not issued", "ඉන්වොයිසිය නිකුත් කර නැත", "விலைப்பட்டியல் வழங்கப்படவில்லை") : w("Verifying invoice status", "ඉන්වොයිසි තත්ත්වය පරීක්ෂා කරමින්", "விலைப்பட்டியல் நிலை சரிபார்க்கப்படுகிறது")}</span>}
+          </div>
+          <dl className="hv-card-amounts">
+            <div><dt>{bill ? w("Invoice total", "ඉන්වොයිස් එකතුව", "விலைப்பட்டியல் மொத்தம்") : t("jobs.quote_label")}</dt><dd>{formatLkr(bill ? bill.issue.amount : job.quotedAmount)}</dd></div>
+            <div><dt>{bill ? w("Total received", "ලැබුණු මුළු මුදල", "பெற்ற மொத்தம்") : w("Advance", "අත්තිකාරම්", "முன்பணம்")}</dt><dd>{formatLkr(bill ? bill.received : job.depositAmount)}</dd></div>
+            {ledgerReady && <div><dt>{bill ? w("Outstanding", "හිඟ මුදල", "நிலுவை") : w("Quote balance", "මිල ගණනේ ඉතිරි", "மதிப்பீட்டு மீதி")}</dt><dd className={bill && bill.due === 0 ? "hv-ok" : (bill?.due ?? quoteBalance) > 0 ? "hv-warn" : ""}>{formatLkr(bill?.due ?? quoteBalance)}</dd></div>}
+          </dl>
+          {isContractor && job.subcontractCost != null && (
+            <div className="hv-card-cost">
+              <span>{t("jobs.subcontract_cost")} <b>{formatLkr(job.subcontractCost)}</b></span>
+              <span>{t("jobs.margin")} <b>{profit.hasCostData ? formatLkr(profit.grossProfit) : "—"}</b></span>
             </div>
           )}
+          {ledgerReady && invoiceAction && (
+            <Link className="hv-link" href={invoiceHref + (bill && bill.due > 0 ? "#payment" : "")}>{invoiceAction} →</Link>
+          )}
         </div>
+      )}
 
-        {job.phone && (
-          <MessageSendButton
-            renderTrigger={false}
-            open={messageTarget === "customer"}
-            onOpenChange={(v) => setMessageTarget(v ? "customer" : null)}
-            phone={job.phone}
-            recipientName={job.customerName}
-            context={{ type: "ac_job", job, business }}
-            defaultTemplate={defaultTemplateForJob(job.status)}
-            contextId={job.id}
-          />
+      {job.serviceDueDate && <AcJobReminderTimeline job={job} logs={notificationLogs} settings={notifySettings} />}
+      <div className="hv-card-actions">
+        {statusAction && (
+          <button type="button" className="hv-btn primary" onClick={statusAction.onClick} disabled={!canWrite} title={!canWrite ? (disabledHint ?? undefined) : undefined}>{statusAction.label}</button>
         )}
-        {assigneePhone && job.assignedTechnician && (
-          <MessageSendButton
-            renderTrigger={false}
-            open={messageTarget === "assignee"}
-            onOpenChange={(v) => setMessageTarget(v ? "assignee" : null)}
-            phone={assigneePhone}
-            recipientName={job.assignedTechnician}
-            context={{ type: "ac_job", job, business }}
-            defaultTemplate="job_assignee_dispatch"
-            contextId={job.id}
-            label={t("jobs.notify_assignee")}
-          />
-        )}
+        <button type="button" className={"hv-btn" + (statusAction ? "" : " primary")} onClick={onJobSheet}>{t("jobs.open")}</button>
+        {job.phone && <CallLink phone={job.phone} label={t("common.call")} variant="icon" />}
+        {menuItems.length > 0 && <div className="ml-auto"><ActionMenu items={menuItems} label={t("jobs.more_actions")} /></div>}
       </div>
+
+      {job.phone && (
+        <MessageSendButton renderTrigger={false} open={messageTarget === "customer"} onOpenChange={(v) => setMessageTarget(v ? "customer" : null)} phone={job.phone} recipientName={job.customerName} context={{ type: "ac_job", job, business }} defaultTemplate={defaultTemplateForJob(job.status)} contextId={job.id} />
+      )}
+      {assigneePhone && job.assignedTechnician && (
+        <MessageSendButton renderTrigger={false} open={messageTarget === "assignee"} onOpenChange={(v) => setMessageTarget(v ? "assignee" : null)} phone={assigneePhone} recipientName={job.assignedTechnician} context={{ type: "ac_job", job, business }} defaultTemplate="job_assignee_dispatch" contextId={job.id} label={t("jobs.notify_assignee")} />
+      )}
     </article>
   );
 }

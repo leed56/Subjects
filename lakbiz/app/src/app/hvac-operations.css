@@ -598,3 +598,188 @@
 .hv-btn.hv-preview-toggle { justify-content: space-between; gap: 8px; flex-wrap:wrap; text-align:left; }
 .hv-preview-toggle span { font-size:12px; }
 @media (max-width:650px) { .hv-team-summary { grid-template-columns:repeat(3,minmax(0,1fr)); } }
+
+/* Dispatch overview and job cards share compact, light operational surfaces. */
+.hv-home .hv-split { align-items: start; }
+.hv-home .hv-panel { padding: 18px 20px; }
+.hv-agenda > .hv-head, .hv-attention > .hv-head, .hv-billing-overview > .hv-head {
+  min-height: 0;
+  padding-bottom: 14px;
+}
+.hv-agenda-empty {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  border-radius: 9px;
+  background: #f3f7fa;
+  padding: 12px;
+  font-size: 13px;
+}
+.hv-agenda-section {
+  border-top: 1px solid #e3ebf1;
+  margin-top: 13px;
+  padding-top: 12px;
+}
+.hv-agenda-section h3, .hv-billing-groups h3 {
+  padding: 0 0 8px;
+  color: #253d51;
+}
+.hv-agenda-row {
+  display: grid;
+  grid-template-columns: minmax(84px, .8fr) minmax(0, 1.45fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding: 10px 2px;
+  border-bottom: 1px solid #edf2f5;
+  min-width: 0;
+  border-radius: 5px;
+}
+.hv-agenda-row:last-child { border-bottom: 0; }
+.hv-agenda-row:hover { background: #f1faf8; }
+.hv-agenda-row > div { min-width: 0; }
+.hv-agenda-date strong { display: block; font-size: 14px; }
+.hv-agenda-date small { margin: 0; letter-spacing: 0; font-size: 11px; }
+.hv-agenda-customer b { color: #16364a; }
+.hv-agenda-stage { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; font-size: 12px; }
+.hv-quiet { padding-bottom: 1px; }
+.hv-workload .hv-pair { align-items: baseline; padding: 0; border: 0; }
+.hv-workload .hv-pair > a { font-size: 12px; }
+.hv-workload-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 8px; }
+.hv-workload-item {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 8px;
+  padding: 8px 10px;
+  background: #f4f7fa;
+  border: 1px solid #e4ecf2;
+  border-radius: 9px;
+  font-size: 13px;
+}
+.hv-workload-avatar {
+  display: inline-grid;
+  flex: 0 0 32px;
+  height: 32px;
+  place-items: center;
+  border-radius: 8px;
+  background: #e0f4f1;
+  color: #006960;
+  font-size: 11px;
+  font-weight: 700;
+}
+.hv-workload-item p { font-size: 12px; }
+.hv-attention .hv-issue { padding-block: 12px; }
+.hv-billing-groups { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr); gap: 18px; }
+.hv-billing-groups > div { min-width: 0; }
+.hv-billing-groups > div + div { border-left: 1px solid #e3ebf1; padding-left: 18px; }
+.hv-billing-groups .hv-pair { align-items: baseline; padding: 0; border: 0; }
+.hv-billing-groups .hv-pair > a { font-size: 12px; }
+.hv-billing-metrics { display: grid; gap: 8px; }
+.hv-billing-groups > div:last-child .hv-billing-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.hv-billing-metrics > div {
+  padding: 9px 12px;
+  background: #f4f7f9;
+  border-radius: 8px;
+  min-width: 0;
+}
+.hv-billing-metrics dt { font-size: 12px; color: #465e70; font-weight: 600; }
+.hv-billing-metrics dd { font-size: 20px; font-weight: 730; letter-spacing: -.025em; line-height: 1.4; color: #142b42; }
+.hv-billing-metrics > .hv-billing-due { background: #fff5e4; }
+.hv-billing-due dd { color: #945100; }
+
+.hv-job-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 405px), 1fr));
+  align-items: stretch;
+  gap: 12px;
+}
+.hv-job-card {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-width: 0;
+  padding: 15px;
+  border: 1px solid #d7e3ed;
+  border-left: 3px solid #b5d9d5;
+  border-radius: 13px;
+  background: #fff;
+  color: #132c42;
+  font-size: 13px;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  box-shadow: 0 3px 12px #17364e06;
+}
+.hv-job-card.is-overdue { border-left-color: #c13d4d; }
+.hv-job-card-heading, .hv-card-site, .hv-card-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+.hv-job-card-heading { align-items: flex-start; }
+.hv-job-ref { font-size: 11px; font-weight: 650; letter-spacing: .01em; color: #526b7e; }
+.hv-job-customer { text-align: left; color: #17364b; font-size: 17px; font-weight: 740; line-height: 1.35; }
+.hv-job-customer:hover { color: #006960; text-decoration: underline; }
+.hv-job-stage { padding: 5px 8px; font-size: 11px; font-weight: 650; border-radius: 7px; text-align: center; flex-shrink: 0; max-width: 45%; }
+.hv-job-equipment { font-weight: 600; margin-bottom: 3px; }
+.hv-card-muted { color: #526579; font-size: 12px; font-weight: 450; }
+.hv-card-details { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 7px 12px; }
+.hv-card-details small { display: block; color: #526579; font-size: 11px; margin-bottom: 2px; }
+.hv-card-details b { font-size: 12px; }
+.hv-card-service {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 6px 9px;
+  border: 1px solid;
+  border-radius: 8px;
+  font-size: 12px;
+}
+.hv-card-service[class*="border-red"] { border-color: #fecdd3; }
+.hv-card-service[class*="border-amber"] { border-color: #fde68a; }
+.hv-card-service[class*="border-orange"] { border-color: #fed7aa; }
+.hv-card-service[class*="border-emerald"] { border-color: #a7f3d0; }
+.hv-card-pipe-warning { grid-column: 1 / -1; font-size: 12px; color: #945100; font-weight: 650; }
+.hv-card-finance {
+  display: grid;
+  gap: 8px;
+  background: #f5f8fa;
+  border: 1px solid #e3ebf2;
+  border-radius: 10px;
+  padding: 10px 11px;
+}
+.hv-card-finance .hv-pair { gap: 5px; padding: 0 0 5px; }
+.hv-card-finance .hv-pill { font-size: 11px; }
+.hv-pill.amber { color: #945100; background: #fff1d6; }
+.hv-card-amounts { display: flex; flex-wrap: wrap; gap: 6px 9px; }
+.hv-card-amounts > div { flex: 1 1 85px; min-width: 0; }
+.hv-card-amounts dt { font-size: 11px; color: #526579; }
+.hv-card-amounts dd { font-size: 15px; font-weight: 730; line-height: 1.4; letter-spacing: -.015em; }
+.hv-card-cost { display: flex; gap: 6px 10px; flex-wrap: wrap; font-size: 11px; color: #526579; }
+.hv-card-cost b { color: #1d364c; }
+.hv-card-finance > .hv-link { font-size: 12px; }
+.hv-job-card > .mt-3 { margin-top: 0; }
+.hv-card-actions { justify-content: flex-start; flex-wrap: wrap; border-top: 1px solid #e5edf3; padding-top: 10px; margin-top: auto; }
+.hv-card-actions .hv-btn { padding: 7px 10px; min-height: 36px; }
+.hv-card-site > a, .hv-card-actions > a { width: 36px; height: 36px; }
+.hv-job-card :focus-visible, .hv-home a:focus-visible { outline: 2px solid #008f83; outline-offset: 3px; }
+
+@media (max-width: 650px) {
+  .hv-home .hv-panel { padding: 14px; }
+  .hv-job-card { padding: 13px; gap: 9px; }
+  .hv-job-card-heading { gap: 6px; }
+  .hv-agenda-row { grid-template-columns: minmax(70px, .7fr) minmax(0, 1.2fr); gap: 6px 10px; }
+  .hv-agenda-stage { grid-column: 2; }
+  .hv-billing-groups { grid-template-columns: 1fr; gap: 12px; }
+  .hv-billing-groups > div + div { border-left: 0; padding-left: 0; border-top: 1px solid #e3ebf1; padding-top: 12px; }
+  .hv-billing-metrics dd { font-size: 18px; }
+  .hv-card-actions .hv-btn { min-height: 44px; }
+  .hv-card-site > a, .hv-card-actions > a { width: 44px; height: 44px; }
+}

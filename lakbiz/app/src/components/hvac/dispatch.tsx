@@ -47,11 +47,17 @@ export function HvacDashboard({ data }: { data: AppData }) {
   const { t, locale } = useLocale();
   const today = localDay();
   const jobs = data.acJobs.filter((j) => j.status !== "cancelled");
-  const sorted = jobs
+  const appointments = jobs
     .filter((j) => j.scheduledDate && j.scheduledDate >= today)
     .sort((a, b) => appointment(a).localeCompare(appointment(b)));
-  const now = sorted.filter((j) => j.scheduledDate === today);
-  const next = sorted.filter((j) => j.scheduledDate !== today && j.status !== "completed").slice(0, 4);
+  const now = appointments.filter((j) => j.scheduledDate === today);
+  const upcoming = appointments
+    .filter((j) => j.scheduledDate !== today && !["completed", "installed", "service_due"].includes(j.status))
+    .slice(0, 3);
+  const nextServices = jobs
+    .filter((j) => j.serviceDueDate && j.serviceDueDate >= today)
+    .sort((a, b) => a.serviceDueDate!.localeCompare(b.serviceDueDate!))
+    .slice(0, 3);
   const open = jobs.filter(unassigned);
   const late = jobs
     .filter((j) => overdue(j, today))
@@ -59,7 +65,8 @@ export function HvacDashboard({ data }: { data: AppData }) {
   const bills = [...l.register.values()];
   const owing = bills.filter((b) => b.due > 0);
   const due = owing.reduce((sum, b) => sum + b.due, 0);
-  const waiting = jobs.filter((j) => eligible(j) && !l.register.has(j.id));
+  const unissued = jobs.filter((j) => !l.register.has(j.id));
+  const waiting = unissued.filter(eligible);
   const unowned = w("Unassigned", "පවරා නැත", "ஒதுக்கப்படவில்லை");
   const date = (day: string) =>
     new Date(day + "T12:00:00Z").toLocaleDateString(locale === "en" ? "en-GB" : locale + "-LK", {
@@ -67,23 +74,40 @@ export function HvacDashboard({ data }: { data: AppData }) {
       weekday: "short",
       month: "short",
       day: "numeric",
+      ...(day.slice(0, 4) !== today.slice(0, 4) ? { year: "numeric" } : {}),
     });
-  function visits(list: ACJob[], future = false) {
+
+  const active = jobs.filter((j) => j.status !== "completed");
+  const workload = new Map<string, { name: string; today: number; active: number }>();
+  for (const job of active) {
+    const person = job.assigneeType === "contractor"
+      ? data.contractors.find((c) => c.id === job.assigneeId)
+      : data.technicians.find((c) => c.id === job.assigneeId);
+    const name = person?.name || job.assignedTechnician;
+    if (!name) continue;
+    const key = person?.id || name.trim().toLocaleLowerCase();
+    const row = workload.get(key) ?? { name, today: 0, active: 0 };
+    row.active++;
+    if (job.scheduledDate === today) row.today++;
+    workload.set(key, row);
+  }
+  const crews = [...workload.entries()].sort(([, a], [, b]) => b.today - a.today || b.active - a.active);
+
+  function visits(list: ACJob[], service = false) {
     return list.map((j) => (
-      <Link href={jobPath(j.id)} key={j.id} className="hv-visit">
-        <div>
-          {future && <small>{date(j.scheduledDate!)}</small>}
-          <strong>{j.scheduledTime || "—"}</strong>
+      <Link href={jobPath(j.id)} key={j.id} className="hv-agenda-row">
+        <div className="hv-agenda-date">
+          <strong>{service ? date(j.serviceDueDate!) : j.scheduledTime || "—"}</strong>
+          {!service && j.scheduledDate !== today && <small>{date(j.scheduledDate!)}</small>}
         </div>
-        <div>
-          <b>{j.customerName}</b>
-          <p>{j.address}</p>
+        <div className="hv-agenda-customer">
+          <b>{j.customerName || j.jobNo}</b>
+          <p>{j.address || jobTypeLabel(j.jobType, locale)}</p>
         </div>
-        <div>
+        <div className="hv-agenda-stage">
           <span className={unassigned(j) ? "hv-warn" : ""}>{j.assignedTechnician || unowned}</span>
-          <p>{jobTypeLabel(j.jobType, locale)}</p>
+          {service ? <span className="hv-pill blue">{t("jobs.service_due_label")}</span> : <Stage job={j} />}
         </div>
-        <Stage job={j} />
       </Link>
     ));
   }
@@ -97,52 +121,68 @@ export function HvacDashboard({ data }: { data: AppData }) {
         <nav className="hv-actions">
           {l.enabled && (
             <>
-              <Link className="hv-btn" href="/bills?due=1">
-                {w("Receive payment", "ගෙවීම ගන්න", "பணம் பெறு")}
-              </Link>
-              <Link className="hv-btn" href="/sales">
-                {t("inv.invoice")}
-              </Link>
+              <Link className="hv-btn" href="/bills?due=1">{w("Receive payment", "ගෙවීම ගන්න", "பணம் பெறு")}</Link>
+              <Link className="hv-btn" href="/sales">{t("inv.invoice")}</Link>
             </>
           )}
-          <Link className="hv-btn" href="/schedule">
-            {w("Schedule", "කාලසටහන", "அட்டவணை")}
-          </Link>
-          {orgRole !== "technician" && l.canWrite && (
-            <Link className="hv-btn primary" href="/jobs?new=1">
-              {t("jobs.new")}
-            </Link>
-          )}
+          {canAccessShopRoute("/schedule") && <Link className="hv-btn" href="/schedule">{w("Schedule", "කාලසටහන", "அட்டவணை")}</Link>}
+          {orgRole !== "technician" && l.canWrite && <Link className="hv-btn primary" href="/jobs?new=1">{t("jobs.new")}</Link>}
         </nav>
       </div>
+
       <div className="hv-split">
-        <section className="hv-panel">
+        <section className="hv-panel hv-agenda">
           <div className="hv-head">
             <div>
               <small>{date(today)}</small>
-              <h2>
-                {w("Today's schedule", "අද කාලසටහන", "இன்றைய அட்டவணை")} · {now.length}
-              </h2>
+              <h2>{w("Today's schedule", "අද කාලසටහන", "இன்றைய அட்டவணை")} · {now.length}</h2>
             </div>
-            <Link className="hv-link" href="/jobs">
-              {t("jobs.title")} →
+            <Link className="hv-link" href={canAccessShopRoute("/schedule") ? "/schedule" : "/jobs"}>
+              {w("View schedule", "කාලසටහන බලන්න", "அட்டவணையைப் பார்")} →
             </Link>
           </div>
-          {now.length ? (
-            visits(now)
-          ) : (
-            <p className="hv-empty">
-              {w("No appointments today", "අද හමුවීම් නැත", "இன்று சந்திப்புகள் இல்லை")}
-            </p>
+          {now.length ? visits(now) : (
+            <div className="hv-agenda-empty">
+              <p>{w("No appointments today", "අද හමුවීම් නැත", "இன்று சந்திப்புகள் இல்லை")}</p>
+              {orgRole !== "technician" && l.canWrite && (
+                <Link className="hv-link" href="/jobs?new=scheduled">{w("Schedule a job", "වැඩක් සැලසුම් කරන්න", "பணியைத் திட்டமிடு")} →</Link>
+              )}
+            </div>
           )}
-          {!!next.length && (
-            <>
-              <h3>{w("Up next", "ඉදිරියට", "அடுத்து")}</h3>
-              {visits(next, true)}
-            </>
+          {!!upcoming.length && (
+            <div className="hv-agenda-section">
+              <h3>{w("Upcoming appointments", "ඉදිරි හමුවීම්", "வரவிருக்கும் சந்திப்புகள்")}</h3>
+              {visits(upcoming)}
+            </div>
           )}
+          <div className="hv-agenda-section">
+            <h3>{w("Next services due", "ඉදිරි සේවා", "அடுத்த சேவைகள்")}</h3>
+            {nextServices.length ? visits(nextServices, true) : (
+              <p className="hv-quiet">{w("No future service dates recorded", "ඉදිරි සේවා දින නැත", "எதிர்கால சேவை தேதிகள் இல்லை")}</p>
+            )}
+          </div>
+          <div className="hv-agenda-section hv-workload">
+            <div className="hv-pair">
+              <h3>{w("Team workload", "කණ්ඩායමේ වැඩ", "குழு பணிச்சுமை")}</h3>
+              {canAccessShopRoute("/teams") && <Link className="hv-link" href="/teams">{t("nav.field_teams")} →</Link>}
+            </div>
+            {crews.length ? (
+              <div className="hv-workload-grid">
+                {crews.slice(0, 4).map(([key, crew]) => (
+                  <div key={key} className="hv-workload-item">
+                    <span className="hv-workload-avatar" aria-hidden="true">{crew.name.trim().slice(0, 2).toUpperCase()}</span>
+                    <div>
+                      <b>{crew.name}</b>
+                      <p>{crew.active} {w("active jobs", "සක්‍රීය වැඩ", "செயலில் உள்ள பணிகள்")} · {crew.today} {w("today", "අද", "இன்று")}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : <p className="hv-quiet">{w("No active jobs assigned", "සක්‍රීය වැඩ පවරා නැත", "செயலில் உள்ள பணிகள் ஒதுக்கப்படவில்லை")}</p>}
+          </div>
         </section>
-        <section className="hv-panel">
+
+        <section className="hv-panel hv-attention">
           <div className="hv-head">
             <h2>{w("Needs attention", "අවධානය අවශ්‍යයි", "கவனம் தேவை")}</h2>
           </div>
@@ -150,9 +190,7 @@ export function HvacDashboard({ data }: { data: AppData }) {
             <strong className={late.length ? "hv-danger" : ""}>{late.length}</strong>
             <div>
               <b>{w("Overdue services", "කල් ඉකුත් වූ සේවා", "தாமதமான சேவைகள்")}</b>
-              <p>
-                {late[0]?.customerName} {late[0]?.serviceDueDate}
-              </p>
+              {!!late.length && <p>{late[0].customerName} · {date(late[0].serviceDueDate!)}</p>}
             </div>
             →
           </Link>
@@ -160,23 +198,22 @@ export function HvacDashboard({ data }: { data: AppData }) {
             <strong className={open.length ? "hv-warn" : ""}>{open.length}</strong>
             <div>
               <b>{unowned}</b>
-              <p>
-                {open
-                  .slice(0, 2)
-                  .map((j) => j.customerName)
-                  .join(" · ")}
-              </p>
+              {!!open.length && <p>{open.slice(0, 2).map((j) => j.customerName).join(" · ")}</p>}
             </div>
             →
           </Link>
           {l.ready && (
             <>
               <Link className="hv-issue" href="/sales">
-                <strong>{waiting.length}</strong>
-                <b>{w("Awaiting invoice", "ඉන්වොයිසිය අවශ්‍යයි", "விலைப்பட்டியல் நிலுவை")}</b>→
+                <strong className={waiting.length ? "hv-warn" : ""}>{waiting.length}</strong>
+                <div>
+                  <b>{w("Awaiting invoice", "ඉන්වොයිසිය අවශ්‍යයි", "விலைப்பட்டியல் நிலுவை")}</b>
+                  {!!waiting.length && <p>{waiting.slice(0, 2).map((j) => j.customerName).join(" · ")}</p>}
+                </div>
+                →
               </Link>
               <Link className="hv-issue" href="/bills?due=1">
-                <strong className={due ? "hv-warn" : ""}>{owing.length}</strong>
+                <strong className={due > 0 ? "hv-warn" : ""}>{owing.length}</strong>
                 <div>
                   <b>{w("Unpaid invoices", "නොගෙවූ ඉන්වොයිසි", "செலுத்தாதவை")}</b>
                   <p>{rs(due)}</p>
@@ -187,41 +224,47 @@ export function HvacDashboard({ data }: { data: AppData }) {
           )}
         </section>
       </div>
+
       <LedgerStatus ledger={l} />
       {l.ready && (
-        <section className="hv-panel">
+        <section className="hv-panel hv-billing-overview">
           <div className="hv-head">
             <h2>{w("Job billing · All time", "වැඩ බිල්පත් · සියල්ල", "பணி கட்டணம் · மொத்தம்")}</h2>
-            <Link className="hv-link" href="/bills">
-              {t("bills.title")} →
-            </Link>
+            <Link className="hv-link" href="/bills">{t("bills.title")} →</Link>
           </div>
-          <div className="hv-metrics">
-            {[
-              [w("Issued", "නිකුත් කළ", "வழங்கியவை"), bills.reduce((s, b) => s + b.issue.amount, 0)],
-              [t("jobs.deposit_label"), bills.reduce((s, b) => s + b.doc.job.depositAmount, 0)],
-              [
-                w("Later payments", "පසු ගෙවීම්", "பிற கட்டணங்கள்"),
-                bills.reduce((s, b) => s + b.received - b.doc.job.depositAmount, 0),
-              ],
-              [t("common.balance"), due],
-            ].map(([label, value]) => (
-              <div key={label}>
-                <small>{label}</small>
-                <strong>{rs(Number(value))}</strong>
+          <div className="hv-billing-groups">
+            <div>
+              <div className="hv-pair">
+                <h3>{w("Unissued jobs", "නිකුත් නොකළ වැඩ", "வழங்காத பணிகள்")} · {unissued.length}</h3>
+                <Link className="hv-link" href="/jobs">{t("jobs.title")} →</Link>
               </div>
-            ))}
+              <dl className="hv-billing-metrics">
+                <div><dt>{w("Quoted value", "මිල ගණන", "மதிப்பீட்டு மதிப்பு")}</dt><dd>{rs(unissued.reduce((s, j) => s + j.quotedAmount, 0))}</dd></div>
+                <div><dt>{w("Recorded advances", "සටහන් කළ අත්තිකාරම්", "பதிவான முன்பணம்")}</dt><dd>{rs(unissued.reduce((s, j) => s + j.depositAmount, 0))}</dd></div>
+              </dl>
+            </div>
+            <div>
+              <h3>{w("Issued invoices", "නිකුත් කළ ඉන්වොයිසි", "வழங்கிய விலைப்பட்டியல்")} · {bills.length}</h3>
+              <dl className="hv-billing-metrics">
+                {[
+                  [w("Invoiced", "ඉන්වොයිස් කළ", "விலைப்பட்டியல் தொகை"), bills.reduce((s, b) => s + b.issue.amount, 0)],
+                  [w("Invoice deposits", "ඉන්වොයිස් අත්තිකාරම්", "விலைப்பட்டியல் முன்பணம்"), bills.reduce((s, b) => s + b.doc.job.depositAmount, 0)],
+                  [w("Later payments", "පසු ගෙවීම්", "பிற கட்டணங்கள்"), bills.reduce((s, b) => s + b.received - b.doc.job.depositAmount, 0)],
+                  [w("Outstanding", "හිඟ මුදල", "நிலுவை"), due],
+                ].map(([label, value], i) => (
+                  <div key={label} className={i === 3 && due > 0 ? "hv-billing-due" : ""}><dt>{label}</dt><dd>{rs(Number(value))}</dd></div>
+                ))}
+              </dl>
+            </div>
           </div>
         </section>
       )}
+
       <div className="hv-actions">
         {["jobs", "stock", "customers", "suppliers", "reports"].map(
-          (x) =>
-            canAccessShopRoute("/" + x) && (
-              <Link key={x} className="hv-btn" href={"/" + x}>
-                {x === "reports" ? t("reports.title") : t("nav." + x)} ↗
-              </Link>
-            ),
+          (x) => canAccessShopRoute("/" + x) && (
+            <Link key={x} className="hv-btn" href={"/" + x}>{x === "reports" ? t("reports.title") : t("nav." + x)} ↗</Link>
+          ),
         )}
       </div>
     </div>
