@@ -56,6 +56,7 @@ export type MessageContext =
        * fallback in buildJobInvoiceText is still a correct invoice, just
        * not itemized. */
       items?: InvoiceLineItem[];
+      paidAfterDeposit?: number;
     }
   | {
       type: "custom";

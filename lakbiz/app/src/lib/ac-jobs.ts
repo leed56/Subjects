@@ -51,6 +51,7 @@ export function jobStatusLabel(
 ): string {
   const row = AC_JOB_STATUSES.find((s) => s.value === status);
   if (!row) return status;
+  if(locale==="ta") return {quote:"மதிப்பீடு",deposit_received:"முன்பணம் பெறப்பட்டது",scheduled:"திட்டமிடப்பட்டது",installed:"நிறுவப்பட்டது",service_due:"சேவை நிலுவை",completed:"முடிந்தது",cancelled:"ரத்து"}[status];
   return locale === "si" ? row.labelSi : row.labelEn;
 }
 

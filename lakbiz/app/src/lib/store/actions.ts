@@ -1,3 +1,4 @@
+import {validMaterial} from "@/lib/hvac";
 import { newId, todayKey } from "@/lib/format";
 import { generateBillNo, generateGrnNo, generatePoNo, type BusinessInfo } from "@/lib/invoice";
 import { clampCompanyIncomeTaxRatePct } from "@/lib/income-tax";
@@ -823,14 +824,17 @@ export function addACJob(data: AppData, input: ACJobInput): AppData {
       (jobType === "service" || jobType === "repair")
     ) {
       const base =
-        input.scheduledDate ?? new Date().toISOString().slice(0, 10);
+        input.scheduledDate || new Date().toISOString().slice(0, 10);
       serviceDueDate = computeServiceDueFromDays(base, intervalDays);
     }
   }
 
+  const existingNos=new Set(data.acJobs.map(j=>j.jobNo));
+  let serial=data.acJobs.length;
+  while(existingNos.has(generateJobNo(serial))) serial++;
   const job = {
     id: newId(),
-    jobNo: generateJobNo(data.acJobs.length),
+    jobNo: generateJobNo(serial),
     date: new Date().toISOString(),
     jobType,
     assignedTechnician: input.assignedTechnician?.trim() || undefined,
@@ -852,6 +856,7 @@ export function addACJob(data: AppData, input: ACJobInput): AppData {
     pipeMeters: input.pipeMeters,
     status,
     scheduledDate: input.scheduledDate,
+    scheduledTime: input.scheduledTime || undefined,
     installedDate,
     serviceDueDate,
     serviceDueManual,
@@ -948,7 +953,7 @@ export function updateACJob(
         ...j,
         jobType: input.jobType ?? j.jobType,
         assignedTechnician:
-          input.assignedTechnician?.trim() ?? j.assignedTechnician,
+          "assigneeId" in input ? input.assignedTechnician?.trim() || undefined : input.assignedTechnician?.trim() ?? j.assignedTechnician,
         assigneeType: "assigneeType" in input ? input.assigneeType : j.assigneeType,
         assigneeId: "assigneeId" in input ? input.assigneeId : j.assigneeId,
         subcontractCost:
@@ -974,7 +979,8 @@ export function updateACJob(
         depositAmount: input.depositAmount ?? j.depositAmount,
         pipeMeters: input.pipeMeters ?? j.pipeMeters,
         status,
-        scheduledDate: input.scheduledDate ?? j.scheduledDate,
+        scheduledDate: (input.scheduledDate ?? j.scheduledDate) || undefined,
+        scheduledTime: (input.scheduledTime ?? j.scheduledTime) || undefined,
         installedDate,
         serviceDueDate,
         serviceDueManual,
@@ -1045,7 +1051,8 @@ export function deleteACJob(data: AppData, id: string): AppData {
 export function addJobItem(data: AppData, input: JobItemInput, userId?: string): AppData {
   const name = input.name.trim();
   if (!name || !data.acJobs.some((j) => j.id === input.jobId)) return data;
-  const qty = input.qty > 0 ? input.qty : 1;
+  const qty=input.qty;
+  if (!validMaterial(qty,input.unit) || (input.receiveQty!=null && !validMaterial(input.receiveQty,input.unit))) return data;
 
   let unitPrice = Math.max(0, input.unitPrice);
   let products = data.products;
@@ -1108,10 +1115,9 @@ export function addJobItem(data: AppData, input: JobItemInput, userId?: string):
     }
 
     const product = productId ? products.find((p) => p.id === productId) : undefined;
-    // Not checking product.active here: that field lands in a separate,
-    // not-yet-merged PR (#45). Follow-up once it lands: also reject
-    // consuming a deactivated/discontinued product.
-    if (!product || qty > product.stockQty) return data;
+    if (!product || product.active===false || qty > product.stockQty) return data;
+    const stockUnit=String(product.customFields?.unit??"").trim().toLowerCase();
+    if (stockUnit && (!validMaterial(qty,stockUnit) || (input.unit && input.unit.trim().toLowerCase()!==stockUnit))) return data;
     unitPrice = product.buyPrice;
     const nextQty = Math.max(0, product.stockQty - qty);
     products = products.map((p) => (p.id === product.id ? { ...p, stockQty: nextQty } : p));

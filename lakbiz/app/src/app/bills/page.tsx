@@ -1,4 +1,5 @@
 "use client";
+import { HvacBilling } from "@/components/hvac/billing";
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -68,6 +69,7 @@ export default function BillsPage() {
     );
   }
 
+  const hvac=org.sector==="ac_hvac" && orgRole==="owner" && can("ac_jobs");
   const salesTotal = data.sales.reduce((sum, s) => sum + s.total, 0);
   const profitTotal = data.sales.reduce((sum, s) => sum + s.profit, 0);
   const creditTotal = data.sales
@@ -149,22 +151,23 @@ export default function BillsPage() {
   return (
     <AppShell>
       <ProMain>
+        {hvac&&<HvacBilling data={data} archive/>}
         {org.sector === "grocery" ? (
           <GroceryWorkspaceHeader
             eyebrow={groceryWorkspaceCopy(locale, "bills").eyebrow}
             title={groceryWorkspaceCopy(locale, "bills").title}
             description={groceryWorkspaceCopy(locale, "bills").description}
             detail={<><span className="rounded-full bg-emerald-50 px-2.5 py-1 text-emerald-700">Real checkout records</span><span className="rounded-full bg-blue-50 px-2.5 py-1 text-blue-700">LKR totals</span></>}
-            actions={<><ProButton href="/sales">{t("bills.create_sale")}</ProButton>{orgRole === "owner" && <ProButton href="/returns" variant="secondary">Returns control</ProButton>}</>}
+            actions={<><ProButton href={hvac?"/sales?parts=1":"/sales"}>{t("bills.create_sale")}</ProButton>{orgRole === "owner" && <ProButton href="/returns" variant="secondary">Returns control</ProButton>}</>}
           />
         ) : (
-        <ProPageHeader
+        hvac && data.sales.length===0 ? null : <ProPageHeader
           eyebrow={t("bills.archive_eyebrow")}
           title={t("bills.title")}
           description={`${t("bills.subtitle")} · ${data.sales.length} ${t("bills.count")}`}
           actions={
             <>
-              <ProButton href="/sales">{t("bills.create_sale")}</ProButton>
+              <ProButton href={hvac?"/sales?parts=1":"/sales"}>{t("bills.create_sale")}</ProButton>
               {orgRole === "owner" && (
                 <ProButton href="/returns" variant="secondary">Returns control</ProButton>
               )}
@@ -236,12 +239,12 @@ export default function BillsPage() {
         )}
 
         <section className={data.sales.length > 0 ? "mt-5" : ""}>
-          {data.sales.length === 0 ? (
+          {data.sales.length === 0 && hvac ? null : data.sales.length === 0 ? (
             <ProCard>
               <ProEmptyState
                 title={t("bills.no_bills")}
                 description={t("bills.no_bills_desc")}
-                action={<ProButton href="/sales">{t("bills.create_sale")}</ProButton>}
+                action={<ProButton href={hvac?"/sales?parts=1":"/sales"}>{t("bills.create_sale")}</ProButton>}
               />
             </ProCard>
           ) : bills.length === 0 ? (

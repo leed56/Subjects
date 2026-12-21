@@ -1,4 +1,7 @@
 "use client";
+import {phoneDigits} from "@/lib/hvac";
+import {useLedger,useWords} from "@/components/hvac/ledger";
+import {CustomerJobs, ContactActions, serviceSummary} from "@/components/hvac/customer-jobs";
 
 import type { FormEvent } from "react";
 import { useEffect, useState } from "react";
@@ -52,6 +55,9 @@ export default function CustomersPage() {
   const { t, locale } = useLocale();
   const { canWrite, disabledHint } = useWriteAccess();
   const { can, org } = useSubscription();
+  const hvac=org.sector==="ac_hvac"&&can("ac_jobs")&&org.role!=="cashier";
+  const ledger=useLedger();
+  const w=useWords();
   const { toast } = useToast();
   const notificationLogs = useNotificationLogs(org.id);
 
@@ -101,6 +107,13 @@ export default function CustomersPage() {
     setPayBankAccountId(data.bankAccounts[0].id);
   }, [data?.bankAccounts, payBankAccountId, payCustomerId]);
 
+  const target=searchParams.get("customer");
+  const [opened,setOpened]=useState("");
+  useEffect(()=>{
+    if(!ready||!data||!target||target===opened)return;
+    setProfileCustomer(data.customers.find(c=>c.id===target)??null);
+    setOpened(target);
+  },[ready,data,target,opened]);
   if (!ready || !data) {
     return (
       <AppShell>
@@ -142,6 +155,9 @@ export default function CustomersPage() {
   const handleSave = async (e: FormEvent) => {
     e.preventDefault();
     if (!name.trim() || saving) return;
+    if (org.sector==="ac_hvac"&&phone.trim()&&phone!==editing?.phone&&!phoneDigits(phone)){
+      toast({tone:"error",title:w("Enter a local number or include + and the country code.","දේශීය අංකය හෝ + සමඟ රටේ කේතය යොදන්න.","உள்ளூர் எண் அல்லது + நாட்டுக் குறியீட்டுடன் உள்ளிடவும்.")});return;
+    }
     const limit = creditLimit === "" ? undefined : Number(creditLimit);
     const payload = { name, contactType, contactPerson, vatNumber, phone, address, creditLimit: limit };
     setSaving(true);
@@ -236,14 +252,17 @@ export default function CustomersPage() {
             {c.name}
             <ContactTypeBadge type={c.contactType} />
           </button>
+          {hvac&&<ContactActions phone={c.phone}/>}
           {c.contactType === "company" && c.contactPerson && (
             <p className="mt-0.5 text-xs text-slate-500">{c.contactPerson}</p>
           )}
         </div>
       ),
     },
-    { key: "phone", header: t("common.phone"), render: (c) => c.phone || "—", hideOnMobile: true },
-    { key: "type", header: t("cust.contact_type"), render: (c) => <ContactTypeBadge type={c.contactType} />, hideOnMobile: true },
+    ...(hvac?[{key:"service",header:t("jobs.service_due_label"),render:(c:Customer)=><span className="text-xs">{serviceSummary(data.acJobs,c.id,w)}</span>}]:[
+    { key: "phone", header: t("common.phone"), render: (c:Customer) => c.phone || "—", hideOnMobile: true },
+    { key: "type", header: t("cust.contact_type"), render: (c:Customer) => <ContactTypeBadge type={c.contactType} />, hideOnMobile: true },
+    ]),
     {
       key: "outstanding",
       header: t("cust.credit_owed"),
@@ -252,8 +271,9 @@ export default function CustomersPage() {
         const overLimit = c.creditLimit != null && c.creditBalance > c.creditLimit;
         return (
           <div>
+            {ledger.ready&&<p className="text-xs font-semibold text-teal-800">HVAC · {formatLkr([...ledger.register.values()].filter(x=>x.doc.job.customerId===c.id).reduce((n,b)=>n+b.due,0))}</p>}
             <p className={`font-mono font-semibold ${c.creditBalance > 0 ? "text-amber-700" : "text-slate-500"}`}>
-              {formatLkr(c.creditBalance)}
+              {ledger.ready && "POS · "}{formatLkr(c.creditBalance)}
             </p>
             {overLimit && <StatusBadge tone="danger">{t("cust.over_limit")}</StatusBadge>}
           </div>
@@ -527,6 +547,8 @@ export default function CustomersPage() {
         {/* Customer profile drawer */}
         {profileCustomer && (
           <CustomerProfileDrawer
+            invoiceCount={hvac?[...ledger.register.values()].filter(b=>b.doc.job.customerId===profileCustomer.id).length:0}
+            jobHistory={hvac?<CustomerJobs id={profileCustomer.id} jobs={data.acJobs} ledger={ledger}/>:null}
             customer={data.customers.find((c) => c.id === profileCustomer.id) ?? profileCustomer}
             sales={data.sales.filter((s) => s.customerId === profileCustomer.id)}
             payments={data.customerPayments.filter((p) => p.customerId === profileCustomer.id)}
@@ -762,6 +784,7 @@ export default function CustomersPage() {
 
 
 function CustomerProfileDrawer({
+  invoiceCount,jobHistory,
   customer,
   sales,
   payments,
@@ -773,6 +796,8 @@ function CustomerProfileDrawer({
   onRecordPayment,
   onOpenReceipt,
 }: {
+  invoiceCount:number;
+  jobHistory?:React.ReactNode;
   customer: Customer;
   sales: NonNullable<ReturnType<typeof useAppStore>["data"]>["sales"];
   payments: NonNullable<ReturnType<typeof useAppStore>["data"]>["customerPayments"];
@@ -833,7 +858,7 @@ function CustomerProfileDrawer({
         onChange={(v) => onTabChange(v as ProfileTab)}
         tabs={[
           { value: "overview", label: t("cust.tab_overview") },
-          { value: "invoices", label: `${t("nav.bills")} (${sales.length})` },
+          { value: "invoices", label: `${t("nav.bills")} (${sales.length+invoiceCount})` },
           { value: "payments", label: `${t("cust.recent_payments")} (${payments.length})` },
           { value: "ledger", label: t("cust.ledger") },
           { value: "equipment", label: t("assets.title") },
@@ -842,6 +867,7 @@ function CustomerProfileDrawer({
       />
 
       <div className="mt-4">
+        {(tab==="overview"||tab==="invoices")&&jobHistory}
         {tab === "overview" && (
           <div className="space-y-4">
             <div className="grid grid-cols-2 gap-3">

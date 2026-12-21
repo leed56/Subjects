@@ -54,7 +54,6 @@ import {
   deleteVehicleFromCloud,
   syncVehicleSaleSnapshot,
   deleteProductFromCloud,
-  deleteACJobFromCloud,
   deleteACJobSnapshot,
   syncCustomerProductPriceSnapshot,
   syncTechnicianSnapshot,
@@ -1839,6 +1838,7 @@ function useAppStoreState(): AppStoreValue {
       latestDataRef.current = next;
       saveAppData(next, org.id);
 
+      if (subscription.isDemo && !org.id && org.sector==="ac_hvac") return {ok:true};
       if (!isOnline) {
         if (org.id) {
           bumpOfflinePendingChange(org.id);
@@ -1868,6 +1868,8 @@ function useAppStoreState(): AppStoreValue {
       orgRole,
       isOnline,
       org.id,
+      org.sector,
+      subscription.isDemo,
       pushJobSnapshot,
       scheduleCloudPush,
       refreshOfflinePendingState,
@@ -1894,6 +1896,7 @@ function useAppStoreState(): AppStoreValue {
       latestDataRef.current = next;
       saveAppData(next, org.id);
 
+      if (subscription.isDemo && !org.id && org.sector==="ac_hvac") return {ok:true};
       if (!isOnline) {
         if (org.id) {
           bumpOfflinePendingChange(org.id);
@@ -1922,6 +1925,8 @@ function useAppStoreState(): AppStoreValue {
       isOnline,
       can,
       org.id,
+      org.sector,
+      subscription.isDemo,
       pushJobSnapshot,
       scheduleCloudPush,
       refreshOfflinePendingState,
@@ -1948,6 +1953,7 @@ function useAppStoreState(): AppStoreValue {
       latestDataRef.current = next;
       saveAppData(next, org.id);
 
+      if (subscription.isDemo && !org.id && org.sector==="ac_hvac") return {ok:true};
       if (!isOnline) {
         if (org.id) {
           bumpOfflinePendingChange(org.id);
@@ -1976,6 +1982,8 @@ function useAppStoreState(): AppStoreValue {
       can,
       isOnline,
       org.id,
+      org.sector,
+      subscription.isDemo,
       pushJobSnapshot,
       scheduleCloudPush,
       refreshOfflinePendingState,
@@ -2004,6 +2012,7 @@ function useAppStoreState(): AppStoreValue {
       latestDataRef.current = next;
       saveAppData(next, org.id);
 
+      if (subscription.isDemo && !org.id && org.sector==="ac_hvac") return {ok:true};
       if (!isOnline) {
         if (org.id) {
           bumpOfflinePendingChange(org.id);
@@ -2057,6 +2066,8 @@ function useAppStoreState(): AppStoreValue {
       orgRole,
       isOnline,
       org.id,
+      org.sector,
+      subscription.isDemo,
       org.isAuthenticated,
       user,
       canSeeFinancials,
@@ -2085,6 +2096,7 @@ function useAppStoreState(): AppStoreValue {
       latestDataRef.current = next;
       saveAppData(next, org.id);
 
+      if (subscription.isDemo && !org.id && org.sector==="ac_hvac") return {ok:true};
       if (!isOnline) {
         if (org.id) {
           bumpOfflinePendingChange(org.id);
@@ -2137,6 +2149,8 @@ function useAppStoreState(): AppStoreValue {
       orgRole,
       isOnline,
       org.id,
+      org.sector,
+      subscription.isDemo,
       org.isAuthenticated,
       user,
       canSeeFinancials,
@@ -3787,31 +3801,20 @@ function useAppStoreState(): AppStoreValue {
         return { ok: false, error: "Job not found" };
       }
 
+      // An invoice may have been issued on another device. Confirm the
+      // transactional delete before changing the cache or restoring stock.
       const next = deleteACJob(data, id);
+      if(org.id && org.isAuthenticated && user && isSupabaseConfigured()){
+        if(!isOnline) return {ok:false,error:"Connect before deleting a job."};
+        const err=await deleteACJobSnapshot(org.id,next,id);
+        if(err) return {ok:false,error:err};
+      }else if(org.id || org.isAuthenticated){
+        return {ok:false,error:"Cloud not connected"};
+      }
       setData(next);
-      latestDataRef.current = next;
-      saveAppData(next, org.id);
+      latestDataRef.current=next;
+      saveAppData(next,org.id);
 
-      if (!isOnline) {
-        if (org.id) {
-          bumpOfflinePendingChange(org.id);
-          refreshOfflinePendingState(org.id);
-        }
-        return { ok: true };
-      }
-
-      if (!org.id || !org.isAuthenticated || !user || !isSupabaseConfigured()) {
-        return { ok: false, error: "Cloud not connected" };
-      }
-
-      const err = await deleteACJobSnapshot(org.id, next, id);
-      if (err) {
-        setCloudSyncError(err);
-        touchOfflinePending(org.id);
-        refreshOfflinePendingState(org.id);
-        scheduleCloudPush(next);
-        return { ok: false, error: err };
-      }
 
       setCloudSyncError(null);
       scheduleCloudPush(next);
@@ -3828,7 +3831,6 @@ function useAppStoreState(): AppStoreValue {
       org.isAuthenticated,
       user,
       scheduleCloudPush,
-      refreshOfflinePendingState,
     ],
   );
 

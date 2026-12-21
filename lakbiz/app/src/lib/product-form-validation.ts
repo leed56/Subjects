@@ -1,9 +1,10 @@
+import {validMaterial} from "@/lib/hvac";
 import { categoriesForSector, defaultCategoryForSector } from "@/lib/sectors";
 import type { ProductInput } from "@/lib/store/types";
 import type { Product } from "@/lib/types";
 
 export type ProductField = "name" | "category" | "unit" | "sku" | "barcode" | "buyPrice" | "sellPrice" | "stockQty" | "reorderLevel";
-export type ProductError = "required" | "invalidCategory" | "nonNegative" | "sellingPrice" | "duplicateSku" | "duplicateBarcode";
+export type ProductError = "quantity" | "required" | "invalidCategory" | "nonNegative" | "sellingPrice" | "duplicateSku" | "duplicateBarcode";
 export type ProductErrors = Partial<Record<ProductField, ProductError>>;
 
 export const normalizeSku = (value: unknown) => String(value ?? "").trim().toLowerCase();
@@ -28,6 +29,7 @@ export function validateProductDraft(
     const value = input[field];
     if (value !== undefined && (!Number.isFinite(value) || value < 0)) errors[field] = "nonNegative";
   }
+  if(input.sectorId==="ac_hvac" && input.stockQty>0 && !validMaterial(input.stockQty,input.unit))errors.stockQty="quantity";
   if (!errors.sellPrice && input.sectorId === "grocery" && input.active !== false && input.sellPrice <= 0)
     errors.sellPrice = "sellingPrice";
   const sku = normalizeSku(input.sku);

@@ -53,6 +53,7 @@ export const AC_JOB_TYPES: {
 export function jobTypeLabel(type: ACJobType, locale: "si" | "en" | "ta" = "en"): string {
   const row = AC_JOB_TYPES.find((t) => t.value === type);
   if (!row) return type;
+  if(locale==="ta") return {installation:"நிறுவல்",service:"பராமரிப்பு",repair:"பழுது",inspection:"ஆய்வு",warranty:"உத்தரவாதம்",other:"மற்றவை"}[type];
   return locale === "si" ? row.labelSi : row.labelEn;
 }
 

@@ -167,14 +167,17 @@ export function ProductForm({
     form.sectorCustom[field.key] !== "" && (!Number.isFinite(Number(form.sectorCustom[field.key])) || Number(form.sectorCustom[field.key]) < 0));
   const errorText: Record<ProductError, string> = locale === "si" ? {
     required: "මෙම අගය අවශ්‍යයි.", invalidCategory: "ලැයිස්තුවෙන් කාණ්ඩයක් තෝරන්න.",
+    quantity:"ඒකකය සහ ප්‍රමාණය බලන්න. කැබලි පූර්ණ සංඛ්‍යා විය යුතුය.",
     nonNegative: "ශුන්‍ය හෝ ඊට වැඩි අගයක් ඇතුළත් කරන්න.", sellingPrice: "විකුණුම් මිල ශුන්‍යයට වඩා වැඩි විය යුතුය.",
     duplicateSku: "මෙම SKU වෙනත් භාණ්ඩයකට අයත්ය.", duplicateBarcode: "මෙම බාර්කෝඩ් වෙනත් භාණ්ඩයකට අයත්ය.",
   } : locale === "ta" ? {
     required: "இந்த மதிப்பு தேவை.", invalidCategory: "பட்டியலிலிருந்து ஒரு வகையைத் தேர்ந்தெடுக்கவும்.",
+    quantity:"அளவு மற்றும் அலகைச் சரிபார்க்கவும். துண்டுகளுக்கு முழு எண்ணை இடவும்.",
     nonNegative: "பூஜ்ஜியம் அல்லது அதற்கு மேற்பட்ட மதிப்பை உள்ளிடவும்.", sellingPrice: "விற்பனை விலை பூஜ்ஜியத்தை விட அதிகமாக இருக்க வேண்டும்.",
     duplicateSku: "இந்த SKU வேறு பொருளுக்குச் சொந்தமானது.", duplicateBarcode: "இந்தப் பட்டைக் குறியீடு வேறு பொருளுக்குச் சொந்தமானது.",
   } : {
     required: "This field is required.", invalidCategory: "Choose a category from the list.",
+    quantity:"Check the unit and quantity. Use whole numbers for pieces.",
     nonNegative: "Enter zero or a positive number.", sellingPrice: "An active grocery item needs a selling price above zero.",
     duplicateSku: "This SKU belongs to another product.", duplicateBarcode: "This barcode belongs to another product.",
   };

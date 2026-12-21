@@ -25,17 +25,18 @@ interface JobInvoiceViewProps {
   business: BusinessInfo;
   customerAddress?: string;
   showActions?: boolean;
+  paidAfterDeposit?: number;
   items?: InvoiceLineItem[];
 }
 
-export function JobInvoiceView({ job, business, customerAddress, showActions = true, items }: JobInvoiceViewProps) {
+export function JobInvoiceView({ job, business, customerAddress, showActions = true, paidAfterDeposit = 0, items }: JobInvoiceViewProps) {
   const { t, locale } = useLocale();
   const invoiceableItems = (items ?? []).filter((i) => i.invoiceable && i.customerPrice != null);
   const hasItemizedLines = invoiceableItems.length > 0;
   const invoiceTotal = hasItemizedLines ? invoiceableLinesTotal(invoiceableItems) : job.quotedAmount;
   const amounts = taxInvoiceAmountsForJob(job, business, hasItemizedLines ? invoiceTotal : undefined);
   const isTaxInvoice = amounts.isTaxInvoice;
-  const balance = invoiceTotal - job.depositAmount;
+  const balance = Math.round((invoiceTotal - job.depositAmount - paidAfterDeposit)*100)/100;
   const address = customerAddress ?? job.address;
   const showBuyer = Boolean(job.customerName || address || job.phone);
 
@@ -69,7 +70,7 @@ export function JobInvoiceView({ job, business, customerAddress, showActions = t
           <MessageSendButton
             phone={job.phone}
             recipientName={job.customerName}
-            context={{ type: "ac_job", job, business, items }}
+            context={{ type: "ac_job", job, business, items, paidAfterDeposit }}
             defaultTemplate="job_invoice"
             contextId={job.id}
             variant="compact"
@@ -227,13 +228,14 @@ export function JobInvoiceView({ job, business, customerAddress, showActions = t
               <span className="tabular-nums">-{formatLkr(job.depositAmount)}</span>
             </div>
           )}
+          {paidAfterDeposit>0&&<div className="flex justify-between"><span>{t("jobs.collected_label")}</span><span>-{formatLkr(paidAfterDeposit)}</span></div>}
           {balance > 0 ? (
             <div className="flex justify-between font-semibold text-amber-700">
               <span>{t("common.balance")}</span>
               <span className="tabular-nums">{formatLkr(balance)}</span>
             </div>
           ) : (
-            job.depositAmount > 0 && (
+            job.depositAmount + paidAfterDeposit > 0 && (
               <p className="text-center text-xs font-semibold text-emerald-700">{t("jinv.paid_in_full")}</p>
             )
           )}

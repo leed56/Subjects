@@ -13,8 +13,7 @@ import { CallLink, NavigateLink } from "@/components/ui/field-links";
 import { AppShell } from "@/components/shell/app-shell";
 import { ProMain, ProLoadingState } from "@/components/ui/pro-shell";
 import {
-  PageHeader,
-  MetricCard,
+
   EmptyState,
   SearchInput,
   Tabs,
@@ -24,10 +23,12 @@ import {
   type ActionMenuItem,
 } from "@/components/ui/primitives";
 import { Drawer, DrawerFooter, Dialog, ConfirmDialog } from "@/components/ui/overlay";
-import { DataTable, type DataTableColumn } from "@/components/ui/table";
+import { Dispatch, type Mode } from "@/components/hvac/dispatch";
+import { useLedger, useWords, LedgerStatus } from "@/components/hvac/ledger";
+import { appointment, localDay, overdue, unassigned, validMaterial, phoneDigits } from "@/lib/hvac";
 import { FormField, TextInput, SelectInput, MoneyInput, DateInput } from "@/components/ui/form";
 import { useToast } from "@/components/ui/toast";
-import { AssetIcon, PlusIcon, FilterIcon, CloseIcon } from "@/components/ui/icons";
+import { AssetIcon, FilterIcon, CloseIcon } from "@/components/ui/icons";
 import {
   AC_BRANDS,
   AC_BTU_OPTIONS,
@@ -76,7 +77,10 @@ import { invoiceableLinesTotal } from "@/lib/job-invoice";
 const UNIT_TYPES = ["Wall mounted", "Cassette", "Ducted", "Ceiling suspended", "Portable", "Window"];
 
 export default function JobsPage() {
-  const router = useRouter();
+  const ledger=useLedger();
+  const w=useWords();
+  const [focus,setFocus]=useState("");
+  const [scheduledTime,setScheduledTime]=useState("");
   const { data, ready, saveACJobToCloud, updateACJobToCloud, deleteACJobToCloud, recordACServiceToCloud, addJobItemToCloud, deleteJobItemToCloud } = useAppStore();
   const { t, locale } = useLocale();
   const { org, orgRole, canSeeFinancials } = useSubscription();
@@ -133,16 +137,21 @@ export default function JobsPage() {
   const [complaint, setComplaint] = useState("");
   const [diagnosis, setDiagnosis] = useState("");
 
-  // Cards|List toggle (Part 6) — remembered per browser like any other
-  // display preference, not synced to the backend.
-  const [viewMode, setViewMode] = useState<"cards" | "list">("cards");
-  useEffect(() => {
-    const stored = window.localStorage.getItem("lakbiz.jobs.view");
-    if (stored === "cards" || stored === "list") setViewMode(stored);
-  }, []);
-  useEffect(() => {
-    window.localStorage.setItem("lakbiz.jobs.view", viewMode);
-  }, [viewMode]);
+  const [viewMode,setViewMode]=useState<Mode>("list");
+  const initialized=useRef(false);
+  useEffect(()=>{
+    if(!ready||!data||initialized.current) return;
+    initialized.current=true;
+    const params=new URLSearchParams(location.search);
+    const saved=localStorage.getItem("lakbiz.dispatch.view");
+    if(saved==="calendar"||saved==="board"||saved==="cards") setViewMode(saved);
+    if(params.has("focus")){setFocus(params.get("focus")||"");setViewMode("list");}
+    if(params.has("job"))setSheetJob(data.acJobs.find(j=>j.id===params.get("job"))??null);
+    if(params.has("new")&&canOperateJobs&&canWrite){
+      if(params.get("new")==="service"){setJobType("service");setStatus(defaultStatusForJobType("service"));setPipeMeters(0);}
+      setFormOpen(true);
+    }
+  },[ready,data,canOperateJobs,canWrite]);
 
   const [teamFilter, setTeamFilter] = useState("all");
   const [sortKey, setSortKey] = useState<"scheduled" | "newest" | "jobNo">("scheduled");
@@ -158,7 +167,7 @@ export default function JobsPage() {
   const formSnapshotRef = useRef<string>("");
   const formSnapshot = JSON.stringify([
     customerId, customerName, phone, address, brand, btu, unitType, unitCount,
-    quotedAmount, depositAmount, pipeMeters, status, scheduledDate, serviceIntervalDays,
+    quotedAmount, depositAmount, pipeMeters, status, scheduledDate, scheduledTime, serviceIntervalDays,
     serviceDueManual, serviceDueDate, amcContract, notes, complaint, diagnosis, jobType,
     assigneeKey, subcontractCost,
   ]);
@@ -215,7 +224,7 @@ export default function JobsPage() {
   const resetForm = () => {
     setCustomerId(""); setCustomerName(""); setPhone(""); setAddress(""); setBrand(AC_BRANDS[0]);
     setBtu(18000); setUnitType(UNIT_TYPES[0]); setUnitCount(1); setDescription("");
-    setQuotedAmount(""); setDepositAmount(""); setPipeMeters(4); setStatus("quote"); setScheduledDate("");
+    setQuotedAmount(""); setDepositAmount(""); setPipeMeters(4); setStatus("quote"); setScheduledDate("");setScheduledTime("");
     setServiceIntervalDays(180); setServiceDueManual(false); setServiceDueDate(""); setAmcContract(false);
     setJobType("installation"); setAssigneeKey(""); setSubcontractCost(""); setNotes("");
     setComplaint(""); setDiagnosis(""); setEditing(null);
@@ -231,10 +240,14 @@ export default function JobsPage() {
     setAddress(job.address); setBrand(job.brand ?? AC_BRANDS[0]); setBtu(job.btu ?? 18000);
     setUnitType(job.unitType ?? UNIT_TYPES[0]); setUnitCount(job.unitCount); setDescription(job.description);
     setQuotedAmount(String(job.quotedAmount || "")); setDepositAmount(String(job.depositAmount || "")); setPipeMeters(job.pipeMeters ?? 4);
-    setStatus(job.status); setScheduledDate(job.scheduledDate ?? ""); setServiceIntervalDays(resolveServiceIntervalDays(job));
+    setStatus(job.status); setScheduledDate(job.scheduledDate ?? "");setScheduledTime(job.scheduledTime??""); setServiceIntervalDays(resolveServiceIntervalDays(job));
     setServiceDueManual(job.serviceDueManual ?? false); setServiceDueDate(job.serviceDueDate ?? "");
     setAmcContract(job.amcContract ?? false); setJobType(job.jobType ?? "installation");
-    setAssigneeKey(job.assigneeId ? `${job.assigneeType}:${job.assigneeId}` : "");
+    // Older records may only carry the technician's name. Preserve it on reschedule.
+    const teamKey = job.assigneeId ? `${job.assigneeType}:${job.assigneeId}` : "";
+    setAssigneeKey(teamKey && teamOptions.some(x => x.value === teamKey)
+      ? teamKey
+      : job.assignedTechnician || job.assigneeId ? "existing" : "");
     setSubcontractCost(String(job.subcontractCost ?? "")); setNotes(job.notes ?? "");
     setComplaint(job.complaint ?? ""); setDiagnosis(job.diagnosis ?? ""); setFormOpen(true);
   };
@@ -248,11 +261,14 @@ export default function JobsPage() {
   };
 
   const buildInput = () => {
-    const [aType, aId] = assigneeKey
+    const [aType, aId] = assigneeKey === "existing"
+      ? [editing?.assigneeType, editing?.assigneeId]
+      : assigneeKey
       ? (assigneeKey.split(":") as [JobAssigneeType, string])
       : [undefined, undefined];
-    const assigneeName =
-      aType === "team"
+    const assigneeName = assigneeKey === "existing"
+      ? editing?.assignedTechnician
+      : aType === "team"
         ? data.technicians.find((x) => x.id === aId)?.name
         : aType === "contractor"
           ? data.contractors.find((x) => x.id === aId)?.name
@@ -279,7 +295,8 @@ export default function JobsPage() {
       depositAmount: Number(depositAmount) || 0,
       pipeMeters,
       status,
-      scheduledDate: scheduledDate || undefined,
+      scheduledDate:editing?scheduledDate:scheduledDate||undefined,
+      scheduledTime: scheduledDate ? scheduledTime : "",
       amcContract,
       installedDate: status === "installed" && !editing?.installedDate ? new Date().toISOString().slice(0, 10) : editing?.installedDate,
       notes,
@@ -290,7 +307,25 @@ export default function JobsPage() {
 
   const handleJobSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!address.trim() || savingJob) return;
+    if (!address.trim() || !customerName.trim() || savingJob) return;
+    if(posted&&(Number(depositAmount)!==posted.doc.job.depositAmount||Number(quotedAmount)!==posted.doc.job.quotedAmount)){
+      toast({tone:"error",title:w("Review the issued invoice first.","පළමුව ඉන්වොයිසිය බලන්න.","முதலில் விலைப்பட்டியலைப் பார்க்கவும்.")});return;
+    }
+    if(phone && phone!==editing?.phone && !phoneDigits(phone)) {
+      toast({tone:"error",title:w("Check the phone number or include the country code.","දුරකථන අංකය සහ රටේ කේතය බලන්න.","தொலைபேசி எண் மற்றும் நாட்டுக் குறியீட்டைச் சரிபார்க்கவும்.")});return;
+    }
+    if(pipeMeters!==editing?.pipeMeters && pipeMeters!==0 && (!validMaterial(pipeMeters,"m")||Math.abs(pipeMeters*100-Math.round(pipeMeters*100))>1e-7)){
+      toast({tone:"error",title:w("Check pipe length in metres (up to two decimals).","නළ දිග මීටර් වලින් බලන්න.","குழாய் நீளத்தை மீட்டரில் சரிபார்க்கவும்.")});return;
+    }
+    if(scheduledTime&&!scheduledDate){toast({tone:"error",title:t("common.date")});return;}
+    const changedAmounts = !editing || Number(quotedAmount) !== editing.quotedAmount ||
+      Number(depositAmount) !== editing.depositAmount;
+    if (canSeeFinancials && changedAmounts && !posted && (Number(quotedAmount) < 0 || Number(depositAmount) < 0 ||
+        Number(depositAmount) > Number(quotedAmount))) {
+      toast({ tone: "error", title: w("Check the quote and deposit. The deposit cannot exceed the quote.",
+        "අත්තිකාරම මිල ගණන ඉක්මවිය නොහැක.", "முன்பணம் விலை மதிப்பீட்டை விட அதிகமாக இருக்கக் கூடாது.") });
+      return;
+    }
     const input = buildInput();
     setSavingJob(true);
     const result = await saveACJobToCloud(input, editing?.id);
@@ -367,6 +402,8 @@ export default function JobsPage() {
   ];
   const jobs = data.acJobs
     .filter((j) => {
+      if(focus==="unassigned"&&!unassigned(j))return false;
+      if(focus==="overdue"&&!overdue(j,localDay()))return false;
       const type = j.jobType ?? "installation";
       if (typeFilter !== "all" && type !== typeFilter) return false;
       if (filter !== "all" && j.status !== filter) return false;
@@ -375,162 +412,47 @@ export default function JobsPage() {
       return (
         j.jobNo.toLowerCase().includes(query) ||
         j.customerName.toLowerCase().includes(query) ||
-        j.address.toLowerCase().includes(query)
+        [j.address,j.phone,j.brand,j.btu,j.description,j.assignedTechnician].join(" ").toLowerCase().includes(query)
       );
     })
     .sort((a, b) => {
       if (sortKey === "jobNo") return a.jobNo < b.jobNo ? -1 : a.jobNo > b.jobNo ? 1 : 0;
       if (sortKey === "newest") return a.id < b.id ? 1 : -1;
       // "scheduled": soonest scheduled date first, unscheduled jobs last.
-      if (!a.scheduledDate && !b.scheduledDate) return 0;
-      if (!a.scheduledDate) return 1;
-      if (!b.scheduledDate) return -1;
-      return a.scheduledDate < b.scheduledDate ? -1 : 1;
+      return appointment(a).localeCompare(appointment(b));
     });
   const activeFilterCount = [typeFilter !== "all", filter !== "all", teamFilter !== "all"].filter(Boolean).length;
   const pending = data.acJobs.filter((j) => ["quote", "deposit_received", "scheduled"].includes(j.status));
   const scheduled = data.acJobs.filter((j) => j.status === "scheduled");
-  const serviceDue = data.acJobs.filter((j) => canMarkServiceDone(j));
-  const quoteTotal = data.acJobs.reduce((sum, j) => sum + j.quotedAmount, 0);
+  const serviceDue=data.acJobs.filter(j=>overdue(j,localDay()));
+  const quoteTotal = data.acJobs.filter(j=>j.status!=="cancelled").reduce((sum, j) => sum + j.quotedAmount, 0);
 
-  // List view (Part 6) — reuses the shared DataTable, which already
-  // degrades to stacked mobile cards, so this view is responsive for free.
-  const jobListColumns: DataTableColumn<ACJob>[] = [
-    {
-      key: "job",
-      header: t("jobs.col_job"),
-      render: (job) => (
-        <div className="min-w-0">
-          <p className="font-mono text-xs font-semibold text-teal-700">{job.jobNo}</p>
-          <p className="truncate text-xs text-slate-500">{jobTypeLabel(job.jobType ?? "installation", locale)}</p>
-        </div>
-      ),
-    },
-    {
-      key: "customer",
-      header: t("jobs.col_customer"),
-      render: (job) => <span className="font-medium text-slate-900">{job.customerName}</span>,
-    },
-    {
-      key: "equipment",
-      header: t("jobs.col_equipment"),
-      hideOnMobile: true,
-      render: (job) => (
-        <span className="truncate text-slate-600">
-          {[job.description, job.btu ? `${job.btu} BTU` : null].filter(Boolean).join(" · ") || "—"}
-        </span>
-      ),
-    },
-    {
-      key: "scheduled",
-      header: t("jobs.install_label"),
-      hideOnMobile: true,
-      render: (job) => <span className="text-slate-600">{job.scheduledDate || "—"}</span>,
-    },
-    {
-      key: "team",
-      header: t("jobs.col_team"),
-      hideOnMobile: true,
-      render: (job) => <span className="text-slate-600">{job.assignedTechnician || "—"}</span>,
-    },
-    {
-      key: "status",
-      header: t("common.status"),
-      render: (job) => (
-        <span className={`inline-flex rounded-md px-2 py-0.5 text-xs font-medium ${jobStatusClass(job.status)}`}>
-          {jobStatusLabel(job.status, locale)}
-        </span>
-      ),
-    },
-    ...(canSeeFinancials
-      ? ([
-          {
-            key: "quote",
-            header: t("jobs.quote_label"),
-            align: "right" as const,
-            hideOnMobile: true,
-            render: (job: ACJob) => formatLkr(job.quotedAmount),
-          },
-          {
-            key: "balance",
-            header: t("jobs.balance_label"),
-            align: "right" as const,
-            render: (job: ACJob) => formatLkr(job.quotedAmount - job.depositAmount),
-          },
-        ] satisfies DataTableColumn<ACJob>[])
-      : []),
-    {
-      key: "actions",
-      header: t("common.actions"),
-      align: "right",
-      render: (job) => (
-        <div className="flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
-          {job.phone && <CallLink phone={job.phone} label={t("common.call")} variant="icon" />}
-          {canOperateJobs && (
-            <ActionMenu
-              label={t("jobs.more_actions")}
-              items={[
-                { label: t("jinv.view_invoice"), onSelect: () => router.push(`/jobs/${job.id}/invoice`) },
-                { label: t("common.edit"), onSelect: () => loadJob(job), disabled: !canWrite },
-                ...(canManageJobs
-                  ? [{ label: t("common.delete"), onSelect: () => setDeleteTarget(job), tone: "danger" as const, disabled: !canWrite }]
-                  : []),
-              ]}
-            />
-          )}
-        </div>
-      ),
-    },
-  ];
+  const posted=editing?ledger.register.get(editing.id):undefined;
 
   return (
     <AppShell>
       <ProMain>
-        <PageHeader
-          title={t("jobs.title")}
-          description={`${t("jobs.subtitle")} — ${pending.length} ${t("jobs.pending")}`}
-          actions={
-            canOperateJobs ? (
-              <button
-                type="button"
-                disabled={!canWrite}
-                title={!canWrite ? disabledHint ?? undefined : undefined}
-                onClick={openCreate}
-                className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-teal-600 px-4 text-sm font-semibold text-white hover:bg-teal-700 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                <PlusIcon className="h-4 w-4" />
-                {t("jobs.new")}
-              </button>
-            ) : undefined
-          }
-          metrics={
-            <div className={`grid gap-3 sm:grid-cols-2 ${canOperateJobs ? "xl:grid-cols-4" : "xl:grid-cols-3"}`}>
-              <MetricCard label={t("jobs.pending")} value={String(pending.length)} hint={t("jobs.stat_pending_hint")} tone={pending.length ? "warning" : "default"} />
-              <MetricCard label={t("jobs.schedule")} value={String(scheduled.length)} hint={t("jobs.stat_scheduled_hint")} />
-              <MetricCard label={t("jobs.service_due_section")} value={String(serviceDue.length)} hint={t("jobs.stat_service_due_hint")} tone={serviceDue.length ? "warning" : "default"} />
-              {canOperateJobs && <MetricCard label={t("jobs.quote_label")} value={formatLkr(quoteTotal)} hint={t("jobs.stat_quote_total_hint")} tone="positive" />}
-            </div>
-          }
-        />
-        <WriteDisabledHint className="mb-4" />
-
-        {canOperateJobs && (
-          <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center">
-            <div className="flex-1"><AcRemindersBanner /></div>
-            {alertsFeatureEnabled && (
-              <button
-                type="button"
-                onClick={() => setAlertSettingsOpen(true)}
-                className="inline-flex shrink-0 items-center gap-1.5 self-start rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 sm:self-auto"
-              >
-                {t("ac_alerts.settings_title")}
-              </button>
-            )}
+        <div className="hv-head mb-3">
+          <div><small>HVAC · {org.name}</small><h1>{t("jobs.title")}</h1></div>
+          <div className="hv-actions">
+            {canOperateJobs&&<button className="hv-btn" onClick={()=>setAlertSettingsOpen(true)}>{w("Reminders","සිහිගැන්වීම්","நினைவூட்டல்கள்")}</button>}
+            {canOperateJobs&&<button className="hv-btn primary" disabled={!canWrite} onClick={openCreate}>{t("jobs.new")}</button>}
           </div>
-        )}
+        </div>
+        <div className="hv-strip">
+          <span>{w("Pending", "පොරොත්තුවෙන්", "நிலுவை")} <b>{pending.length}</b></span>
+          <span>{w("Scheduled","සැලසුම් කළ","திட்டமிட்டவை")} <b>{scheduled.length}</b></span>
+          <span>{w("Overdue","කල් ඉකුත්","தாமதம்")} <b>{serviceDue.length}</b></span>
+          {canSeeFinancials&&<span>{t("jobs.quote_label")} <b>{formatLkr(quoteTotal)}</b></span>}
+        </div>
+        <WriteDisabledHint className="mb-4" />
+        <LedgerStatus ledger={ledger}/>
+
+
 
         <Dialog open={alertSettingsOpen} onClose={() => setAlertSettingsOpen(false)} title={t("ac_alerts.settings_title")} size="sm">
-          <AcInAppAlertSettings />
+          <AcRemindersBanner/>
+          {alertsFeatureEnabled&&<AcInAppAlertSettings />}
         </Dialog>
 
         {/* Simplified toolbar (Part 5): search + one dropdown per filter
@@ -548,7 +470,7 @@ export default function JobsPage() {
               className="w-auto"
               options={[
                 { value: "all", label: t("jobs.all_types") },
-                ...AC_JOB_TYPES.map((tpe) => ({ value: tpe.value, label: locale === "si" ? tpe.labelSi : tpe.labelEn })),
+                ...AC_JOB_TYPES.map((tpe) => ({ value: tpe.value, label: jobTypeLabel(tpe.value,locale) })),
               ]}
             />
             <SelectInput
@@ -558,7 +480,7 @@ export default function JobsPage() {
               className="w-auto"
               options={[
                 { value: "all", label: `${t("jobs.all")} (${data.acJobs.length})` },
-                ...AC_JOB_STATUSES.map((s) => ({ value: s.value, label: locale === "si" ? s.labelSi : s.labelEn })),
+                ...AC_JOB_STATUSES.map((s) => ({ value: s.value, label: s.value==="scheduled"?w("Scheduled","සැලසුම් කළ","திட்டமிட்டவை"):jobStatusLabel(s.value,locale) })),
               ]}
             />
             <SelectInput
@@ -595,24 +517,14 @@ export default function JobsPage() {
             )}
           </button>
 
-          <div className="ml-auto flex shrink-0 items-center gap-0.5 rounded-lg border border-slate-200 bg-slate-50 p-0.5">
-            <button
-              type="button"
-              onClick={() => setViewMode("cards")}
-              aria-pressed={viewMode === "cards"}
-              className={`rounded-md px-2.5 py-1.5 text-xs font-semibold ${viewMode === "cards" ? "bg-white text-slate-900 shadow-sm" : "text-slate-500"}`}
-            >
-              {t("jobs.view_cards")}
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode("list")}
-              aria-pressed={viewMode === "list"}
-              className={`rounded-md px-2.5 py-1.5 text-xs font-semibold ${viewMode === "list" ? "bg-white text-slate-900 shadow-sm" : "text-slate-500"}`}
-            >
-              {t("jobs.view_list")}
-            </button>
+        </div>
+        <div className="hv-head mb-3">
+          <div className="hv-actions">
+            {(["list","board","calendar","cards"] as const).map((mode,i)=><button key={mode} type="button" className="hv-btn" aria-pressed={viewMode===mode} onClick={()=>{setViewMode(mode);localStorage.setItem("lakbiz.dispatch.view",mode);}}>
+              {[t("jobs.view_list"),w("Board","පුවරුව","பலகை"),w("Calendar","දින දර්ශනය","நாட்காட்டி"),t("jobs.view_cards")][i]}
+            </button>)}
           </div>
+          <div className="hv-actions">{["unassigned","overdue"].map((name,i)=><button key={name} className="hv-btn" aria-pressed={focus===name} onClick={()=>setFocus(focus===name?"":name)}>{i?w("Overdue","කල් ඉකුත්","தாமதம்"):w("Unassigned","පවරා නැත","ஒதுக்கப்படவில்லை")}</button>)}</div>
         </div>
 
         {/* Mobile filters sheet — the same three dropdowns, full-width. */}
@@ -635,14 +547,14 @@ export default function JobsPage() {
               <SelectInput
                 value={typeFilter}
                 onChange={(v) => setTypeFilter(v as ACJobType | "all")}
-                options={[{ value: "all", label: t("jobs.all_types") }, ...AC_JOB_TYPES.map((tpe) => ({ value: tpe.value, label: locale === "si" ? tpe.labelSi : tpe.labelEn }))]}
+                options={[{ value: "all", label: t("jobs.all_types") }, ...AC_JOB_TYPES.map((tpe) => ({ value: tpe.value, label: jobTypeLabel(tpe.value,locale) }))]}
               />
             </FormField>
             <FormField label={t("jobs.filter_status")}>
               <SelectInput
                 value={filter}
                 onChange={(v) => setFilter(v as ACJobStatus | "all")}
-                options={[{ value: "all", label: `${t("jobs.all")} (${data.acJobs.length})` }, ...AC_JOB_STATUSES.map((s) => ({ value: s.value, label: locale === "si" ? s.labelSi : s.labelEn }))]}
+                options={[{ value: "all", label: `${t("jobs.all")} (${data.acJobs.length})` }, ...AC_JOB_STATUSES.map((s) => ({ value: s.value, label: s.value==="scheduled"?w("Scheduled","සැලසුම් කළ","திட்டமிட்டவை"):jobStatusLabel(s.value,locale) }))]}
               />
             </FormField>
             <FormField label={t("jobs.filter_team")}>
@@ -672,16 +584,15 @@ export default function JobsPage() {
               ) : undefined
             }
           />
-        ) : viewMode === "list" ? (
-          <DataTable<ACJob>
-            columns={jobListColumns}
-            rows={jobs}
-            onRowClick={(job) => setSheetJob(job)}
+        ) : viewMode !== "cards" ? (
+          <Dispatch jobs={jobs} mode={viewMode} register={ledger.register} money={ledger.ready}
+            open={setSheetJob} service={canOperateJobs&&canWrite?setServiceDoneJob:undefined} edit={canOperateJobs&&canWrite?loadJob:undefined}
+            complete={canOperateJobs&&canWrite?(job)=>void handleJobStatusUpdate(job.id,job.status==="scheduled"&&job.jobType==="installation"?{status:"installed",installedDate:localDay()}:{status:"completed"}):undefined}
           />
         ) : (
           <div className="grid gap-4 xl:grid-cols-2">
             {jobs.map((job) => (
-              <JobCard
+              <JobCard issuedDue={ledger.register.get(job.id)?.due}
                 key={job.id}
                 job={job}
                 profit={computeJobProfitability(job, jobItemsByJob.get(job.id) ?? [], jobLinkedExpenseTotals?.get(job.id) ?? [])}
@@ -690,7 +601,7 @@ export default function JobsPage() {
                 business={data.business}
                 notificationLogs={notificationLogs}
                 notifySettings={notifySettings}
-                canManageJobs={canManageJobs}
+                canManageJobs={canManageJobs&&!ledger.register.has(job.id)}
                 canOperateJobs={canOperateJobs}
                 canSeeFinancials={canSeeFinancials}
                 canWrite={canWrite}
@@ -698,7 +609,7 @@ export default function JobsPage() {
                 onServiceDone={() => setServiceDoneJob(job)}
                 onJobSheet={() => setSheetJob(job)}
                 onEdit={() => loadJob(job)}
-                onSchedule={() => void handleJobStatusUpdate(job.id, { status: "scheduled" })}
+                onSchedule={() => {loadJob(job);setStatus("scheduled");}}
                 onInstalled={() => void handleJobStatusUpdate(job.id, { status: "installed", installedDate: new Date().toISOString().slice(0, 10) })}
                 onComplete={() => void handleJobStatusUpdate(job.id, { status: "completed" })}
                 onDelete={() => setDeleteTarget(job)}
@@ -732,11 +643,44 @@ export default function JobsPage() {
         }
       >
         <form id="job-form" onSubmit={handleJobSubmit} className="space-y-5">
+          <FormSection title={t("jobs.section_schedule")}>
+            <div className="grid grid-cols-2 gap-3">
+              <FormField label={t("common.status")}>
+                <SelectInput value={status} onChange={(v) => setStatus(v as ACJobStatus)} options={AC_JOB_STATUSES.map((s) => ({ value: s.value, label: s.value==="scheduled"?w("Scheduled","සැලසුම් කළ","திட்டமிட்டவை"):jobStatusLabel(s.value,locale) }))} />
+              </FormField>
+              <FormField label={t("common.date")}>
+                <DateInput value={scheduledDate} onChange={setScheduledDate} />
+              </FormField>
+              <FormField label={w("Appointment time","හමුවීමේ වේලාව","சந்திப்பு நேரம்")}>
+                <TextInput aria-label={w("Appointment time","හමුවීමේ වේලාව","சந்திப்பு நேரம்")} type="time" value={scheduledTime} onChange={e=>setScheduledTime(e.target.value)}/>
+              </FormField>
+            </div>
+            <FormField label={t("jobs.assignee")}>
+              <SelectInput
+                value={assigneeKey}
+                onChange={setAssigneeKey}
+                options={[
+                  { value: "", label: t("jobs.assignee_unassigned") },
+                  ...(editing && (editing.assignedTechnician || editing.assigneeId) && !teamOptions.some(
+                    x => x.value === `${editing.assigneeType}:${editing.assigneeId}`
+                  ) ? [{ value: "existing", label: editing.assignedTechnician || editing.assigneeId || "" }] : []),
+                  ...data.technicians.filter((x) => x.active).map((x) => ({ value: `team:${x.id}`, label: `${x.name} (${t("work.team")})` })),
+                  ...data.contractors.filter((x) => x.active).map((x) => ({ value: `contractor:${x.id}`, label: `${x.name}${x.company ? ` (${x.company})` : ""} (${t("work.contractors")})` })),
+                ]}
+              />
+            </FormField>
+            {canSeeFinancials && assigneeKey.startsWith("contractor:") && (
+              <FormField label={t("jobs.subcontract_cost")}>
+                <MoneyInput value={subcontractCost} onChange={setSubcontractCost} />
+              </FormField>
+            )}
+          </FormSection>
+
           <FormSection title={t("jobs.section_job_type")}>
             <div className="flex flex-wrap gap-2">
               {AC_JOB_TYPES.map((tpe) => (
                 <button key={tpe.value} type="button" onClick={() => { setJobType(tpe.value); if (!editing) setStatus(defaultStatusForJobType(tpe.value)); }} className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${jobType === tpe.value ? "bg-teal-600 text-white" : "border border-slate-300 bg-white text-slate-600"}`}>
-                  {locale === "si" ? tpe.labelSi : tpe.labelEn}
+                  {jobTypeLabel(tpe.value,locale)}
                 </button>
               ))}
             </div>
@@ -746,6 +690,7 @@ export default function JobsPage() {
             <FormField label={t("jobs.customer_opt")}>
               <SelectInput
                 value={customerId}
+                disabled={!!posted}
                 onChange={(v) => {
                   setCustomerId(v);
                   const c = data.customers.find((x) => x.id === v);
@@ -756,7 +701,7 @@ export default function JobsPage() {
             </FormField>
             <div className="grid grid-cols-2 gap-3">
               <FormField label={t("jobs.customer_name")}>
-                <TextInput value={customerName} onChange={(e) => setCustomerName(e.target.value)} />
+                <TextInput required value={customerName} onChange={(e) => setCustomerName(e.target.value)} />
               </FormField>
               <FormField label={t("common.phone")}>
                 <TextInput value={phone} onChange={(e) => setPhone(e.target.value)} />
@@ -787,14 +732,17 @@ export default function JobsPage() {
                 })()}
               </FormField>
             </div>
-            <FormField label={t("jobs.site_address")} required>
+            <FormField label={t("jobs.site_address")}>
               <TextInput required value={address} onChange={(e) => setAddress(e.target.value)} />
             </FormField>
           </FormSection>
 
           <FormSection title={t("jobs.section_equipment")}>
+            <FormField label={w("Model / description","මාදිලිය / විස්තරය","மாதிரி / விளக்கம்")}>
+              <TextInput value={description} onChange={e=>setDescription(e.target.value)}/>
+            </FormField>
             <div className="grid grid-cols-3 gap-3">
-              <FormField label="Brand">
+              <FormField label={w("Brand","වෙළඳ නාමය","தயாரிப்பு")}>
                 <SelectInput value={brand} onChange={setBrand} options={AC_BRANDS.map((b) => ({ value: b, label: b }))} />
               </FormField>
               <FormField label="BTU">
@@ -809,50 +757,22 @@ export default function JobsPage() {
             </FormField>
             {jobType === "installation" && (
               <FormField label={t("jobs.pipe_est")}>
-                <TextInput type="number" value={String(pipeMeters)} onChange={(e) => setPipeMeters(Number(e.target.value))} />
+                <TextInput type="number" step="0.01" min={0} value={String(pipeMeters)} onChange={(e) => setPipeMeters(Number(e.target.value))} />
+                {pipeMeters>100&&<p role="alert" className="hv-warn">{w("Unusual length. Check metres and decimal point.","දිග සහ දශම ලකුණ බලන්න.","நீளத்தையும் தசமத்தையும் சரிபார்க்கவும்.")}</p>}
               </FormField>
             )}
           </FormSection>
 
-          <FormSection title={t("jobs.section_commercial")}>
+          {canSeeFinancials&&<FormSection title={t("jobs.section_commercial")}>
             <div className="grid grid-cols-2 gap-3">
               <FormField label={t("jobs.quote")}>
-                <MoneyInput value={quotedAmount} onChange={setQuotedAmount} />
+                <MoneyInput value={quotedAmount} disabled={!!posted || (!!editing && !ledger.ready)} onChange={setQuotedAmount} />
               </FormField>
-              {jobType === "installation" && (
-                <FormField label={t("jobs.deposit")}>
-                  <MoneyInput value={depositAmount} onChange={setDepositAmount} />
-                </FormField>
-              )}
-            </div>
-            <FormField label={t("jobs.assignee")}>
-              <SelectInput
-                value={assigneeKey}
-                onChange={setAssigneeKey}
-                options={[
-                  { value: "", label: t("jobs.assignee_unassigned") },
-                  ...data.technicians.filter((x) => x.active).map((x) => ({ value: `team:${x.id}`, label: `${x.name} (${t("work.team")})` })),
-                  ...data.contractors.filter((x) => x.active).map((x) => ({ value: `contractor:${x.id}`, label: `${x.name}${x.company ? ` (${x.company})` : ""} (${t("work.contractors")})` })),
-                ]}
-              />
-            </FormField>
-            {canManageJobs && assigneeKey.startsWith("contractor:") && (
-              <FormField label={t("jobs.subcontract_cost")}>
-                <MoneyInput value={subcontractCost} onChange={setSubcontractCost} />
-              </FormField>
-            )}
-          </FormSection>
-
-          <FormSection title={t("jobs.section_schedule")}>
-            <div className="grid grid-cols-2 gap-3">
-              <FormField label={t("common.status")}>
-                <SelectInput value={status} onChange={(v) => setStatus(v as ACJobStatus)} options={AC_JOB_STATUSES.map((s) => ({ value: s.value, label: locale === "si" ? s.labelSi : s.labelEn }))} />
-              </FormField>
-              <FormField label={t("jobs.install_label")}>
-                <DateInput value={scheduledDate} onChange={setScheduledDate} />
+              <FormField label={t("jobs.deposit")}>
+                <MoneyInput value={depositAmount} disabled={!!posted || (!!editing && !ledger.ready)} onChange={setDepositAmount} />
               </FormField>
             </div>
-          </FormSection>
+          </FormSection>}
 
           <FormSection title={t("jobs.section_work_details")}>
             <FormField label={t("jobs.complaint")} hint={t("jobs.complaint_hint")}>
@@ -922,8 +842,8 @@ export default function JobsPage() {
       />
 
       {sheetJob && (
-        <JobSheetDrawer
-          job={sheetJob}
+        <JobSheetDrawer issued={ledger.register.get(sheetJob.id)}
+          job={data.acJobs.find(j=>j.id===sheetJob.id)??sheetJob}
           locale={locale}
           business={data.business}
           items={data.jobItems.filter((i) => i.jobId === sheetJob.id)}
@@ -934,7 +854,7 @@ export default function JobsPage() {
           orgId={org.isAuthenticated ? org.id : null}
           canSeeFinancials={canSeeFinancials}
           canOperateJobs={canOperateJobs}
-          canManageJobs={canManageJobs}
+          canManageJobs={canManageJobs&&!ledger.register.has(sheetJob.id)}
           canWrite={canWrite}
           onAddItem={addJobItemToCloud}
           onDeleteItem={deleteJobItemToCloud}
@@ -977,18 +897,18 @@ export default function JobsPage() {
  * Only one primary action per context: the status-workflow action
  * (Schedule/Mark installed/Complete) when one applies, otherwise "Open"
  * is promoted to primary so the card never has zero primary actions. */
-function JobCard({ job, profit, assigneePhone, locale, business, notificationLogs, notifySettings, canManageJobs, canOperateJobs, canSeeFinancials, canWrite, disabledHint, onServiceDone, onJobSheet, onEdit, onSchedule, onInstalled, onComplete, onDelete, deleting }: { job: ACJob; profit: JobProfitability; assigneePhone?: string; locale: Locale; business: BusinessInfo; notificationLogs: ReturnType<typeof useNotificationLogs>; notifySettings: ReturnType<typeof loadNotificationSettings>; canManageJobs: boolean; canOperateJobs: boolean; canSeeFinancials: boolean; canWrite: boolean; disabledHint: string | null; onServiceDone: () => void; onJobSheet: () => void; onEdit: () => void; onSchedule: () => void; onInstalled: () => void; onComplete: () => void; onDelete: () => void; deleting?: boolean }) {
+function JobCard({ issuedDue, job, profit, assigneePhone, locale, business, notificationLogs, notifySettings, canManageJobs, canOperateJobs, canSeeFinancials, canWrite, disabledHint, onServiceDone, onJobSheet, onEdit, onSchedule, onInstalled, onComplete, onDelete, deleting }: { issuedDue?:number; job: ACJob; profit: JobProfitability; assigneePhone?: string; locale: Locale; business: BusinessInfo; notificationLogs: ReturnType<typeof useNotificationLogs>; notifySettings: ReturnType<typeof loadNotificationSettings>; canManageJobs: boolean; canOperateJobs: boolean; canSeeFinancials: boolean; canWrite: boolean; disabledHint: string | null; onServiceDone: () => void; onJobSheet: () => void; onEdit: () => void; onSchedule: () => void; onInstalled: () => void; onComplete: () => void; onDelete: () => void; deleting?: boolean }) {
   const { t } = useLocale();
   const router = useRouter();
-  const balance = job.quotedAmount - job.depositAmount;
+  const balance = issuedDue??(job.quotedAmount - job.depositAmount);
   const isContractor = job.assigneeType === "contractor";
   const [messageTarget, setMessageTarget] = useState<"customer" | "assignee" | null>(null);
 
-  const statusAction =
+  const statusAction = !canOperateJobs ? null :
     job.status === "deposit_received"
       ? { label: t("jobs.schedule"), onClick: onSchedule }
       : job.status === "scheduled"
-        ? { label: t("jobs.mark_installed"), onClick: onInstalled }
+        ? job.jobType==="installation"?{ label: t("jobs.mark_installed"), onClick: onInstalled }:{label:t("jobs.complete"),onClick:onComplete}
         : job.status === "installed"
           ? { label: t("jobs.complete"), onClick: onComplete }
           : null;
@@ -998,13 +918,13 @@ function JobCard({ job, profit, assigneePhone, locale, business, notificationLog
     ...(canOperateJobs && assigneePhone && job.assignedTechnician
       ? [{ label: t("jobs.notify_assignee"), onSelect: () => setMessageTarget("assignee") }]
       : []),
-    ...(canMarkServiceDone(job)
+    ...(canOperateJobs&&canMarkServiceDone(job)
       ? [{ label: t("jobs.service_done"), onSelect: onServiceDone, disabled: !canWrite }]
       : []),
     ...(statusAction ? [{ label: t("jobs.open"), onSelect: onJobSheet }] : []),
     // Part 12's overflow list includes Invoice directly from the card —
     // previously only reachable by first opening the Job Sheet drawer.
-    { label: t("jinv.view_invoice"), onSelect: () => router.push(`/jobs/${job.id}/invoice`) },
+    ...(canSeeFinancials ? [{ label: t("jinv.view_invoice"), onSelect: () => router.push(`/jobs/${job.id}/invoice`) }] : []),
     ...(canOperateJobs ? [{ label: t("common.edit"), onSelect: onEdit, disabled: !canWrite }] : []),
     ...(canManageJobs
       ? [{ label: deleting ? t("common.saving") : t("common.delete"), onSelect: onDelete, tone: "danger" as const, disabled: !canWrite || deleting }]
@@ -1043,7 +963,7 @@ function JobCard({ job, profit, assigneePhone, locale, business, notificationLog
           {job.btu && ` · ${job.btu} BTU`}
           {job.pipeMeters != null && ` · ${job.pipeMeters}m pipe`}
         </p>
-        <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+        {canSeeFinancials&&<div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
           <Metric label={t("jobs.quote_label")} value={formatLkr(job.quotedAmount)} />
           <Metric label={t("jobs.deposit_label")} value={formatLkr(job.depositAmount)} />
           <Metric label={t("jobs.balance_label")} value={formatLkr(balance)} />
@@ -1060,8 +980,8 @@ function JobCard({ job, profit, assigneePhone, locale, business, notificationLog
           {canSeeFinancials && isContractor && job.subcontractCost != null && (
             <Metric label={t("jobs.margin")} value={profit.hasCostData ? formatLkr(profit.grossProfit) : "—"} />
           )}
-        </div>
-        {(job.scheduledDate || job.serviceDueDate) && <div className="mt-3 flex flex-wrap gap-1.5 text-xs font-semibold">{job.scheduledDate && <span className="rounded-md bg-slate-100 px-2 py-1 text-slate-700">{t("jobs.install_label")}: {job.scheduledDate}</span>}{job.serviceDueDate && <span className={`rounded-md border px-2 py-1 ${serviceDueUrgencyClass(serviceDueUrgency(job.serviceDueDate))}`}>{t("jobs.service_due_label")}: {job.serviceDueDate} ({serviceDueLabel(job.serviceDueDate, locale)}){job.serviceDueManual && ` · ${t("jobs.service_due_manual_short")}`}</span>}</div>}
+        </div>}
+        {(job.scheduledDate || job.serviceDueDate) && <div className="mt-3 flex flex-wrap gap-1.5 text-xs font-semibold">{job.scheduledDate && <span className="rounded-md bg-slate-100 px-2 py-1 text-slate-700">{t("common.date")}: {job.scheduledDate} {job.scheduledTime}</span>}{job.serviceDueDate && <span className={`rounded-md border px-2 py-1 ${serviceDueUrgencyClass(serviceDueUrgency(job.serviceDueDate))}`}>{t("jobs.service_due_label")}: {job.serviceDueDate} ({serviceDueLabel(job.serviceDueDate, locale)}){job.serviceDueManual && ` · ${t("jobs.service_due_manual_short")}`}</span>}</div>}
         <div className="mt-3"><AcJobReminderTimeline job={job} logs={notificationLogs} settings={notifySettings} /></div>
 
         <div className="mt-3 flex items-center gap-2 border-t border-slate-100 pt-3">
@@ -1155,7 +1075,8 @@ function AddJobItemDialog({
   saving: boolean;
   onSubmit: (input: JobItemInput, outcome: ExternalPurchaseOutcome) => void;
 }) {
-  const { t } = useLocale();
+  const { t,locale } = useLocale();
+  const w=useWords();
   const isPart = mode !== "charge";
 
   const [itemType, setItemType] = useState<JobItemType>(mode === "charge" ? "service" : "part");
@@ -1228,7 +1149,8 @@ function AddJobItemDialog({
     : mode === "purchased" ? "jobs.dialog.external_purchase_title"
     : "jobs.dialog.charge_title";
 
-  const canSubmit = mode === "stock" ? Boolean(selectedProduct) : name.trim().length > 0;
+  const qtyOk=validMaterial(qty,unit) && (mode!=="stock"||!!selectedProduct && qty<=selectedProduct.stockQty && unit===String(selectedProduct.customFields.unit||"pcs")) && (mode!=="purchased"||outcome!=="inventory"||validMaterial(receiveQty,unit));
+  const canSubmit=qtyOk&&(mode==="stock"?Boolean(selectedProduct):name.trim().length>0);
 
   const handleSubmit = () => {
     if (!canWrite || saving || !canSubmit) return;
@@ -1281,6 +1203,13 @@ function AddJobItemDialog({
       }
     >
       <div className="space-y-5">
+        {!qtyOk&&(mode!=="stock"||selectedProduct)&&<p className="hv-danger" role="alert">{w("Check available quantity and unit. Pieces must be whole.","ප්‍රමාණය සහ ඒකකය බලන්න.","அளவு மற்றும் அலகைச் சரிபார்க்கவும்.")}</p>}
+        {mode==="charge"&&<div className="hv-actions">
+          {(["labour","labour","service","transport"] as const).map((type,i)=>{
+            const title=[w("Installation labour","ස්ථාපන ශ්‍රමය","நிறுவல் கூலி"),w("Repair labour","අලුත්වැඩියා ශ්‍රමය","பழுது கூலி"),jobTypeLabel("service",locale),t("jobs.item.transport")][i];
+            return <button type="button" className="hv-btn" key={i} onClick={()=>{setName(title);setItemType(type);}}>{title}</button>;
+          })}
+        </div>}
         {mode === "charge" && (
           <FormField label={t("jobs.charge_item_type")}>
             <SelectInput
@@ -1321,7 +1250,7 @@ function AddJobItemDialog({
                     onClick={() => {
                       setProductId(p.id);
                       setUnitPrice(String(p.buyPrice));
-                      if (!unit) setUnit("pcs");
+                      setUnit(String(p.customFields.unit||"pcs"));
                     }}
                     className={`flex w-full items-center justify-between gap-3 rounded-lg border px-3 py-2 text-left text-sm transition ${
                       productId === p.id ? "border-teal-400 bg-teal-50" : "border-transparent hover:bg-slate-50"
@@ -1344,7 +1273,7 @@ function AddJobItemDialog({
             {selectedProduct && (
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                 <FormField label={t("jobs.qty")}>
-                  <TextInput type="number" min={1} max={selectedProduct.stockQty} value={String(qty)} onChange={(e) => setQty(Number(e.target.value))} />
+                  <TextInput type="number" min={0.001} step={0.001} max={selectedProduct.stockQty} value={String(qty)} onChange={(e) => setQty(Number(e.target.value))} />
                 </FormField>
                 {canSeeFinancials && (
                   <FormField label={t("jobs.unit_cost")} hint={t("jobs.stock_cost_hint")}>
@@ -1371,7 +1300,7 @@ function AddJobItemDialog({
              * below, not competing for attention here. */}
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               <FormField label={t("jobs.qty")}>
-                <TextInput type="number" min={1} value={String(qty)} onChange={(e) => setQty(Number(e.target.value))} />
+                <TextInput type="number" min={0.001} step={0.001} value={String(qty)} onChange={(e) => setQty(Number(e.target.value))} />
               </FormField>
               {mode === "charge" && (
                 <FormField label={t("jobs.field.unit")}>
@@ -1544,7 +1473,7 @@ function AddJobItemDialog({
         <FormSection title={t("jobs.more_details")} collapsible defaultOpen={false}>
           {mode !== "charge" && (
             <FormField label={t("jobs.field.unit")}>
-              <TextInput value={unit} onChange={(e) => setUnit(e.target.value)} placeholder="pcs, m, hrs…" />
+              <TextInput disabled={mode==="stock"} value={unit} onChange={(e) => setUnit(e.target.value)} placeholder="pcs, m, hrs…" />
             </FormField>
           )}
           {canSeeFinancials && (
@@ -1738,7 +1667,7 @@ type JobDetailTab = "overview" | "parts" | "labor" | "economics" | "invoice";
  * long scroll of every section at once; now tabbed so Parts/Labor entry
  * (the frequent, quick actions) don't compete for space with Job
  * Economics or Invoice & Payment (checked rarely, in one sitting). */
-function JobSheetDrawer({ job, locale, business, items, history, products, suppliers, technicians, orgId, canSeeFinancials, canOperateJobs, canManageJobs, canWrite, onAddItem, onDeleteItem, onEdit, onDelete, onClose }: { job: ACJob; locale: Locale; business: BusinessInfo; items: JobItem[]; history: JobStatusEntry[]; products: Product[]; suppliers: Supplier[]; technicians: Technician[]; orgId: string | null; canSeeFinancials: boolean; canOperateJobs: boolean; canManageJobs: boolean; canWrite: boolean; onAddItem: (input: JobItemInput) => Promise<{ ok: boolean; error?: string }>; onDeleteItem: (id: string) => Promise<{ ok: boolean; error?: string }>; onEdit: () => void; onDelete: () => void; onClose: () => void }) {
+function JobSheetDrawer({ issued, job, locale, business, items, history, products, suppliers, technicians, orgId, canSeeFinancials, canOperateJobs, canManageJobs, canWrite, onAddItem, onDeleteItem, onEdit, onDelete, onClose }: { issued?:ReturnType<ReturnType<typeof useLedger>["register"]["get"]>; job: ACJob; locale: Locale; business: BusinessInfo; items: JobItem[]; history: JobStatusEntry[]; products: Product[]; suppliers: Supplier[]; technicians: Technician[]; orgId: string | null; canSeeFinancials: boolean; canOperateJobs: boolean; canManageJobs: boolean; canWrite: boolean; onAddItem: (input: JobItemInput) => Promise<{ ok: boolean; error?: string }>; onDeleteItem: (id: string) => Promise<{ ok: boolean; error?: string }>; onEdit: () => void; onDelete: () => void; onClose: () => void }) {
   const { t } = useLocale();
   const { toast } = useToast();
   const [messageOpen, setMessageOpen] = useState(false);
@@ -1859,10 +1788,10 @@ function JobSheetDrawer({ job, locale, business, items, history, products, suppl
   // customer-facing invoice page, which narrows on purpose).
   const invoiceableJobItems = items.filter((i) => i.invoiceable && i.customerPrice != null);
   const hasItemizedInvoice = invoiceableJobItems.length > 0;
-  const invoiceActual = hasItemizedInvoice ? invoiceableLinesTotal(items) : job.quotedAmount;
+  const invoiceActual = issued?.issue.amount??(hasItemizedInvoice ? invoiceableLinesTotal(items) : job.quotedAmount);
   // Balance is against what's actually billed, not the original quote —
   // the real, small correction the architecture doc calls out (§2.5).
-  const balance = invoiceActual - job.depositAmount;
+  const balance = issued?.due??(invoiceActual - job.depositAmount);
 
   // job-parts-materials phase — Part 5's "External Purchase, Expense
   // only" bridge (docs/JOB_PARTS_ARCHITECTURE.md §2.2): after the
@@ -1929,12 +1858,12 @@ function JobSheetDrawer({ job, locale, business, items, history, products, suppl
       }
     >
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <Link
+        {canSeeFinancials&&<Link
           href={`/jobs/${job.id}/invoice`}
           className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
         >
           {t("jinv.view_invoice")}
-        </Link>
+        </Link>}
         {job.phone && <CallLink phone={job.phone} label={t("common.call")} />}
         <NavigateLink address={job.address} label={t("common.navigate")} />
         {menuItems.length > 0 && (
@@ -1960,7 +1889,7 @@ function JobSheetDrawer({ job, locale, business, items, history, products, suppl
       {canSeeFinancials && (
         <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-5">
           <Metric label={t("jobs.quote_label")} value={formatLkr(job.quotedAmount)} />
-          <Metric label={t("jobs.collected_label")} value={formatLkr(job.depositAmount)} />
+          <Metric label={t("jobs.collected_label")} value={formatLkr(issued?.received??job.depositAmount)} />
           <Metric label={t("jobs.cost_label")} value={formatLkr(profit.totalCost)} />
           {/* Round 5 finding, same root cause as Job Costing's misleading
               100%: a job with no costs recorded yet has grossProfit equal
@@ -1980,7 +1909,7 @@ function JobSheetDrawer({ job, locale, business, items, history, products, suppl
           { value: "parts", label: t("jobs.tab_parts") },
           { value: "labor", label: t("jobs.tab_labor") },
           ...(canSeeFinancials ? [{ value: "economics", label: t("jobs.tab_economics") }] : []),
-          { value: "invoice", label: t("jobs.tab_invoice") },
+          ...(canSeeFinancials?[{value:"invoice",label:t("jobs.tab_invoice")}]:[]),
         ]}
       />
 
@@ -1995,7 +1924,7 @@ function JobSheetDrawer({ job, locale, business, items, history, products, suppl
             {job.phone && <div className="flex justify-between gap-3"><dt className="text-slate-500">{t("common.phone")}</dt><dd className="text-right font-medium text-slate-900">{job.phone}</dd></div>}
             <div className="flex justify-between gap-3"><dt className="shrink-0 text-slate-500">{t("jobs.site_address")}</dt><dd className="text-right font-medium text-slate-900">{job.address}</dd></div>
             {job.assignedTechnician && <div className="flex justify-between gap-3"><dt className="text-slate-500">{t("jobs.assignee")}</dt><dd className="text-right font-medium text-slate-900">{job.assignedTechnician}</dd></div>}
-            {job.scheduledDate && <div className="flex justify-between gap-3"><dt className="text-slate-500">{t("jobs.install_label")}</dt><dd className="text-right font-medium text-slate-900">{job.scheduledDate}</dd></div>}
+            {job.scheduledDate && <div className="flex justify-between gap-3"><dt className="text-slate-500">{t("common.date")}</dt><dd className="text-right font-medium text-slate-900">{job.scheduledDate} {job.scheduledTime}</dd></div>}
             {job.serviceDueDate && <div className="flex justify-between gap-3"><dt className="text-slate-500">{t("jobs.service_due_label")}</dt><dd className="text-right font-medium text-slate-900">{job.serviceDueDate}</dd></div>}
           </dl>
         </div>
@@ -2185,7 +2114,7 @@ function JobSheetDrawer({ job, locale, business, items, history, products, suppl
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             <Metric label={t("jobs.quote_label")} value={formatLkr(job.quotedAmount)} />
             <Metric label={t("jobs.economics_invoice_actual")} value={formatLkr(invoiceActual)} />
-            <Metric label={t("jobs.collected_label")} value={formatLkr(job.depositAmount)} />
+            <Metric label={t("jobs.collected_label")} value={formatLkr(issued?.received??job.depositAmount)} />
             <Metric label={t("jobs.balance_label")} value={formatLkr(balance)} />
           </div>
           {!hasItemizedInvoice && (
@@ -2245,19 +2174,19 @@ function JobSheetDrawer({ job, locale, business, items, history, products, suppl
       </div>
       )}
 
-      {tab === "invoice" && (
+      {canSeeFinancials && tab === "invoice" && (
       <div className="mt-4 space-y-4">
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           <Metric label={t("jobs.quote_label")} value={formatLkr(job.quotedAmount)} />
           <Metric label={t("jobs.deposit_label")} value={formatLkr(job.depositAmount)} />
           <Metric label={t("common.balance")} value={formatLkr(balance)} />
         </div>
-        <Link
+        {canSeeFinancials&&<Link
           href={`/jobs/${job.id}/invoice`}
           className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
         >
           {t("jinv.view_invoice")}
-        </Link>
+        </Link>}
       </div>
       )}
     </Drawer>

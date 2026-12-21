@@ -1,4 +1,5 @@
 "use client";
+import {useWords} from "@/components/hvac/ledger";
 
 import { useMemo, useState } from "react";
 import { AppShell } from "@/components/shell/app-shell";
@@ -68,6 +69,8 @@ export default function SchedulePage() {
   const [weekStart, setWeekStart] = useState(() => startOfWeek(new Date()));
   const [assigneeFilter, setAssigneeFilter] = useState("");
   const [rescheduleTarget, setRescheduleTarget] = useState<ACJob | null>(null);
+  const w=useWords();
+  const [time,setTime]=useState("");
   const [rescheduleDate, setRescheduleDate] = useState("");
   const [saving, setSaving] = useState(false);
   /** Set once a reschedule save succeeds — the drawer switches to a
@@ -118,7 +121,7 @@ export default function SchedulePage() {
       iso,
       jobs: localData.acJobs
         .filter((j) => j.scheduledDate === iso && j.status !== "cancelled")
-        .filter(matchesAssignee),
+        .filter(matchesAssignee).sort((a,b)=>(a.scheduledTime||"99").localeCompare(b.scheduledTime||"99")),
     };
   });
 
@@ -131,6 +134,7 @@ export default function SchedulePage() {
 
   const openReschedule = (job: ACJob) => {
     setRescheduleTarget(job);
+    setTime(job.scheduledTime||"");
     setRescheduleDate(job.scheduledDate ?? todayIso);
     setJustRescheduled(null);
   };
@@ -143,14 +147,14 @@ export default function SchedulePage() {
   const handleReschedule = async () => {
     if (!rescheduleTarget || saving) return;
     setSaving(true);
-    const result = await updateACJobToCloud(rescheduleTarget.id, { scheduledDate: rescheduleDate || undefined });
+    const result = await updateACJobToCloud(rescheduleTarget.id, { scheduledDate: rescheduleDate,scheduledTime:rescheduleDate?time:"" });
     setSaving(false);
     if (!result.ok) {
       toast({ tone: "error", title: t("common.save_failed"), description: result.error });
       return;
     }
     toast({ tone: "success", title: t("schedule.rescheduled") });
-    setJustRescheduled({ ...rescheduleTarget, scheduledDate: rescheduleDate || undefined });
+    setJustRescheduled({ ...rescheduleTarget, scheduledDate: rescheduleDate,scheduledTime:rescheduleDate?time:"" });
   };
 
   const dayLabel = (d: Date) => d.toLocaleDateString(locale === "si" ? "si-LK" : "en-LK", { weekday: "short", day: "numeric", month: "short" });
@@ -202,7 +206,7 @@ export default function SchedulePage() {
                   onClick={() => canReschedule && openReschedule(j)}
                   className="rounded-lg border border-amber-300 bg-white px-3 py-2 text-left text-xs shadow-sm hover:border-amber-400"
                 >
-                  <p className="font-semibold text-slate-900">{j.customerName}</p>
+                  <p className="font-semibold text-slate-900">{j.scheduledTime} {j.customerName}</p>
                   <p className="text-slate-500">{jobTypeLabel(j.jobType, locale)}</p>
                 </button>
               ))}
@@ -231,7 +235,7 @@ export default function SchedulePage() {
                           onClick={() => canReschedule && openReschedule(j)}
                           className="block w-full rounded-lg border border-slate-200 bg-white p-2.5 text-left shadow-sm hover:border-teal-300"
                         >
-                          <p className="text-sm font-semibold text-slate-900">{j.customerName}</p>
+                          <p className="text-sm font-semibold text-slate-900">{j.scheduledTime} {j.customerName}</p>
                           <p className="mt-0.5 text-xs text-slate-500">{jobTypeLabel(j.jobType, locale)}</p>
                           {assigneeName(j) && <p className="mt-0.5 text-xs text-slate-500">{assigneeName(j)}</p>}
                           <span className={`mt-1.5 inline-block rounded-md px-1.5 py-0.5 text-xs font-semibold ${jobStatusClass(j.status)}`}>
@@ -316,6 +320,7 @@ export default function SchedulePage() {
                 </div>
                 <FormField label={t("schedule.new_date")}>
                   <DateInput value={rescheduleDate} onChange={setRescheduleDate} />
+                  <label className="mt-2 block">{w("Time","වේලාව","நேரம்")}<input className="hv-field" type="time" value={time} onChange={e=>setTime(e.target.value)}/></label>
                 </FormField>
               </div>
             )

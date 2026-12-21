@@ -1,3 +1,5 @@
+"use client";
+import { useSubscription } from "@/lib/subscription/subscription-provider";
 import type { ReactNode } from "react";
 import { TrialBanner } from "@/components/trial-banner";
 import { CloudSyncBanner } from "@/components/cloud-sync-banner";
@@ -16,7 +18,7 @@ import { MobileNav } from "@/components/shell/mobile-nav";
  */
 export function AppShell({ children }: { children: ReactNode }) {
   return (
-    <div className="flex min-h-dvh items-start bg-[radial-gradient(circle_at_18%_0%,rgba(20,184,166,0.055),transparent_28rem),radial-gradient(circle_at_95%_12%,rgba(56,189,248,0.035),transparent_26rem),linear-gradient(180deg,#f5f8fc_0%,#edf3f8_100%)] text-slate-950">
+    <div data-hvac={useSubscription().org.sector==="ac_hvac"?"":undefined} className="flex min-h-dvh items-start bg-[radial-gradient(circle_at_18%_0%,rgba(20,184,166,0.055),transparent_28rem),radial-gradient(circle_at_95%_12%,rgba(56,189,248,0.035),transparent_26rem),linear-gradient(180deg,#f5f8fc_0%,#edf3f8_100%)] text-slate-950">
       {/* A prior version hid this with a CSS transform (-translate-y-full,
           revealed via focus:translate-y-0). That box was still laid out
           at top-3 before the transform, and a translateY(-100%) only

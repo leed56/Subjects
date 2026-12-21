@@ -1,4 +1,6 @@
 "use client";
+import {validMaterial} from "@/lib/hvac";
+import {useWords} from "@/components/hvac/ledger";
 
 import type { FormEvent } from "react";
 import { useMemo, useState } from "react";
@@ -50,6 +52,8 @@ export default function SuppliersPage() {
   } = useAppStore();
   const { t, locale } = useLocale();
   const { org } = useSubscription();
+  const w=useWords();
+  const hvac=org.sector==="ac_hvac";
   const { canWrite, disabledHint } = useWriteAccess();
 
   const [name, setName] = useState("");
@@ -136,7 +140,7 @@ export default function SuppliersPage() {
       )
     : data.suppliers;
   const paySupplier = paySupplierId ? data.suppliers.find((s) => s.id === paySupplierId) : null;
-  const showDirectoryForm = org.sector !== "grocery" || data.suppliers.length > 0 || editing !== null || showSupplierForm;
+  const showDirectoryForm = editing!==null || showSupplierForm || (!hvac && (org.sector!=="grocery" || data.suppliers.length>0));
 
   const resetSupplierForm = () => {
     setName("");
@@ -194,7 +198,19 @@ export default function SuppliersPage() {
     setTimeout(() => setMessage(""), 2500);
   };
 
+  const checkLines=(lines:Record<string,{qty:number;unitCost:number}>)=>{
+    if(!hvac)return true;
+    for(const [id,line] of Object.entries(lines)){
+      const product=data.products.find(p=>p.id===id);
+      if(line.qty!==0&&(!product||!validMaterial(line.qty,String(product.customFields.unit||"pcs"))||line.unitCost<0)){
+        setMessage(w("Check quantity, unit and cost","ප්‍රමාණය, ඒකකය සහ පිරිවැය බලන්න","அளவு, அலகு மற்றும் செலவைச் சரிபார்க்கவும்")+" · "+(product?.name||""));
+        return false;
+      }
+    }
+    return true;
+  };
   const handlePurchase = async () => {
+    if(!canWrite||savingPurchase||!checkLines(purchaseLines))return;
     if (savingPurchase) return;
     if (!purchaseSupplierId) {
       setMessage(t("sup.select_supplier"));
@@ -233,7 +249,7 @@ export default function SuppliersPage() {
   };
 
   const handleSupplierPayment = async () => {
-    if (!paySupplierId || savingPayment || payAmount <= 0) return;
+    if (!canWrite || org.role!=="owner" || !paySupplierId || savingPayment || payAmount <= 0 || !paySupplier || payAmount>paySupplier.payableBalance) return;
     setSavingPayment(true);
     setMessage("");
     const result = await recordSupplierPaymentToCloud(
@@ -253,7 +269,7 @@ export default function SuppliersPage() {
   };
 
   const handleCreatePo = async () => {
-    if (savingPo) return;
+    if(!canWrite||savingPo||!checkLines(poLines))return;
     if (!poSupplierId) {
       setMessage(t("sup.select_supplier"));
       return;
@@ -291,6 +307,7 @@ export default function SuppliersPage() {
   };
 
   const handleReceivePo = async () => {
+    if(!canWrite||savingReceive||!checkLines(Object.fromEntries(Object.entries(receiveQty).map(([id,qty])=>[id,{qty,unitCost:0}]))))return;
     if (!receivingPo || savingReceive) return;
     const lines = Object.entries(receiveQty)
       .filter(([, qty]) => qty > 0)
@@ -401,9 +418,10 @@ export default function SuppliersPage() {
         ) : (
         <PageHeader
           title={t("sup.title")}
-          description="Manage supplier relationships, purchase orders, goods receipts and payables from one operational workspace."
+          description={hvac?undefined:"Manage supplier relationships, purchase orders, goods receipts and payables from one operational workspace."}
           actions={
             <>
+              {hvac&&<Button onClick={()=>{resetSupplierForm();setActiveSection("directory");setShowSupplierForm(true);}} disabled={!canWrite} variant="primary">{t("sup.add")}</Button>}
               <ProButton href="/stock" variant="secondary">{t("nav.stock")}</ProButton>
               <Button
                 onClick={openPo}
@@ -422,6 +440,12 @@ export default function SuppliersPage() {
             </>
           }
           metrics={
+            hvac?<div className="hv-strip">
+              <span>{t("nav.suppliers")} <b>{data.suppliers.length}</b></span>
+              <span>{t("sup.you_owe_col")} <b className={totalPayable?"hv-warn":""}>{formatLkr(totalPayable)}</b></span>
+              <span>{t("sup.recent_grn")} ({Math.min(data.purchases.length, 10)}) <b>{formatLkr(recentPurchaseValue)}</b></span>
+              <span>{t("sup.vat_ready_suppliers")} <b>{vatSuppliers}</b></span>
+            </div>:
             <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
               <MetricCard label={t("nav.suppliers")} value={String(data.suppliers.length)} hint="Active supplier profiles" icon={<SuppliersIcon className="h-5 w-5" />} />
               <MetricCard label={t("sup.you_owe_col")} value={formatLkr(totalPayable)} hint={`${payableSuppliers} supplier${payableSuppliers === 1 ? "" : "s"} payable`} icon={<InboxIcon className="h-5 w-5" />} tone={totalPayable > 0 ? "warning" : "positive"} />
@@ -459,7 +483,7 @@ export default function SuppliersPage() {
           />
         </div>
 
-        {activeSection === "directory" && <section className={`grid gap-5 ${showDirectoryForm && data.suppliers.length > 0 ? "xl:grid-cols-[0.9fr_1.1fr]" : ""}`}>
+        {activeSection === "directory" && <section className={`grid gap-5 ${!hvac && showDirectoryForm && data.suppliers.length > 0 ? "xl:grid-cols-[0.9fr_1.1fr]" : ""}`}>
           {showDirectoryForm && <ProCard eyebrow={editing ? "Edit supplier" : "Create supplier"} title={editing ? t("sup.edit") : t("sup.add")}>
             <form onSubmit={saveSupplier}>
               <div className="grid gap-3 sm:grid-cols-2">
@@ -473,7 +497,7 @@ export default function SuppliersPage() {
                 <button type="submit" disabled={!canWrite || savingSupplier} title={!canWrite ? (disabledHint ?? undefined) : undefined} className="rounded-2xl bg-teal-600 px-5 py-3 text-sm font-bold text-white shadow-lg shadow-teal-700/20 hover:bg-teal-700 disabled:cursor-not-allowed disabled:opacity-50">
                   {savingSupplier ? t("common.saving") : editing ? t("common.update") : t("sup.add")}
                 </button>
-                {editing && (
+                {(editing||hvac) && (
                   <button type="button" onClick={resetSupplierForm} className="rounded-2xl border border-slate-200 px-5 py-3 text-sm font-bold text-slate-700 hover:bg-slate-50">
                     {t("common.cancel")}
                   </button>
@@ -482,20 +506,20 @@ export default function SuppliersPage() {
             </form>
           </ProCard>}
 
-          {data.suppliers.length > 0 ? <ProCard title="Find suppliers" eyebrow="Search payables" action={<ProBadge tone={suppliers.length === data.suppliers.length ? "slate" : "teal"}>{suppliers.length} shown</ProBadge>}>
+          {data.suppliers.length>0&&!hvac?<ProCard title={t("nav.suppliers")} action={<ProBadge tone="teal">{suppliers.length}</ProBadge>}>
             <div>
               <SearchInput
                 value={search}
                 onChange={setSearch}
-                placeholder="Search by supplier, phone, contact person or VAT number..."
+                placeholder={w("Search supplier, phone or VAT number","සැපයුම්කරු, දුරකථන හෝ VAT අංකය","வழங்குநர், தொலைபேசி அல்லது VAT")}
               />
             </div>
-            <div className="mt-4 rounded-2xl border border-teal-100 bg-teal-50/70 p-4 text-sm font-semibold text-teal-900">
+            {!hvac&&<div className="mt-4 rounded-2xl border border-teal-100 bg-teal-50/70 p-4 text-sm font-semibold text-teal-900">
               {data.suppliers.length === 0 || data.products.length === 0
                 ? "Add at least one supplier and one product before recording purchases."
                 : t("sup.grn_hint")}
-            </div>
-          </ProCard> : !showDirectoryForm && (
+            </div>}
+          </ProCard> : !showDirectoryForm && !hvac && (
             <ProCard>
               <div className="flex flex-col gap-4 rounded-2xl border border-dashed border-blue-200 bg-[linear-gradient(120deg,#f8fbff,#ffffff,#f0fdfa)] p-5 sm:flex-row sm:items-center sm:justify-between">
                 <div>
@@ -551,8 +575,8 @@ export default function SuppliersPage() {
                         {line.qty > 0 && <ProBadge tone="teal">{formatLkr(line.qty * line.unitCost)}</ProBadge>}
                       </div>
                       <div className="mt-3 grid grid-cols-2 gap-2">
-                        <input type="number" min={0} placeholder={t("common.qty")} value={line.qty || ""} onChange={(e) => setLine(p.id, Number(e.target.value), line.unitCost)} className="h-11 rounded-xl border border-slate-200 bg-white px-3 text-sm font-bold outline-none focus:border-teal-300" />
-                        <input type="number" min={0} placeholder={t("sup.unit_cost")} value={line.unitCost || ""} onChange={(e) => setLine(p.id, line.qty, Number(e.target.value))} className="h-11 rounded-xl border border-slate-200 bg-white px-3 text-sm font-bold outline-none focus:border-teal-300" />
+                        <input type="number" step={hvac?0.001:1} min={0} aria-label={p.name+" · "+t("common.qty")+" · "+String(p.customFields.unit||"pcs")} placeholder={t("common.qty")+" · "+String(p.customFields.unit||"pcs")} value={line.qty || ""} onChange={(e) => setLine(p.id, Number(e.target.value), line.unitCost)} className="h-11 rounded-xl border border-slate-200 bg-white px-3 text-sm font-bold outline-none focus:border-teal-300" />
+                        <input type="number" min={0} aria-label={p.name+" · "+t("sup.unit_cost")} placeholder={t("sup.unit_cost")} value={line.unitCost || ""} onChange={(e) => setLine(p.id, line.qty, Number(e.target.value))} className="h-11 rounded-xl border border-slate-200 bg-white px-3 text-sm font-bold outline-none focus:border-teal-300" />
                       </div>
                     </div>
                   );
@@ -618,8 +642,8 @@ export default function SuppliersPage() {
                         {line.qty > 0 && <ProBadge tone="teal">{formatLkr(line.qty * line.unitCost)}</ProBadge>}
                       </div>
                       <div className="mt-3 grid grid-cols-2 gap-2">
-                        <input type="number" min={0} placeholder={t("common.qty")} value={line.qty || ""} onChange={(e) => setPoLine(p.id, Number(e.target.value), line.unitCost)} className="h-11 rounded-xl border border-slate-200 bg-white px-3 text-sm font-bold outline-none focus:border-teal-300" />
-                        <input type="number" min={0} placeholder={t("sup.unit_cost")} value={line.unitCost || ""} onChange={(e) => setPoLine(p.id, line.qty, Number(e.target.value))} className="h-11 rounded-xl border border-slate-200 bg-white px-3 text-sm font-bold outline-none focus:border-teal-300" />
+                        <input type="number" step={hvac?0.001:1} min={0} aria-label={p.name+" · "+t("common.qty")+" · "+String(p.customFields.unit||"pcs")} placeholder={t("common.qty")+" · "+String(p.customFields.unit||"pcs")} value={line.qty || ""} onChange={(e) => setPoLine(p.id, Number(e.target.value), line.unitCost)} className="h-11 rounded-xl border border-slate-200 bg-white px-3 text-sm font-bold outline-none focus:border-teal-300" />
+                        <input type="number" min={0} aria-label={p.name+" · "+t("sup.unit_cost")} placeholder={t("sup.unit_cost")} value={line.unitCost || ""} onChange={(e) => setPoLine(p.id, line.qty, Number(e.target.value))} className="h-11 rounded-xl border border-slate-200 bg-white px-3 text-sm font-bold outline-none focus:border-teal-300" />
                       </div>
                     </div>
                   );
@@ -645,17 +669,19 @@ export default function SuppliersPage() {
           </section>
         )}
 
-        {activeSection === "directory" && (data.suppliers.length > 0 || org.sector !== "grocery") && <section className="mt-6">
+        {activeSection === "directory" && (data.suppliers.length > 0 || (!hvac&&org.sector !== "grocery")) && <section className="mt-6">
           {data.suppliers.length === 0 ? (
             <ProCard>
               <ProEmptyState title={t("sup.no_suppliers")} description="Add suppliers to track GRNs, payables and payment history." />
             </ProCard>
           ) : suppliers.length === 0 ? (
             <ProCard>
-              <ProEmptyState title={t("sales.no_match")} description="Try searching by supplier, contact person or VAT number." />
+              {hvac&&<SearchInput value={search} onChange={setSearch} placeholder={t("nav.suppliers")}/>}
+              <ProEmptyState title={t("sales.no_match")} description={t("nav.suppliers")} />
             </ProCard>
           ) : (
-            <ProCard title="Supplier list" action={<ProBadge tone="teal">{suppliers.length} suppliers</ProBadge>}>
+            <ProCard title={hvac?undefined:t("nav.suppliers")}>
+              {hvac&&<div className="mb-3"><SearchInput value={search} onChange={setSearch} placeholder={w("Search supplier, phone or VAT number","සැපයුම්කරු හෝ VAT අංකය","வழங்குநர் அல்லது VAT")}/></div>}
               <div className="hidden overflow-hidden rounded-2xl border border-slate-200 lg:block">
                 <table className="w-full text-left text-sm">
                   <thead className="border-b bg-slate-50 text-xs font-bold uppercase tracking-wide text-slate-500">
@@ -926,8 +952,10 @@ export default function SuppliersPage() {
                   <p className="text-xs font-bold uppercase tracking-[0.2em] text-teal-600">{t("cust.ledger")}</p>
                   <h3 className="mt-2 text-xl font-bold text-slate-950">{ledgerSupplier.name}</h3>
                   <p className="mt-1 text-sm font-semibold text-slate-500">{t("sup.you_owe_col")}: {formatLkr(ledgerSupplier.payableBalance)}</p>
+                  {hvac&&<div className="mt-3"><b>{w("Recent deliveries","මෑත ලැබීම්","சமீபத்திய வரவுகள்")}</b>
+                    {data.purchases.filter(p=>p.supplierId===ledgerSupplier.id).sort((a,b)=>b.date.localeCompare(a.date)).slice(0,3).map(p=><p className="text-sm" key={p.id}>{p.grnNo} · {p.date.slice(0,10)} · {formatLkr(p.total)}</p>)}</div>}
                 </div>
-                <button onClick={() => setLedgerSupplier(null)} className="flex h-10 w-10 items-center justify-center rounded-full bg-slate-100 text-slate-500 hover:bg-slate-200">✕</button>
+                <button aria-label={t("common.cancel")} onClick={() => setLedgerSupplier(null)} className="flex h-10 w-10 items-center justify-center rounded-full bg-slate-100 text-slate-500 hover:bg-slate-200">✕</button>
               </div>
               <div className="mt-5 flex-1 overflow-y-auto rounded-2xl border border-slate-200">
                 {ledgerEntries.length === 0 ? (
@@ -1008,13 +1036,15 @@ function SupplierCard({ supplier, onPay, onLedger, onEdit, onDelete }: { supplie
 
 function SupplierActions({ supplier, onPay, onLedger, onEdit, onDelete, mobile = false }: { supplier: Supplier; onPay: () => void; onLedger: () => void; onEdit: () => void; onDelete: () => void; mobile?: boolean }) {
   const { t } = useLocale();
+  const {canWrite}=useWriteAccess();
+  const {orgRole}=useSubscription();
   const buttonClass = mobile ? "rounded-2xl px-3 py-3 text-xs font-bold" : "rounded-full px-3 py-1.5 text-xs font-bold";
   return (
     <div className={mobile ? "grid grid-cols-2 gap-2" : "flex flex-wrap gap-2"}>
-      {supplier.payableBalance > 0 && <button onClick={onPay} className={`${buttonClass} bg-teal-50 text-teal-700 hover:bg-teal-100`}>{t("sup.pay_supplier")}</button>}
+      {orgRole==="owner" && canWrite && supplier.payableBalance > 0 && <button onClick={onPay} className={`${buttonClass} bg-teal-50 text-teal-700 hover:bg-teal-100`}>{t("sup.pay_supplier")}</button>}
       <button onClick={onLedger} className={`${buttonClass} bg-slate-100 text-slate-700 hover:bg-slate-200`}>{t("cust.ledger")}</button>
-      <button onClick={onEdit} className={`${buttonClass} bg-sky-50 text-sky-700 hover:bg-sky-100`}>{t("common.edit")}</button>
-      <button onClick={onDelete} className={`${buttonClass} bg-rose-50 text-rose-700 hover:bg-rose-100`}>{t("common.delete")}</button>
+      <button disabled={!canWrite} onClick={onEdit} className={`${buttonClass} bg-sky-50 text-sky-700 hover:bg-sky-100`}>{t("common.edit")}</button>
+      <button disabled={!canWrite} onClick={onDelete} className={`${buttonClass} bg-rose-50 text-rose-700 hover:bg-rose-100`}>{t("common.delete")}</button>
     </div>
   );
 }

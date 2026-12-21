@@ -31,6 +31,7 @@ export interface ACJob {
   pipeMeters?: number;
   status: ACJobStatus;
   scheduledDate?: string;
+  scheduledTime?: string;
   installedDate?: string;
   /** Next service/cleaning due (YYYY-MM-DD), set on install */
   serviceDueDate?: string;
@@ -72,6 +73,7 @@ export interface ACJobInput {
   pipeMeters?: number;
   status: ACJobStatus;
   scheduledDate?: string;
+  scheduledTime?: string;
   installedDate?: string;
   /** Next service/cleaning due (YYYY-MM-DD), set on install */
   serviceDueDate?: string;

@@ -112,7 +112,7 @@ export function composeFromContext(
   // Same fix as sale/bill_receipt above: swap in the real invoice text
   // instead of a token-filled status line.
   if (context.type === "ac_job" && templateId === "job_invoice") {
-    return buildJobInvoiceText(context.job, context.business, locale, undefined, context.items);
+    return buildJobInvoiceText(context.job, context.business, locale, undefined, context.items, context.paidAfterDeposit);
   }
 
   return composeMessage(templateId, locale, vars);

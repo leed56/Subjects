@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { AlertTriangleIcon, CheckIcon, StockIcon } from "@/components/ui/icons";
 import { formatLkr } from "@/lib/format";
 import { useLocale } from "@/lib/i18n/locale-provider";
@@ -46,9 +46,11 @@ export function StockCommandHeader({
 }) {
   const { locale } = useLocale();
   const grocery = sector === "grocery";
-  const text = (key: Parameters<typeof groceryUi>[1], fallback: string) => grocery ? groceryUi(locale, key) : fallback;
+  const hvac = sector === "ac_hvac";
+  const [showMetrics, setShowMetrics] = useState(false);
+  const text = (key: Parameters<typeof groceryUi>[1], fallback: string) => (grocery||sector==="ac_hvac") ? groceryUi(locale, key) : fallback;
   const activeTotal = activeCount ?? itemCount;
-  const health = grocery
+  const health = grocery || sector==="ac_hvac"
     ? activeTotal > 0 ? Math.max(0, Math.min(100, Math.floor((readyCount / activeTotal) * 1000) / 10)) : 0
     : itemCount > 0 ? Math.max(0, Math.round(((itemCount - lowStockCount) / itemCount) * 100)) : 100;
   const sectorCopy = grocery
@@ -76,7 +78,20 @@ export function StockCommandHeader({
           <div className="flex flex-wrap items-center gap-2.5">{actions}</div>
         </div>
 
-        <div className={`relative mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3 ${canSeeFinancials ? "xl:grid-cols-5" : "xl:grid-cols-4"}`}>
+        {hvac && (
+          <button
+            type="button"
+            className="mt-3 flex min-h-11 w-full items-center justify-between rounded-lg bg-white/10 px-3 text-sm font-semibold sm:hidden"
+            aria-expanded={showMetrics}
+            aria-controls="hv-stock-metrics"
+            onClick={() => setShowMetrics(value => !value)}
+          >
+            <span>{locale === "si" ? "තොග සාරාංශය" : locale === "ta" ? "சரக்கு சுருக்கம்" : "Stock summary"} · {itemCount}</span>
+            <span className={lowStockCount ? "text-amber-200" : ""}>{text("lowStock", "Low stock")} · {lowStockCount}</span>
+            <span aria-hidden="true">{showMetrics ? "−" : "+"}</span>
+          </button>
+        )}
+        <div id={hvac ? "hv-stock-metrics" : undefined} className={`relative mt-4 ${hvac && !showMetrics ? "hidden sm:grid" : "grid"} gap-2 sm:grid-cols-2 lg:grid-cols-3 ${canSeeFinancials ? "xl:grid-cols-5" : "xl:grid-cols-4"}`}>
           <div className={`min-w-0 rounded-xl border p-3 ${grocery ? "border-slate-200 bg-slate-50/50" : "border-white/[0.08] bg-white/[0.045]"}`}>
             <div className="flex items-center justify-between gap-3"><p className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">{grocery ? (locale === "si" ? "භාණ්ඩ නාමාවලිය" : locale === "ta" ? "பொருள் பட்டியல்" : "Product catalogue") : "Active catalogue"}</p><StockIcon className="h-4 w-4 text-slate-500" /></div>
             <p className="mt-2 text-2xl font-semibold tracking-[-0.04em] tabular-nums">{(grocery ? totalCount ?? itemCount : itemCount).toLocaleString()}</p>
@@ -89,9 +104,9 @@ export function StockCommandHeader({
             <p className="mt-1 text-xs text-slate-500">{outOfStockCount} {text("outOfStock", "out of stock")}</p>
           </div>
           <div className={`min-w-0 rounded-xl border p-3 ${grocery ? "border-slate-200 bg-slate-50/50" : "border-white/[0.08] bg-white/[0.045]"}`}>
-            <div className="flex items-center justify-between gap-3"><p className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">{grocery ? (locale === "si" ? "තොග සූදානම" : locale === "ta" ? "சரக்கு தயார்நிலை" : "Inventory readiness") : "Inventory readiness"}</p><CheckIcon className="h-4 w-4 text-emerald-300" /></div>
+            <div className="flex items-center justify-between gap-3"><p className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">{hvac ? text("readyToSell", "Ready to sell") : grocery ? (locale === "si" ? "තොග සූදානම" : locale === "ta" ? "சரக்கு தயார்நிலை" : "Inventory readiness") : "Inventory readiness"}</p><CheckIcon className="h-4 w-4 text-emerald-300" /></div>
             <p className={`mt-2 text-2xl font-semibold tracking-[-0.04em] tabular-nums ${grocery ? "text-emerald-700" : "text-emerald-300"}`}>{health}%</p>
-            {grocery && <p className="mt-1 text-xs text-slate-500">{readyCount} / {activeTotal} {text("readyToSell", "ready to sell")}</p>}
+            {(grocery||hvac) && <p className="mt-1 text-xs text-slate-500">{readyCount} / {activeTotal} {text("readyToSell", "ready to sell")}</p>}
             <div className={`mt-2 h-1.5 overflow-hidden rounded-full ${grocery ? "bg-slate-100" : "bg-white/[0.08]"}`}><div className="h-full rounded-full bg-emerald-400" style={{ width: `${health}%` }} /></div>
           </div>
           {canSeeFinancials && (

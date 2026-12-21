@@ -1,4 +1,6 @@
 "use client";
+import {useWords} from "@/components/hvac/ledger";
+import {validMaterial} from "@/lib/hvac";
 
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
@@ -57,6 +59,10 @@ export default function StockPage() {
   } = useAppStore();
   const { org, subscription, canSeeFinancials, can } = useSubscription();
   const { canWrite, disabledHint } = useWriteAccess();
+  const hvac=org.sector==="ac_hvac";
+  const w=useWords();
+  const [movement,setMovement]=useState<Product|null>(null);
+  const movementLabel=w("Stock movements","තොග චලන","சரக்கு இயக்கம்");
   const { t, locale } = useLocale();
   const { toast } = useToast();
   const conditionFilterRelevant = org.sector !== "pharmacy" && org.sector !== "grocery";
@@ -230,6 +236,7 @@ export default function StockPage() {
   const writeOffQtyNumber = Number(writeOffQty) || 0;
   const returnProduct = returnId ? data.products.find((p) => p.id === returnId) : null;
   const returnQtyNumber = Number(returnQty) || 0;
+  const invalidQty=(product:Product|undefined|null,qty:number)=>hvac?!validMaterial(qty,String(product?.customFields.unit||"pcs")):qty<1;
 
   const openCreate = () => {
     createIdsRef.current = { productId: newId(), openingLogId: newId() };
@@ -263,7 +270,7 @@ export default function StockPage() {
   };
 
   const handleStockIn = async () => {
-    if (!stockInId || savingStockIn || stockInQtyNumber <= 0) return;
+    if (!stockInId || savingStockIn || (stockInQtyNumber <= 0 || (hvac&&invalidQty(stockInProduct,stockInQtyNumber)))) return;
     setSavingStockIn(true);
     const result = await stockInToCloud(stockInId, stockInQtyNumber, "Purchase / GRN");
     setSavingStockIn(false);
@@ -282,7 +289,7 @@ export default function StockPage() {
   };
 
   const handleStockOut = async () => {
-    if (!stockOutId || !stockOutProduct || savingStockOut || stockOutQtyNumber < 1) return;
+    if (!stockOutId || !stockOutProduct || savingStockOut || invalidQty(stockOutProduct,stockOutQtyNumber)) return;
     if (stockOutQtyNumber > stockOutProduct.stockQty) {
       toast({ tone: "error", title: t("stock.out_qty_exceeds") });
       return;
@@ -306,7 +313,7 @@ export default function StockPage() {
   };
 
   const handleWriteOff = async () => {
-    if (!writeOffId || !writeOffProduct || savingWriteOff || writeOffQtyNumber < 1) return;
+    if (!writeOffId || !writeOffProduct || savingWriteOff || invalidQty(writeOffProduct,writeOffQtyNumber)) return;
     if (writeOffQtyNumber > writeOffProduct.stockQty) {
       toast({ tone: "error", title: t("stock.out_qty_exceeds") });
       return;
@@ -330,7 +337,7 @@ export default function StockPage() {
   };
 
   const handleReturn = async () => {
-    if (!returnId || !returnProduct || !returnSupplierId || savingReturn || returnQtyNumber < 1) return;
+    if (!returnId || !returnProduct || !returnSupplierId || savingReturn || invalidQty(returnProduct,returnQtyNumber)) return;
     if (returnQtyNumber > returnProduct.stockQty) {
       toast({ tone: "error", title: t("stock.out_qty_exceeds") });
       return;
@@ -434,13 +441,13 @@ export default function StockPage() {
             key: "buy",
             header: t("stock.buy_price"),
             align: "right" as const,
-            hideOnMobile: true,
+            hideOnMobile: !hvac,
             render: (p: Product) => (
               <div className="text-right">
                 <span>{formatLkr(p.buyPrice)}</span>
                 {p.buyPrice <= 0 && (
                   <div className="mt-0.5">
-                    <StatusBadge tone="danger">{t("stock.zero_price_badge")}</StatusBadge>
+                    <StatusBadge tone="warning">{hvac?w("Missing cost","පිරිවැය නැත","செலவு இல்லை"):t("stock.zero_price_badge")}</StatusBadge>
                   </div>
                 )}
               </div>
@@ -468,20 +475,21 @@ export default function StockPage() {
       header: t("common.actions"),
       align: "right",
       render: (p) => (
-        <div className="flex items-center justify-end gap-1.5">
-          <button type="button" onClick={() => openStockIn(p.id)} className="whitespace-nowrap rounded-lg bg-slate-100 px-2.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-200">
+        <div className="flex flex-wrap items-center justify-end gap-1.5">
+          <button disabled={!canWrite} type="button" onClick={() => openStockIn(p.id)} className="whitespace-nowrap rounded-lg bg-slate-100 px-2.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-200">
             {t("stock.stock_in")}
           </button>
           <button
             type="button"
             onClick={() => openStockOut(p.id)}
-            disabled={p.stockQty <= 0}
+            disabled={!canWrite||p.stockQty<=0}
             className="whitespace-nowrap rounded-lg bg-amber-50 px-2.5 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-40"
           >
             {t("stock.stock_out")}
           </button>
           <ActionMenu
             items={[
+              ...(hvac?[{label:movementLabel,onSelect:()=>setMovement(p)}]:[]),
               { label: t("common.edit"), onSelect: () => openEdit(p) },
               ...(data.suppliers.length > 0
                 ? [{ label: t("stock.return_to_supplier"), onSelect: () => openReturn(p.id), disabled: p.stockQty <= 0 }]
@@ -498,18 +506,19 @@ export default function StockPage() {
   return (
     <AppShell>
       <ProMain>
+        <div className={hvac?"hv-stock":""}>
         <StockCommandHeader
           sector={org.sector}
           shopName={data.business.name || org.name || "LakBiz"}
-          itemCount={org.sector === "grocery" ? categoryProducts.length : data.products.length}
+          itemCount={hvac?data.products.filter(p=>p.active).length:org.sector === "grocery" ? categoryProducts.length : data.products.length}
           activeCount={data.products.filter((p) => p.active).length}
           totalCount={data.products.length}
-          readyCount={org.sector === "grocery" ? valuation.readyCount : data.products.filter((product) => product.active && product.stockQty > 0).length}
+          readyCount={org.sector === "grocery" || hvac ? valuation.readyCount : data.products.filter((product) => product.active && product.stockQty > 0).length}
           lowStockCount={lowStock.length}
           outOfStockCount={outOfStockCount}
-          costValue={org.sector === "grocery" ? valuation.costValue ?? 0 : inventoryValue}
+          costValue={org.sector === "grocery" || hvac ? valuation.costValue ?? 0 : inventoryValue}
           costIncomplete={Boolean(valuation.missingCostWithStockCount)}
-          sellValue={org.sector === "grocery" ? valuation.retailValue : sellValue}
+          sellValue={org.sector === "grocery" || hvac ? valuation.retailValue : sellValue}
           canSeeFinancials={canSeeFinancials}
           filteredCount={products.length}
           categories={categoryCounts}
@@ -581,8 +590,14 @@ export default function StockPage() {
               </button>
             </>
           }
-        />
-
+        /></div>
+        {hvac&&movement&&<Drawer open onClose={()=>setMovement(null)} title={movement.name} description={movementLabel}>
+          {canSeeFinancials&&<><a className="hv-link" href="/lakbiz/suppliers">{t("nav.suppliers")} →</a>
+            {data.purchases.filter(x=>x.lines.some(line=>line.productId===movement.id)).map(x=><div className="hv-pair" key={x.id}>{x.supplierName} · {x.grnNo}<b>{x.date.slice(0,10)}</b></div>)}</>}
+          {data.stockLogs.filter(x=>x.productId===movement.id).map(x=><div key={x.id} className="hv-pair"><div>{x.date.slice(0,10)} · {x.type.replaceAll("_"," ")}<p>{data.acJobs.find(j=>j.id===x.relatedJobId)?.jobNo}</p></div><b>{x.qty} {String(movement.customFields.unit||"pcs")}</b></div>)}
+          {!data.stockLogs.some(x=>x.productId===movement.id)&&<p className="hv-empty">{movementLabel} · 0</p>}
+        </Drawer>}
+        {hvac&&canSeeFinancials&&missingCostCount>0&&<button className="hv-link mb-3" onClick={()=>{setShowLowStockOnly(false);setCategoryFilter("all");setSearch("");setShowZeroPriceOnly(true);}}>{w("Review missing costs","පිරිවැය බලන්න","விடுபட்ட செலவுகள்")} · {missingCostCount} →</button>}
         <WriteDisabledHint className="mb-4" />
         {canWrite && <CatalogueIntegrityReview open={integrityReviewOpen}
           onClose={() => setIntegrityReviewOpen(false)} products={data.products} onEdit={openEdit} />}
@@ -673,7 +688,7 @@ export default function StockPage() {
           />
         ) : (
           <>
-            <div className="mb-3">
+            {(!hvac||totalPages>1)&&<div className="mb-3">
               <Pagination
                 page={currentPage}
                 totalPages={totalPages}
@@ -683,7 +698,7 @@ export default function StockPage() {
                 pageSize={STOCK_PAGE_SIZE}
                 onPageChange={setPage}
               />
-            </div>
+            </div>}
             <DataTable columns={columns} rows={pageProducts} emptyState={<EmptyState title={t("sales.no_match")} description={t("stock.search_no_match_desc")} />} />
             {products.length > STOCK_PAGE_SIZE && (
               <div className="mt-3">
@@ -807,7 +822,7 @@ export default function StockPage() {
               </button>
               <button
                 type="button"
-                disabled={savingStockIn || stockInQtyNumber <= 0}
+                disabled={savingStockIn || (stockInQtyNumber <= 0 || (hvac&&invalidQty(stockInProduct,stockInQtyNumber)))}
                 onClick={() => void handleStockIn()}
                 className="rounded-lg bg-teal-600 px-3.5 py-2 text-sm font-semibold text-white hover:bg-teal-700 disabled:opacity-50"
               >
@@ -825,7 +840,7 @@ export default function StockPage() {
                 </p>
               </div>
               <FormField label={t("stock.stock_in")} required>
-                <TextInput type="number" min={1} value={stockInQty} onChange={(e) => setStockInQty(e.target.value)} autoFocus />
+                <TextInput type="number" step={hvac?0.001:1} min={hvac?0.001:1} value={stockInQty} onChange={(e) => setStockInQty(e.target.value)} autoFocus />
               </FormField>
             </div>
           )}
@@ -844,7 +859,7 @@ export default function StockPage() {
               </button>
               <button
                 type="button"
-                disabled={savingStockOut || !stockOutProduct || stockOutQtyNumber < 1 || stockOutProduct.stockQty <= 0}
+                disabled={savingStockOut || !stockOutProduct || invalidQty(stockOutProduct,stockOutQtyNumber) || stockOutProduct.stockQty <= 0}
                 onClick={() => void handleStockOut()}
                 className="rounded-lg bg-amber-600 px-3.5 py-2 text-sm font-semibold text-white hover:bg-amber-700 disabled:opacity-50"
               >
@@ -862,7 +877,7 @@ export default function StockPage() {
                 </p>
               </div>
               <FormField label={t("stock.stock_out")} required>
-                <TextInput type="number" min={1} max={stockOutProduct.stockQty} value={stockOutQty} onChange={(e) => setStockOutQty(e.target.value)} autoFocus />
+                <TextInput type="number" step={hvac?0.001:1} min={hvac?0.001:1} max={stockOutProduct.stockQty} value={stockOutQty} onChange={(e) => setStockOutQty(e.target.value)} autoFocus />
               </FormField>
               <FormField label={t("stock.out_note")}>
                 <TextInput value={stockOutNote} onChange={(e) => setStockOutNote(e.target.value)} placeholder={t("stock.out_note_ph")} />
@@ -884,7 +899,7 @@ export default function StockPage() {
               </button>
               <button
                 type="button"
-                disabled={savingWriteOff || !writeOffProduct || writeOffQtyNumber < 1 || writeOffProduct.stockQty <= 0}
+                disabled={savingWriteOff || !writeOffProduct || invalidQty(writeOffProduct,writeOffQtyNumber) || writeOffProduct.stockQty <= 0}
                 onClick={() => void handleWriteOff()}
                 className="rounded-lg bg-rose-600 px-3.5 py-2 text-sm font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
               >
@@ -902,7 +917,7 @@ export default function StockPage() {
                 </p>
               </div>
               <FormField label={t("stock.write_off")} required>
-                <TextInput type="number" min={1} max={writeOffProduct.stockQty} value={writeOffQty} onChange={(e) => setWriteOffQty(e.target.value)} autoFocus />
+                <TextInput type="number" step={hvac?0.001:1} min={hvac?0.001:1} max={writeOffProduct.stockQty} value={writeOffQty} onChange={(e) => setWriteOffQty(e.target.value)} autoFocus />
               </FormField>
               <FormField label={t("stock.out_note")}>
                 <TextInput value={writeOffNote} onChange={(e) => setWriteOffNote(e.target.value)} placeholder={t("stock.write_off_note_ph")} />
@@ -924,7 +939,7 @@ export default function StockPage() {
               </button>
               <button
                 type="button"
-                disabled={savingReturn || !returnProduct || !returnSupplierId || returnQtyNumber < 1 || returnProduct.stockQty <= 0}
+                disabled={savingReturn || !returnProduct || !returnSupplierId || invalidQty(returnProduct,returnQtyNumber) || returnProduct.stockQty <= 0}
                 onClick={() => void handleReturn()}
                 className="rounded-lg bg-amber-600 px-3.5 py-2 text-sm font-semibold text-white hover:bg-amber-700 disabled:opacity-50"
               >
@@ -954,7 +969,7 @@ export default function StockPage() {
                 </select>
               </FormField>
               <FormField label={t("stock.return_to_supplier")} required>
-                <TextInput type="number" min={1} max={returnProduct.stockQty} value={returnQty} onChange={(e) => setReturnQty(e.target.value)} />
+                <TextInput type="number" step={hvac?0.001:1} min={hvac?0.001:1} max={returnProduct.stockQty} value={returnQty} onChange={(e) => setReturnQty(e.target.value)} />
               </FormField>
               <FormField label={t("stock.out_note")}>
                 <TextInput value={returnNote} onChange={(e) => setReturnNote(e.target.value)} placeholder={t("stock.out_note_ph")} />

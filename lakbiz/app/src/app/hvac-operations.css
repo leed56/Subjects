@@ -1,0 +1,501 @@
+/* Scoped to the field service workspace. Keep the retail POS layout independent. */
+.hv-stack,
+.hv-panel,
+.hv-board,
+.hv-head,
+.hv-actions {
+  min-width: 0;
+  color: #122439;
+  font-size: 14px;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+.hv-stack {
+  display: grid;
+  gap: 16px;
+  align-content: start;
+  grid-template-columns: minmax(0, 1fr);
+}
+.hv-head,
+.hv-actions,
+.hv-pair {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.hv-head,
+.hv-pair {
+  justify-content: space-between;
+}
+.hv-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  background: white;
+  border: 1px solid #dce5ed;
+  margin: 12px 0;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  color: #44596e;
+  font-size: 13px;
+  font-weight: 550;
+}
+.hv-strip b {
+  display: block;
+  color: #142b42;
+  font-size: 18px;
+  line-height: 1.5;
+}
+.hv-strip b.hv-warn {
+  color: #945100;
+}
+.hv-home .hv-visit small {
+  font-size: 11px;
+}
+[data-hvac] main .hv-stock [class~="text-[10px]"] {
+  letter-spacing: 0.03em;
+}
+[data-hvac] .hv-stock .max-w-xl {
+  display: none;
+}
+.hv-head h1 {
+  font-size: clamp(24px, 2.3vw, 32px);
+  font-weight: 740;
+  letter-spacing: -0.03em;
+  line-height: 1.25;
+}
+.hv-stack small,
+.hv-head small {
+  display: block;
+  color: #356065;
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.055em;
+  margin-bottom: 4px;
+}
+.hv-panel {
+  border: 1px solid #dce5ed;
+  background: #fff;
+  border-radius: 15px;
+  padding: 20px;
+  box-shadow: 0 4px 12px #0f294005;
+  overflow-wrap: anywhere;
+}
+.hv-panel h2 {
+  font-size: 18px;
+  line-height: 1.25;
+  font-weight: 710;
+  letter-spacing: -0.02em;
+}
+.hv-panel h3,
+.hv-board h3 {
+  color: #325268;
+  font-weight: 700;
+  padding: 10px 0;
+  font-size: 14px;
+}
+.hv-panel > .hv-head {
+  padding-bottom: 16px;
+  min-height: 48px;
+}
+.hv-panel p,
+.hv-board p {
+  color: #526579;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.hv-panel label {
+  display: grid;
+  gap: 5px;
+  font-weight: 600;
+}
+.hv-home .hv-head > nav {
+  row-gap: 8px;
+}
+[data-hvac] main .hv-stock > div > div > .grid {
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+}
+.hv-btn,
+.hv-field {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  background: white;
+  color: #21394e;
+  border: 1px solid #cfdbe6;
+  border-radius: 9px;
+  padding: 8px 13px;
+  min-height: 40px;
+  max-width: 100%;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 650;
+  text-align: center;
+}
+.hv-field {
+  font-size: 14px;
+  font-weight: 500;
+  text-align: left;
+  width: 100%;
+}
+.hv-field[type="search"] {
+  width: 260px;
+  max-width: 100%;
+}
+.hv-field[type="date"] {
+  width: auto;
+}
+.hv-btn:hover,
+.hv-issue:hover,
+.hv-visit:hover {
+  background: #f0faf9;
+  color: #00665e;
+}
+.hv-btn.primary,
+.hv-btn[aria-pressed="true"] {
+  color: #fff;
+  background: #00776c;
+  border-color: #00776c;
+}
+.hv-btn.primary:hover {
+  background: #005f58;
+}
+.hv-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.hv-link {
+  font-weight: 650;
+  color: #006960;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.hv-link:hover {
+  text-decoration: underline;
+}
+.hv-split {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1.85fr) minmax(310px, 1fr);
+  align-items: start;
+}
+.hv-home .hv-split {
+  align-items: stretch;
+}
+.hv-split > *,
+.hv-row > *,
+.hv-dispatch > *,
+.hv-visit > * {
+  min-width: 0;
+}
+.hv-row,
+.hv-dispatch,
+.hv-visit,
+.hv-issue {
+  display: grid;
+  grid-template-columns: 1fr 1.3fr 1fr 1.4fr;
+  align-items: center;
+  gap: 14px;
+  padding: 15px 0;
+  border-top: 1px solid #e5edf3;
+}
+.hv-row .hv-actions,
+.hv-dispatch .hv-actions {
+  justify-content: flex-end;
+  gap: 6px;
+}
+.hv-visit {
+  grid-template-columns: 0.8fr 1.55fr 1.35fr auto;
+  min-height: 85px;
+}
+.hv-visit strong {
+  font-size: 17px;
+}
+.hv-visit b {
+  font-size: 15px;
+}
+.hv-issue {
+  grid-template-columns: 42px 1fr auto;
+  gap: 12px;
+}
+.hv-issue strong {
+  background: #f0f6fa;
+  font-size: 19px;
+  padding: 6px 0;
+  text-align: center;
+  border-radius: 10px;
+}
+.hv-warn,
+.hv-panel .hv-warn {
+  color: #945100;
+}
+.hv-danger,
+.hv-panel .hv-danger,
+.hv-board .hv-danger {
+  color: #ae2538;
+}
+.hv-ok,
+.hv-panel .hv-ok {
+  color: #087046;
+}
+.hv-issue strong.hv-danger {
+  background: #fff1f2;
+}
+.hv-issue strong.hv-warn {
+  background: #fff6dd;
+}
+.hv-empty,
+.hv-note {
+  padding: 18px;
+  border-radius: 10px;
+  color: #44586c;
+  background: #f5f8fa;
+}
+.hv-note {
+  background: #fff8e5;
+  color: #82440c;
+  padding: 12px;
+}
+.hv-metrics,
+.hv-board {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.hv-metrics > div {
+  padding: 14px;
+  background: #f4f8fa;
+  border-radius: 10px;
+}
+.hv-metrics strong {
+  font-size: clamp(18px, 1.6vw, 24px);
+  line-height: 1.3;
+  letter-spacing: -0.03em;
+}
+.hv-metrics > div:last-child {
+  background: #e7f8f5;
+  color: #00635b;
+}
+.hv-dispatch {
+  grid-template-columns: 1.05fr 1.3fr 1.25fr 0.95fr 1fr;
+}
+.hv-dispatch .hv-btn {
+  padding: 6px 10px;
+  min-height: 34px;
+}
+.hv-list {
+  padding-block: 4px;
+}
+.hv-list > .hv-dispatch:first-child {
+  border: 0;
+}
+.hv-pill {
+  display: inline-block;
+  line-height: 1.4;
+  font-size: 12px;
+  font-weight: 650;
+  color: #425468;
+  padding: 4px 9px;
+  border-radius: 8px;
+  background: #edf2f6;
+}
+.hv-pill.green {
+  color: #126248;
+  background: #dff8ed;
+}
+.hv-pill.blue {
+  color: #225789;
+  background: #eaf4ff;
+}
+.hv-board .hv-dispatch {
+  grid-template-columns: 1fr;
+  gap: 8px;
+  background: white;
+  border: 1px solid #dbe5ec;
+  border-radius: 12px;
+  margin-bottom: 10px;
+  padding: 14px;
+  overflow-wrap: anywhere;
+}
+.hv-board .hv-actions {
+  justify-content: flex-start;
+}
+.hv-calendar h3 {
+  background: #f1f7fa;
+  padding: 10px 14px;
+  border-radius: 6px;
+  margin-block: 6px;
+}
+.hv-pair {
+  padding: 10px 0;
+  border-bottom: 1px solid #e4ebf0;
+}
+.hv-pair:last-child {
+  border-bottom: 0;
+}
+.hv-paper .invoice-paper {
+  max-width: none;
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+.hv-paper .invoice-paper :is(p, span, td, th, div) {
+  font-size: max(14px, 1em);
+  line-height: 1.55;
+}
+.hv-paper .invoice-paper table {
+  width: 100%;
+  table-layout: fixed;
+}
+.hv-paper .invoice-paper td {
+  white-space: normal;
+}
+[data-hvac] :is(button, a, input, select, textarea, summary):focus-visible,
+.hv-btn:focus-visible,
+.hv-link:focus-visible {
+  outline: 3px solid #0284c7;
+  outline-offset: 2px;
+}
+[data-hvac] main {
+  padding-top: 24px;
+}
+[data-hvac] main .text-slate-400 {
+  color: #526579;
+}
+[data-hvac] main table td {
+  padding-block: 12px;
+}
+[data-hvac] main .hv-stock :is(.text-slate-500, .text-slate-400) {
+  color: #b5c9dc;
+}
+[data-hvac] main .hv-stock button.text-slate-500 {
+  color: #334155;
+}
+[data-hvac] main .hv-stock .text-\[10px\] {
+  font-size: 12px;
+}
+@media (max-width: 1220px) {
+  .hv-board {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .hv-visit {
+    grid-template-columns: 1fr 1.55fr;
+  }
+  .hv-pill {
+    justify-self: start;
+  }
+  .hv-dispatch {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .hv-dispatch .hv-actions {
+    grid-column: span 2;
+  }
+}
+@media (max-width: 930px) {
+  .hv-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .hv-row {
+    grid-template-columns: 1fr 1fr;
+  }
+  .hv-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .hv-visit {
+    grid-template-columns: 0.85fr 1.5fr 1.15fr auto;
+  }
+}
+@media (max-width: 650px) {
+  .hv-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px 12px;
+  }
+  .hv-strip b {
+    font-size: 15px;
+  }
+  [data-hvac] .hv-stock > div > div > .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  [data-hvac] .hv-stock > div > div > .grid > div {
+    padding: 8px;
+  }
+  [data-hvac] .hv-stock > div > div > .grid > div > p:last-child {
+    font-size: 11px;
+  }
+  [data-hvac] .hv-stock > div > div > .grid > div > div > svg {
+    display: none;
+  }
+  [data-hvac] .hv-stock > div > div > .grid > div > .text-2xl {
+    font-size: 18px;
+    line-height: 1.3;
+  }
+  [data-hvac] .hv-stock [class~="text-[10px]"] {
+    font-size: 11px;
+  }
+  .hv-board .hv-actions {
+    grid-column: 1/-1;
+  }
+  [data-hvac] main .hv-stock > div > div > .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .hv-dispatch .hv-actions {
+    justify-content: flex-start;
+  }
+
+  .hv-panel,
+  .hv-paper .invoice-paper {
+    padding: 14px;
+  }
+  .hv-visit,
+  .hv-dispatch,
+  .hv-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .hv-metrics,
+  .hv-actions {
+    gap: 6px;
+  }
+  .hv-board {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .hv-dispatch .hv-actions,
+  .hv-row .hv-actions {
+    grid-column: 1/-1;
+    justify-content: flex-start;
+  }
+  .hv-btn,
+  .hv-dispatch .hv-btn {
+    min-height: 44px;
+    padding: 8px 10px;
+  }
+  .hv-field {
+    font-size: 16px;
+  }
+  .hv-paper .invoice-paper :is(p, span, td, th, div) {
+    font-size: 14px;
+  }
+  .hv-metrics > div {
+    padding: 10px;
+  }
+  .hv-home .hv-visit {
+    grid-template-columns: 1fr 1.5fr;
+  }
+}
+@media print {
+  .hv-split,
+  .hv-stack {
+    display: block;
+  }
+  .hv-paper .invoice-paper {
+    box-shadow: none;
+    border: 0;
+  }
+  .hv-paper .invoice-paper :is(p, span, td, th, div) {
+    font-size: 12pt;
+  }
+  .hv-pair,
+  .hv-paper tr {
+    break-inside: avoid;
+  }
+}

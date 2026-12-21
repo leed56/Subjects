@@ -1,4 +1,5 @@
 "use client";
+import {HvacDashboard} from "@/components/hvac/dispatch";
 
 /**
  * Owner dashboard — operational command center (dashboard refinement pass).
@@ -313,6 +314,7 @@ export default function DashboardPage() {
   // all of today's real jobs, honestly labeled, beats guessing a filter
   // that could silently hide or misattribute work. See final report.
   // ---------------------------------------------------------------------
+  if (org.sector==="ac_hvac" && canSeeJobs) return <AppShell><ProMain><HvacDashboard data={data}/></ProMain></AppShell>;
   if (isTechnician) {
     return (
       <AppShell>

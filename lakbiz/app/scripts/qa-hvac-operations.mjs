@@ -1,0 +1,326 @@
+import { chromium } from "playwright";
+import { mkdir } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import assert from "node:assert/strict";
+const origin = "http://127.0.0.1:3186";
+const dir = join(tmpdir(), "lakbiz-hvac-qa");
+await mkdir(dir, { recursive: true });
+const browser = await chromium.launch({ headless: true });
+const errors = [];
+const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Colombo" }).format(new Date());
+const fixture = {
+  business: { name: "Northwind Cooling", phone: "0770000000", address: "Test address, Colombo" },
+  customers: ["Asha Perera", "Sahan Silva", "Maya Fernando", "East Coast Studio"].map((name, i) => ({
+    name,
+    id: "c" + i,
+    phone: "077000000" + i,
+    address: "Test address " + i,
+    contactType: i === 3 ? "company" : "individual",
+    creditBalance: 0,
+  })),
+  technicians: [{ id: "t1", name: "Ravi", active: true }],
+  products: [
+    {
+      id: "p",
+      name: "Copper pipe",
+      category: "Materials",
+      customFields: { unit: "m" },
+      sectorId: "ac_hvac",
+      active: true,
+      buyPrice: 350,
+      sellPrice: 500,
+      stockQty: 8.5,
+      reorderLevel: 10,
+    },
+    {
+      id: "a",
+      name: "Air conditioner",
+      category: "AC",
+      customFields: { unit: "pcs" },
+      sectorId: "ac_hvac",
+      active: true,
+      buyPrice: 0,
+      sellPrice: 99500,
+      stockQty: 1,
+      reorderLevel: 0,
+    },
+  ],
+  suppliers: [{ id: "su", name: "Parts Lanka", phone: "0770000000", payableBalance: 2800 }],
+  purchases: [
+    {
+      id: "grn",
+      grnNo: "GRN-001",
+      date: today,
+      supplierId: "su",
+      supplierName: "Parts Lanka",
+      lines: [{ productId: "p", qty: 8, unitCost: 350, productName: "Copper pipe" }],
+      subtotal: 2800,
+      total: 2800,
+      creditAmount: 2800,
+      paymentMethod: "credit",
+    },
+  ],
+  jobItems: [
+    {
+      id: "m1",
+      jobId: "j2",
+      name: "Service and maintenance",
+      invoiceable: true,
+      itemType: "service",
+      qty: 1,
+      customerPrice: 5000,
+      unitPrice: 1250,
+      lineTotal: 1250,
+    },
+  ],
+  stockLogs: [
+    {
+      id: "l",
+      date: today,
+      productId: "p",
+      type: "purchase",
+      productName: "Copper pipe",
+      qty: 8,
+      relatedSupplierId: "su",
+    },
+  ],
+};
+fixture.acJobs = fixture.customers.map((c, i) => ({
+  id: "j" + i,
+  jobNo: "JOB-010" + i,
+  jobType: ["installation", "repair", "service", "installation"][i],
+  customerId: c.id,
+  customerName: c.name,
+  address: ["Colombo 03", "Mount Lavinia", "Dehiwala", "Nugegoda"][i],
+  date: today,
+  scheduledDate: i === 2 ? "2026-01-05" : today,
+  scheduledTime: ["09:00", "12:30", "08:00", "15:00"][i],
+  description: "Inverter · 18,000 BTU",
+  brand: "Daikin",
+  unitCount: 1,
+  assignedTechnician: i === 1 ? undefined : "Ravi",
+  status: i === 2 ? "completed" : "scheduled",
+  quotedAmount: 6500,
+  depositAmount: i === 2 ? 1000 : 0,
+  lastServiceDate: i === 2 ? "2026-01-05" : null,
+  serviceDueDate: i === 2 ? "2026-04-05" : null,
+}));
+let count = 0;
+try {
+  for (const [role, locale] of [
+    ["owner", "en"],
+    ["manager", "en"],
+    ["data_entry", "en"],
+    ["technician", "en"],
+    ["owner", "si"],
+    ["owner", "ta"],
+  ]) {
+    const context = await browser.newContext({
+      serviceWorkers: "block",
+      viewport: { width: 1364, height: 686 },
+    });
+    await context.addCookies([{ name: "lakbiz-demo-mode", value: "1", url: origin }]);
+    await context.route("**/*", (route) =>
+      route
+        .request()
+        .url()
+        .startsWith(origin + "/")
+        ? route.continue()
+        : route.abort(),
+    );
+    await context.addInitScript(
+      ({ role, locale, fixture }) => {
+        localStorage.setItem(
+          "lakbiz-org-demo",
+          JSON.stringify({
+            id: null,
+            name: "Northwind Cooling",
+            sector: "ac_hvac",
+            role,
+            isAuthenticated: false,
+          }),
+        );
+        localStorage.setItem(
+          "lakbiz-subscription-demo",
+          JSON.stringify({
+            planId: "pro",
+            status: "active",
+            billingCycle: "monthly",
+            trialEndsAt: null,
+            currentPeriodEnd: null,
+            addons: [],
+            isDemo: true,
+          }),
+        );
+        localStorage.setItem("lakbiz-locale", locale);
+        if (!localStorage.getItem("lakbiz-app-data-v2-demo-ac_hvac"))
+          localStorage.setItem("lakbiz-app-data-v2-demo-ac_hvac", JSON.stringify(fixture));
+        window.print = () => {
+          document.body.dataset.printed = "true";
+        };
+      },
+      { role, locale, fixture },
+    );
+    const page = await context.newPage();
+    page.on("pageerror", (err) => errors.push(err.message));
+    page.setDefaultTimeout(12000);
+    async function open(path) {
+      await page.goto(origin + "/lakbiz/" + path, { waitUntil: "domcontentloaded" });
+      try {
+        await page.locator("main h1, main h2, main .hv-panel").first().waitFor({ state: "visible" });
+      } catch (error) {
+        console.log(page.url(), (await page.locator("body").innerText()).slice(0, 500));
+        throw error;
+      }
+      await page.evaluate(() => document.fonts.ready);
+      await page.waitForTimeout(200);
+    }
+    async function shot(name, width = 1364, height = 686) {
+      await page.setViewportSize({ width, height });
+      await page.waitForTimeout(130);
+      const issue = await page.evaluate(() => {
+        const bad =
+          document.documentElement.scrollWidth > innerWidth + 2 ||
+          document.body.innerText.includes("This page could not load");
+        return bad
+          ? [
+              document.documentElement.scrollWidth,
+              Array.from(document.querySelectorAll("main *"))
+                .filter((el) => el.getBoundingClientRect().right > innerWidth + 4)
+                .slice(0, 3)
+                .map((e) => e.className),
+            ]
+          : null;
+      });
+      if (issue) errors.push([role, locale, name, width, issue]);
+      await page.screenshot({
+        path: join(dir, role + "-" + locale + "-" + name + "-" + width + ".png"),
+        animations: "disabled",
+      });
+      count++;
+    }
+    if (role !== "owner") {
+      await open("dashboard");
+      assert.equal(await page.locator('a[href*="/bills?due"]').count(), 0);
+      await open("jobs");
+      assert.equal(await page.locator('main a[href*="/invoice"]').count(), 0);
+      await shot("jobs", 390, 844);
+      await context.close();
+      continue;
+    }
+    if (locale === "en") {
+      await open("sales");
+      console.log((await page.locator("main").innerText()).slice(0, 400));
+      await open("jobs/j2/invoice");
+      await shot("draft");
+      await page.getByRole("button", { name: "Issue invoice", exact: true }).click();
+      await page.locator("#payment input[type=number]").fill("1500");
+      await page.locator("#payment input:not([type=number])").fill("EFT-1001");
+      await page.getByRole("button", { name: "Receive payment", exact: true }).click();
+      await page.getByText("EFT-1001", { exact: true }).waitFor();
+      assert.match(await page.locator("main").innerText(), /2,500/);
+      await shot("receipt");
+      await shot("receipt", 375, 812);
+      await page.getByRole("button", { name: "Reverse receipt", exact: true }).click();
+      await page.locator("#payment input").fill("Reference correction");
+      await page.locator("#payment button[type=submit], #payment form button.primary").first().click();
+      await page.getByText("Reference correction", { exact: true }).waitFor();
+      await open("jobs/j2/invoice?print=1");
+      await page.waitForFunction(() => document.body.dataset.printed === "true");
+      assert.match(await page.locator("main").innerText(), /4,000/);
+    }
+    for (const path of ["dashboard", "jobs", "sales", "bills", "customers", "stock", "suppliers"]) {
+      await open(path);
+      if (locale === "en") console.log(path, (await page.locator("main").innerText()).slice(0, 90));
+      for (const [width, height] of locale === "en"
+        ? [
+            [1364, 686],
+            [1440, 900],
+            [1920, 1080],
+            [375, 812],
+            [390, 844],
+          ]
+        : [[375, 812]])
+        await shot(path, width, height);
+      if (path === "jobs" && locale === "en") {
+        for (const name of ["Board", "Calendar", "Cards", "List"]) {
+          await page.getByRole("button", { name, exact: true }).click();
+          await shot(name, 390, 844);
+          await shot(name);
+        }
+        await page.locator(".hv-dispatch .hv-btn").first().click();
+        await shot("edit", 375, 812);
+        const edit = page.locator("#job-form");
+        assert.equal(await edit.locator('option[value="existing"]:checked').innerText(), "Ravi");
+        await edit.locator("input[type=time]").fill("10:30");
+        await page.getByRole("button", { name: "Update job", exact: true }).click();
+        const updated = page.locator(".hv-dispatch").filter({ hasText: "JOB-0102" });
+        await updated.getByText(/10:30/).waitFor();
+        await updated.getByText(/Ravi/).waitFor();
+      }
+      if (path === "stock" && locale === "en") {
+        const toggle = page.getByRole("button", { name: /Stock summary/ });
+        await toggle.focus();
+        await page.keyboard.press("Enter");
+        await page.locator("#hv-stock-metrics").waitFor({ state: "visible" });
+        await page.keyboard.press("Space");
+        await page.locator("#hv-stock-metrics").waitFor({ state: "hidden" });
+      }
+      if (path === "customers" && locale === "en") {
+        await page
+          .getByRole("button", { name: /Maya Fernando/ })
+          .first()
+          .click();
+        await page.getByText("INV-JOB-0102", { exact: false }).first().waitFor();
+        await shot("profile", 375, 812);
+      }
+    }
+    if (locale === "en") {
+      await page.setViewportSize({ width: 1364, height: 686 });
+      await open("jobs?new=1");
+      const form = page.locator("#job-form");
+      await form
+        .locator("select")
+        .filter({ has: page.locator('option[value="c0"]') })
+        .selectOption("c0");
+      await form.getByLabel(/Quote \(LKR\)/).fill("7000");
+      await form.getByLabel(/Deposit \(LKR\)/).fill("1000");
+      await page.getByRole("button", { name: "Create job", exact: true }).click();
+      const row = page.locator(".hv-dispatch").filter({ hasText: "Test address 0" });
+      await row.getByRole("button", { name: "Assign / edit" }).click();
+      await form
+        .locator("select")
+        .filter({ has: page.locator('option[value="scheduled"]') })
+        .selectOption("scheduled");
+      await form
+        .locator("select")
+        .filter({ has: page.locator('option[value="team:t1"]') })
+        .selectOption("team:t1");
+      await form.locator("input[type=date]").first().fill(today);
+      await form.locator("input[type=time]").fill("17:45");
+      await page.getByRole("button", { name: "Update job", exact: true }).click();
+      await row.getByText(/17:45/).waitFor();
+      await row.getByText(/Mark installed/).click();
+      await row.getByText(/Complete/).click();
+      await page.getByRole("button", { name: "Complete anyway" }).click();
+      await row.getByText("Completed", { exact: true }).waitFor();
+      await row.locator('a[href*="/invoice"]').click();
+      await page.getByRole("button", { name: "Issue invoice", exact: true }).click();
+      await page.locator("#payment input[type=number]").fill("6000");
+      await page.locator("#payment input:not([type=number])").fill("FULL-001");
+      await page.getByRole("button", { name: "Receive payment", exact: true }).click();
+      await page.getByText("FULL-001", { exact: true }).waitFor();
+      assert.match(await page.locator("main").innerText(), /paid in full/i);
+      await open("bills");
+      await page.locator("main input[type=search]").first().fill("Asha");
+      assert.equal(await page.locator(".hv-row").count(), 1);
+      await shot("paid");
+    }
+    await context.close();
+  }
+} finally {
+  console.log("Screenshots", count, dir, JSON.stringify(errors));
+  await browser.close();
+}
+assert.deepEqual(errors, []);

@@ -86,12 +86,13 @@ export function buildJobInvoiceText(
   locale: "si" | "en" | "ta",
   t?: (key: string) => string,
   items?: InvoiceLineItem[],
+  paidAfterDeposit = 0,
 ): string {
   const invoiceableItems = (items ?? []).filter((i) => i.invoiceable && i.customerPrice != null);
   const hasItemizedLines = invoiceableItems.length > 0;
   const invoiceTotal = hasItemizedLines ? invoiceableLinesTotal(invoiceableItems) : job.quotedAmount;
   const amounts = taxInvoiceAmountsForJob(job, business, hasItemizedLines ? invoiceTotal : undefined);
-  const balance = invoiceTotal - job.depositAmount;
+  const balance = Math.round((invoiceTotal-job.depositAmount-paidAfterDeposit)*100)/100;
   const title = amounts.isTaxInvoice
     ? (t ? t("inv.tax_invoice") : "TAX INVOICE / බදු ඉන්වොයිසිය")
     : (t ? t("inv.invoice") : "INVOICE");
@@ -129,9 +130,10 @@ export function buildJobInvoiceText(
       : []),
     `*${t ? t("inv.total") : "Total"}: ${formatLkr(invoiceTotal)}*`,
     job.depositAmount > 0 ? `${t ? t("jobs.deposit_label") : "Deposit"}: ${formatLkr(job.depositAmount)}` : "",
+    paidAfterDeposit>0 ? (t?t("jobs.collected_label"):locale==="si"?"ලැබුණු ගෙවීම්":locale==="ta"?"பெற்ற தொகை":"Payments")+" "+formatLkr(paidAfterDeposit):"",
     balance > 0
       ? `*${t ? t("common.balance") : "Balance"}: ${formatLkr(balance)}*`
-      : job.depositAmount > 0
+      : job.depositAmount + paidAfterDeposit > 0
         ? t
           ? t("jinv.paid_in_full")
           : "Paid in full"

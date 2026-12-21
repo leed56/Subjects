@@ -522,6 +522,7 @@ export async function pullBusinessData(
       pipeMeters: row.pipe_meters != null ? num(row.pipe_meters) : undefined,
       status: row.status as AppData["acJobs"][number]["status"],
       scheduledDate: row.scheduled_date ?? undefined,
+      scheduledTime: row.scheduled_time ?? undefined,
       installedDate: row.installed_date ?? undefined,
       serviceDueDate: row.service_due_date ?? undefined,
       serviceDueManual: row.service_due_manual ?? false,
@@ -1287,6 +1288,7 @@ function acJobRowFromJob(
     pipe_meters: job.pipeMeters ?? null,
     status: job.status,
     scheduled_date: job.scheduledDate ?? null,
+    scheduled_time: job.scheduledTime ?? null,
     installed_date: job.installedDate ?? null,
     service_due_date: job.serviceDueDate ?? null,
     service_due_manual: job.serviceDueManual ?? false,
@@ -2244,18 +2246,8 @@ export async function deleteACJobFromCloud(
   const supabase = createBrowserClient();
   if (!supabase) return "Supabase not configured";
 
-  const tables = ["job_items", "job_status_history", "ac_jobs"] as const;
-  for (const table of tables) {
-    const column = table === "ac_jobs" ? "id" : "job_id";
-    const { error } = await supabase
-      .from(table)
-      .delete()
-      .eq(column, jobId)
-      .eq("organization_id", organizationId);
-    if (error) return error.message;
-  }
-
-  return null;
+  const {error}=await supabase.rpc("delete_unbilled_hvac_job",{p_org:organizationId,p_job:jobId});
+  return error?.message??null;
 }
 
 /** Delete an AC job from Supabase and sync contractor payable balances. */
@@ -2678,6 +2670,7 @@ export async function pushBusinessData(
     pipe_meters: job.pipeMeters ?? null,
     status: job.status,
     scheduled_date: job.scheduledDate ?? null,
+    scheduled_time: job.scheduledTime ?? null,
     installed_date: job.installedDate ?? null,
     service_due_date: job.serviceDueDate ?? null,
     service_due_manual: job.serviceDueManual ?? false,
