@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { BillRowActions } from "@/components/bills/bill-row-actions";
+import { InvoiceView } from "@/components/invoice-view";
 import { GroceryWorkspaceHeader } from "@/components/grocery/grocery-workspace-header";
 import { groceryWorkspaceCopy } from "@/lib/grocery-localization";
 import { AppShell } from "@/components/shell/app-shell";
@@ -54,6 +55,7 @@ export default function BillsPage() {
   const [invoiceType, setInvoiceType] = useState<"all" | "vehicle" | "retail">("all");
   const [showMobileFilters, setShowMobileFilters] = useState(false);
   const [page, setPage] = useState(1);
+  const [previewSale, setPreviewSale] = useState<Sale | null>(null);
 
   useEffect(() => {
     setPage(1);
@@ -300,7 +302,7 @@ export default function BillsPage() {
                         <td className="whitespace-nowrap px-4 py-3 tabular-nums font-semibold text-slate-950">{formatLkr(s.total)}</td>
                         <td className="px-4 py-3"><ProBadge tone="slate">{paymentLabel(t, s.paymentMethod)}</ProBadge></td>
                         <td className="px-4 py-3 text-right">
-                          <BillRowActions sale={s} business={data.business} phone={phone} canReturn={canRecordReturn && !isVehicle} />
+                          <BillRowActions sale={s} business={data.business} phone={phone} canReturn={canRecordReturn && !isVehicle} onQuickPrint={setPreviewSale} />
                         </td>
                       </tr>
                       );
@@ -332,7 +334,7 @@ export default function BillsPage() {
                         </div>
                       </Link>
                       <div className="mt-3 border-t border-slate-200 pt-3">
-                        <BillRowActions sale={s} business={data.business} phone={customerPhoneForSale(s, data.customers)} canReturn={canRecordReturn && !isVehicle} />
+                        <BillRowActions sale={s} business={data.business} phone={customerPhoneForSale(s, data.customers)} canReturn={canRecordReturn && !isVehicle} onQuickPrint={setPreviewSale} />
                       </div>
                     </article>
                   );
@@ -417,6 +419,37 @@ export default function BillsPage() {
         })()}
 
       </ProMain>
+      {previewSale && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/60 p-3 backdrop-blur-sm sm:p-6"
+          onClick={() => setPreviewSale(null)}
+        >
+          <div
+            className="relative max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-4 shadow-2xl sm:p-6"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="no-print mb-3 flex items-center justify-between gap-2 border-b border-slate-200 pb-3">
+              <p className="font-mono text-sm font-bold text-slate-900">
+                {previewSale.billNo ?? previewSale.id.slice(0, 8)}
+              </p>
+              <button
+                type="button"
+                onClick={() => setPreviewSale(null)}
+                className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
+              >
+                {t("common.close")}
+              </button>
+            </div>
+            <InvoiceView
+              sale={previewSale}
+              business={data.business}
+              customerPhone={customerPhoneForSale(previewSale, data.customers)}
+            />
+          </div>
+        </div>
+      )}
     </AppShell>
   );
 }

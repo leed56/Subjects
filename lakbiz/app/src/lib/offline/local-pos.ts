@@ -6,6 +6,7 @@ import { fetchAllPages } from "@/lib/supabase/pagination";
 import { groceryProductLabel } from "@/lib/grocery-localization";
 import { canAccessShopRoute } from "@/lib/org-role/permissions";
 import { resolveSubscriptionStatus } from "@/lib/subscription/can";
+import { OFFLINE_CASH_POS_SECTORS } from "@/lib/offline/local-pos-access";
 import { saveSnapshot, type PosSnapshot } from "../../../public/pos-offline-db.js";
 
 export const POS_CHANGED = "lakbiz-local-pos-changed";
@@ -22,7 +23,7 @@ export async function verifyLocalPosAccess(userId: string, orgId: string) {
   const verified = await fetchUserOrg();
   const sub = verified?.subscription;
   if (!verified?.user || verified.user.id !== userId || verified.org?.id !== orgId ||
-      verified.org.sector !== "grocery" || !verified.role ||
+      !OFFLINE_CASH_POS_SECTORS.has(verified.org.sector) || !verified.role ||
       !canAccessShopRoute(verified.role, "/sales") || !sub || sub.planId !== "pro" ||
       (sub.status !== "active" && sub.status !== "trialing")) return null;
   const status = resolveSubscriptionStatus({

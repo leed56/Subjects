@@ -14,6 +14,7 @@ import { MenuIcon, CloseIcon, SettingsIcon, BellIcon } from "@/components/ui/ico
 import type { NavItem } from "@/lib/nav-sections";
 import { useCriticalAlertCount } from "@/lib/dashboard/use-critical-alert-count";
 import { WorkspaceProfileMenu } from "@/components/shell/workspace-profile-menu";
+import { ConnectionStatusPill } from "@/components/shell/connection-status-pill";
 
 function navLabel(item: NavItem, locale: "si" | "en" | "ta", t: (key: string) => string): string {
   if (locale === "si" && item.labelSi) return item.labelSi;
@@ -172,6 +173,7 @@ export function MobileNav() {
 
           <div className="border-t border-slate-200/80 bg-slate-50/70 p-3.5">
             {managementItems.length > 0 && <div className="mb-3 grid grid-cols-2 gap-1.5">{managementItems.map((item) => { const Icon=NAV_ICON_BY_HREF[item.href]??SettingsIcon; return <Link key={item.href} href={item.href} onClick={()=>setOpen(false)} className="flex min-h-11 items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-semibold text-slate-600 hover:bg-white hover:text-slate-950"><Icon className="h-4 w-4 shrink-0 text-slate-400"/><span className="truncate">{navLabel(item,locale,t)}</span></Link>; })}</div>}
+            <ConnectionStatusPill appearance="light" />
             <WorkspaceProfileMenu appearance="light" />
           </div>
         </div>

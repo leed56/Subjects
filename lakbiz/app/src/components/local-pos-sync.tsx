@@ -8,7 +8,7 @@ import { useAppStore } from "@/lib/store/use-app-store";
 import { finalizeSaleWithTenders } from "@/lib/supabase/sale-tender-client";
 import { isLikelyOfflineOrNetworkError } from "@/lib/offline/atomic-sale-queue";
 import { notifyLocalPosChanged, POS_CHANGED, refreshLocalPosSnapshot, verifyLocalPosAccess } from "@/lib/offline/local-pos";
-import { canUseLocalGroceryPos } from "@/lib/offline/local-pos-access";
+import { canUseLocalGroceryPos, OFFLINE_CASH_POS_SECTORS } from "@/lib/offline/local-pos-access";
 import { acknowledgeSale, blockSale, countPendingSales, listSales, retrySale, type PosSale } from "../../public/pos-offline-db.js";
 
 export function LocalPosSync() {
@@ -22,7 +22,7 @@ export function LocalPosSync() {
   const lock = useRef(false);
   const orgId = org.id;
   const userId = user?.id;
-  const scoped = ready && storeReady && !!orgId && !!userId && org.isAuthenticated && org.sector === "grocery";
+  const scoped = ready && storeReady && !!orgId && !!userId && org.isAuthenticated && OFFLINE_CASH_POS_SECTORS.has(org.sector);
   const eligible = scoped && can("write") && canUseLocalGroceryPos(subscription, org.sector) && !cloudSyncing && !syncConflict;
 
   useEffect(() => {

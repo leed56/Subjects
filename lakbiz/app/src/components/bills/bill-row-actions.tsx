@@ -8,8 +8,8 @@ import { ActionMenu } from "@/components/ui/primitives";
 import { useLocale } from "@/lib/i18n/locale-provider";
 import type { AppData, Sale } from "@/lib/store/types";
 
-export function BillRowActions({ sale, business, phone, canReturn }: {
-  sale: Sale; business: AppData["business"]; phone?: string; canReturn: boolean;
+export function BillRowActions({ sale, business, phone, canReturn, onQuickPrint }: {
+  sale: Sale; business: AppData["business"]; phone?: string; canReturn: boolean; onQuickPrint?: (sale: Sale) => void;
 }) {
   const { t, locale } = useLocale();
   const router = useRouter();
@@ -20,8 +20,29 @@ export function BillRowActions({ sale, business, phone, canReturn }: {
   const context = { type: "sale" as const, sale, business };
   return (
     <div className="flex items-center justify-end gap-2">
-      <Link href={`/bills/${sale.id}`} className="inline-flex min-h-10 items-center px-2 text-sm font-bold text-teal-700 hover:underline">{view}</Link>
-      <Link href={`/bills/${sale.id}?print=1`} className="inline-flex min-h-10 items-center rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50">{t("bills.print")}</Link>
+      <Link
+        href={`/bills/${sale.id}`}
+        onClick={(e) => {
+          if (onQuickPrint && typeof navigator !== "undefined" && navigator.onLine === false) {
+            e.preventDefault();
+            onQuickPrint(sale);
+          }
+        }}
+        className="inline-flex min-h-10 items-center px-2 text-sm font-bold text-teal-700 hover:underline"
+      >
+        {view}
+      </Link>
+      {onQuickPrint ? (
+        <button
+          type="button"
+          onClick={() => onQuickPrint(sale)}
+          className="inline-flex min-h-10 items-center rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
+        >
+          {t("bills.print")}
+        </button>
+      ) : (
+        <Link href={`/bills/${sale.id}?print=1`} className="inline-flex min-h-10 items-center rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50">{t("bills.print")}</Link>
+      )}
       <ActionMenu label={t("common.actions")} items={[
         ...(canReturn ? [{ label: recordReturn, onSelect: () => router.push(`/bills/${sale.id}/return`) }] : []),
         { label: send, onSelect: () => setMessage("receipt") },
