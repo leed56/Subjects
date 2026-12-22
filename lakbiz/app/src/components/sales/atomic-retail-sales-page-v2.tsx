@@ -747,6 +747,7 @@ export function AtomicRetailSalesPageV2() {
     if (!isDesktopHardwareScannerPreferred()) return;
     if (barcodeScannerOpen || draftDialogOpen || cashShiftOpen || grindingOpen || weightDialogProduct || completedReceipt) return;
     const timer = window.setTimeout(() => {
+      if (document.querySelector("#grocery-pos-customer-dialog[open]")) return;
       const active = document.activeElement;
       const tag = active?.tagName?.toLowerCase() ?? "";
       if (tag === "input" || tag === "textarea" || tag === "select") return;
@@ -758,6 +759,8 @@ export function AtomicRetailSalesPageV2() {
   useEffect(() => {
     if (!ready || !data) return;
     const onCounterKeyDown = (event: KeyboardEvent) => {
+      // Native customer modal is an editing surface, not a checkout shortcut target.
+      if (document.querySelector("#grocery-pos-customer-dialog[open]")) return;
       if (barcodeScannerOpen || draftDialogOpen || cashShiftOpen || grindingOpen || weightDialogProduct || completedReceipt) return;
       const target = event.target as HTMLElement | null;
       const tag = target?.tagName?.toLowerCase() ?? "";

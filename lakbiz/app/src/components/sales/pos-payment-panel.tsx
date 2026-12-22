@@ -1,7 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { BillsIcon } from "@/components/ui/icons";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { BillsIcon, CloseIcon } from "@/components/ui/icons";
 import { LK_BANKS } from "@/lib/banks";
 import { customerPrimaryLabel } from "@/lib/contact-type";
 import { formatLkrFixed, fromMinorUnits, toMinorUnits } from "@/lib/format";
@@ -163,6 +163,8 @@ export function PosPaymentPanel(props: PosPaymentPanelProps) {
   const ta = locale === "ta";
   const [customerPickerOpen, setCustomerPickerOpen] = useState(false);
   const [customerQuery, setCustomerQuery] = useState("");
+  const customerDialogRef = useRef<HTMLDialogElement>(null);
+  const paymentScrollRef = useRef<HTMLDivElement>(null);
 
   const netCents = Math.max(0, toMinorUnits(netTotal));
   const primaryCents = splitPayment
@@ -202,17 +204,23 @@ export function PosPaymentPanel(props: PosPaymentPanelProps) {
 
   const filteredCustomers = useMemo(() => {
     const q = customerQuery.trim().toLowerCase();
-    if (!q) return customers.slice(0, 25);
-    return customers
+    const matches = customers
       .filter((c) => {
+        if (!q) return true;
         const hay = `${customerPrimaryLabel(c)} ${c.name} ${c.phone ?? ""}`.toLowerCase();
         return hay.includes(q);
       })
       .slice(0, 25);
-  }, [customers, customerQuery]);
+    // Keep the selected customer's option present, even when it is outside
+    // the first 25 results. Otherwise a native select displays Walk-in.
+    if (selectedCustomer && !matches.some((c) => c.id === selectedCustomer.id)) {
+      return [selectedCustomer, ...matches];
+    }
+    return matches;
+  }, [customers, customerQuery, selectedCustomer]);
 
   // Compute exact validation blocker (if any) when cart has items
-  const validationError = useMemo(() => {
+  const validationError = (() => {
     if (!hasLines || testMode) return null;
     if (netCents <= 0) {
       return si
@@ -274,31 +282,7 @@ export function PosPaymentPanel(props: PosPaymentPanelProps) {
           : `Cash received is short by ${formatLkrFixed(cashValidation.shortfall)}. Use Split Payment for partial cash + credit.`;
     }
     return null;
-  }, [
-    hasLines,
-    testMode,
-    netCents,
-    splitPayment,
-    payment,
-    secondaryPayment,
-    primaryCents,
-    secondaryCents,
-    remainingCents,
-    hasCreditComponent,
-    customerId,
-    creditLimitExceeded,
-    selectedCustomer,
-    newCreditBalanceCents,
-    hasChequeComponent,
-    chequeNo,
-    chequeBank,
-    chequeDate,
-    hasCashComponent,
-    cashValidation,
-    si,
-    ta,
-    t,
-  ]);
+  })();
 
   const primaryActionLabel = useMemo(() => {
     if (saving) return t("common.saving");
@@ -329,8 +313,148 @@ export function PosPaymentPanel(props: PosPaymentPanelProps) {
   };
 
   const activeMode: CheckoutTenderKind | "split" = splitPayment ? "split" : payment;
-  const showCustomerSection = customerPickerOpen || (hasCreditComponent && !customerId);
+  const showCustomerSection = customerPickerOpen || (!groceryPos && hasCreditComponent && !customerId);
+
+  // Payment mode changes should reveal the newly selected payment's fields.
+  useEffect(() => {
+    if (groceryPos) paymentScrollRef.current?.scrollTo({ top: 0 });
+  }, [activeMode, groceryPos]);
   const canSubmit = hasLines && canWrite && !saving && !identityBlocked && netCents > 0 && !validationError;
+
+  const paymentMethods = (
+    <div>
+      <p className={groceryPos ? "sr-only" : "mb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500"}>
+        {t("common.payment")}
+      </p>
+      <div className="grid grid-cols-3 gap-1.5" role="group" aria-label={t("common.payment")}>
+        {([
+          "cash",
+          "card",
+          "bank_transfer",
+          "cheque",
+          "credit",
+          "split",
+        ] as const).map((mode) => {
+          const selected = activeMode === mode;
+          const label =
+            mode === "split"
+              ? si ? "බෙදා ගෙවීම" : ta ? "பிரித்து" : "Split"
+              : methodShortLabel(mode);
+          return (
+            <button
+              key={mode}
+              type="button"
+              aria-pressed={selected}
+              onClick={() => onSelectPaymentMode(mode)}
+              className={`${groceryPos ? "min-h-8" : "h-9"} rounded-lg border px-2 text-xs font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
+                selected
+                  ? "border-teal-700 bg-teal-700 text-white shadow-xs"
+                  : "border-slate-200 bg-white text-slate-700 hover:border-teal-300 hover:bg-teal-50/60"
+              }`}
+            >
+              {label}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+
+  const customerFields = (
+    <div className={groceryPos ? "space-y-3 p-4" : "mt-2.5 space-y-2 border-t border-slate-200/80 pt-2.5"}>
+      <input
+        type="search"
+        value={customerQuery}
+        onChange={(e) => setCustomerQuery(e.target.value)}
+        placeholder={
+          si
+            ? "පාරිභෝගිකයා නම හෝ දුරකථනයෙන් සොයන්න…"
+            : ta
+              ? "வாடிக்கையாளர் பெயர் அல்லது தொலைபேசி தேடு…"
+              : "Search customer by name or phone…"
+        }
+        aria-label={si ? "පාරිභෝගිකයා සොයන්න" : ta ? "வாடிக்கையாளரைத் தேடு" : "Search customer"}
+        className="h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-900 outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-100"
+      />
+      <select
+        aria-label={t("common.customer")}
+        value={customerId}
+        onChange={(event) => {
+          onSelectCustomer(event.target.value);
+          if (event.target.value) {
+            setCustomerQuery("");
+            if (!groceryPos) setCustomerPickerOpen(false);
+          }
+        }}
+        className="h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-900 outline-none focus:border-teal-500"
+      >
+        <option value="" disabled={groceryPos && hasCreditComponent}>
+          {groceryPos && hasCreditComponent
+            ? si ? "පාරිභෝගිකයෙකු තෝරන්න" : ta ? "வாடிக்கையாளரைத் தேர்ந்தெடு" : "Select a customer"
+            : t("sales.walk_in_label")}
+        </option>
+        {filteredCustomers.map((customer) => (
+          <option key={customer.id} value={customer.id}>
+            {customerPrimaryLabel(customer)}
+            {customer.creditBalance > 0
+              ? ` (${t("sales.owes")} ${formatLkrFixed(customer.creditBalance)})`
+              : ""}
+          </option>
+        ))}
+      </select>
+
+      {!customerId && !hasCreditComponent && (
+        <div className={groceryPos ? "grid gap-2 sm:grid-cols-2" : "grid grid-cols-2 gap-2"}>
+          <input
+            value={walkInName}
+            placeholder={t("sales.walkin_name")}
+            aria-label={t("sales.walkin_name")}
+            onChange={(e) => onWalkInNameChange(e.target.value)}
+            className={`${groceryPos ? "h-10" : "h-8"} w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-800 outline-none focus:border-teal-500`}
+          />
+          <input
+            type="tel"
+            inputMode="tel"
+            placeholder="07X XXX XXXX"
+            aria-label={si ? "දුරකථන අංකය" : ta ? "தொலைபேசி எண்" : "Phone number"}
+            value={walkInPhone}
+            onChange={(e) => onWalkInPhoneChange(e.target.value)}
+            className={`${groceryPos ? "h-10" : "h-8"} w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-800 outline-none focus:border-teal-500`}
+          />
+        </div>
+      )}
+
+      {/* Secondary WhatsApp Quotation (explicitly labeled Quotation, not Invoice) */}
+      {hasLines && (
+        <div className="flex flex-wrap items-center gap-1.5 pt-1">
+          <a
+            href={quoteWaUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={`inline-flex ${groceryPos ? "min-h-10" : "h-8"} flex-1 items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 text-[11px] font-bold text-emerald-800 hover:bg-emerald-100`}
+          >
+            {t("bills.quote_whatsapp")}
+          </a>
+          {canApiWhatsApp && (
+            <button
+              type="button"
+              disabled={sendingQuoteApi || !isValidSlMobile(recipientPhone)}
+              title={!isValidSlMobile(recipientPhone) ? t("msg.phone_invalid") : undefined}
+              onClick={onSendQuoteApi}
+              className={`inline-flex ${groceryPos ? "min-h-10" : "h-8"} flex-1 items-center justify-center rounded-lg border border-teal-200 bg-teal-50 px-2.5 text-[11px] font-bold text-teal-800 hover:bg-teal-100 disabled:opacity-40`}
+            >
+              {sendingQuoteApi ? t("msg.sending") : t("msg.send_api_whatsapp")}
+            </button>
+          )}
+        </div>
+      )}
+      {quoteApiFeedback && (
+        <p className={`text-[11px] font-semibold ${quoteApiFeedback.ok ? "text-emerald-700" : "text-amber-800"}`}>
+          {quoteApiFeedback.message}
+        </p>
+      )}
+    </div>
+  );
 
   return (
     <div className={`flex flex-col rounded-2xl border border-slate-200 bg-white shadow-sm ${groceryPos ? "grocery-pos-payment-panel" : ""}`}>
@@ -360,53 +484,22 @@ export function PosPaymentPanel(props: PosPaymentPanelProps) {
         )}
       </div>
 
+      {!testMode && groceryPos && (
+        <div className="shrink-0 border-b border-slate-100 px-3.5 py-2">{paymentMethods}</div>
+      )}
+
       {!testMode ? (
         <div
-          className={`space-y-2.5 px-3.5 py-2.5 ${groceryPos ? "grocery-pos-payment-scroll" : ""}`}
+          ref={paymentScrollRef}
+          className={groceryPos ? "grocery-pos-payment-scroll space-y-1.5 px-3 py-2" : "space-y-2.5 px-3.5 py-2.5"}
           role={groceryPos ? "region" : undefined}
           aria-label={groceryPos ? (si ? "ගෙවීම් විස්තර" : ta ? "கட்டண விவரங்கள்" : "Payment details") : undefined}
           tabIndex={groceryPos ? 0 : undefined}
         >
-          {/* 1. Payment Method Selector (6 consistent buttons in 3x2 grid) */}
-          <div>
-            <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">
-              {t("common.payment")}
-            </p>
-            <div className="grid grid-cols-3 gap-1.5" role="group" aria-label={t("common.payment")}>
-              {([
-                "cash",
-                "card",
-                "bank_transfer",
-                "cheque",
-                "credit",
-                "split",
-              ] as const).map((mode) => {
-                const selected = activeMode === mode;
-                const label =
-                  mode === "split"
-                    ? si ? "බෙදා ගෙවීම" : ta ? "பிரித்து" : "Split"
-                    : methodShortLabel(mode);
-                return (
-                  <button
-                    key={mode}
-                    type="button"
-                    aria-pressed={selected}
-                    onClick={() => onSelectPaymentMode(mode)}
-                    className={`h-9 rounded-lg border px-2 text-xs font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
-                      selected
-                        ? "border-teal-700 bg-teal-700 text-white shadow-xs"
-                        : "border-slate-200 bg-white text-slate-700 hover:border-teal-300 hover:bg-teal-50/60"
-                    }`}
-                  >
-                    {label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+          {!groceryPos && paymentMethods}
 
           {/* 2. Single Searchable Customer Bar (never duplicated) */}
-          <div className="rounded-xl border border-slate-200 bg-slate-50/60 px-2.5 py-2">
+          <div className={`rounded-xl border border-slate-200 bg-slate-50/60 px-2.5 ${groceryPos ? "py-1.5" : "py-2"}`}>
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0 flex-1">
                 <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
@@ -417,7 +510,7 @@ export function PosPaymentPanel(props: PosPaymentPanelProps) {
                     </span>
                   )}
                 </p>
-                <p className="truncate text-xs font-bold text-slate-900">
+                <p className="truncate text-xs font-bold text-slate-900" title={selectedCustomer ? customerPrimaryLabel(selectedCustomer) : walkInName.trim() || t("sales.walk_in_label")}>
                   {selectedCustomer
                     ? customerPrimaryLabel(selectedCustomer)
                     : walkInName.trim() || t("sales.walk_in_label")}
@@ -444,104 +537,60 @@ export function PosPaymentPanel(props: PosPaymentPanelProps) {
                 <button
                   type="button"
                   aria-expanded={showCustomerSection}
-                  onClick={() => setCustomerPickerOpen((prev) => !prev)}
+                  aria-haspopup={groceryPos ? "dialog" : undefined}
+                  aria-controls={groceryPos ? "grocery-pos-customer-dialog" : undefined}
+                  onClick={() => {
+                    if (groceryPos) {
+                      const dialog = customerDialogRef.current;
+                      if (dialog && !dialog.open) {
+                        dialog.showModal();
+                        dialog.querySelector<HTMLInputElement>('input[type="search"]')?.focus();
+                        setCustomerPickerOpen(true);
+                      }
+                    } else {
+                      setCustomerPickerOpen((prev) => !prev);
+                    }
+                  }}
                   className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-bold text-teal-800 hover:border-teal-300 hover:bg-teal-50"
                 >
-                  {showCustomerSection
-                    ? si ? "වසන්න" : ta ? "மூடு" : "Hide"
-                    : si ? "තෝරන්න" : ta ? "தேர்வு" : "Select"}
+                  {groceryPos
+                    ? selectedCustomer || walkInName.trim() || walkInPhone.trim()
+                      ? si ? "වෙනස් කරන්න" : ta ? "மாற்று" : "Edit"
+                      : si ? "තෝරන්න" : ta ? "தேர்வு" : "Select"
+                    : showCustomerSection
+                      ? si ? "වසන්න" : ta ? "மூடு" : "Hide"
+                      : si ? "තෝරන්න" : ta ? "தேர்வு" : "Select"}
                 </button>
               </div>
             </div>
 
-            {showCustomerSection && (
-              <div className="mt-2.5 space-y-2 border-t border-slate-200/80 pt-2.5">
-                <input
-                  type="search"
-                  value={customerQuery}
-                  onChange={(e) => setCustomerQuery(e.target.value)}
-                  placeholder={
-                    si
-                      ? "පාරිභෝගිකයා නම හෝ දුරකථනයෙන් සොයන්න…"
-                      : ta
-                        ? "வாடிக்கையாளர் பெயர் அல்லது தொலைபேசி தேடு…"
-                        : "Search customer by name or phone…"
-                  }
-                  aria-label={si ? "පාරිභෝගිකයා සොයන්න" : "Search customer"}
-                  className="h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-900 outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-100"
-                />
-                <select
-                  aria-label={t("common.customer")}
-                  value={customerId}
-                  onChange={(event) => {
-                    onSelectCustomer(event.target.value);
-                    if (event.target.value) {
-                      setCustomerQuery("");
-                      setCustomerPickerOpen(false);
-                    }
-                  }}
-                  className="h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-900 outline-none focus:border-teal-500"
-                >
-                  <option value="">{t("sales.walk_in_label")}</option>
-                  {filteredCustomers.map((customer) => (
-                    <option key={customer.id} value={customer.id}>
-                      {customerPrimaryLabel(customer)}
-                      {customer.creditBalance > 0
-                        ? ` (${t("sales.owes")} ${formatLkrFixed(customer.creditBalance)})`
-                        : ""}
-                    </option>
-                  ))}
-                </select>
-
-                {!customerId && !hasCreditComponent && (
-                  <div className="grid grid-cols-2 gap-2">
-                    <input
-                      value={walkInName}
-                      placeholder={t("sales.walkin_name")}
-                      onChange={(e) => onWalkInNameChange(e.target.value)}
-                      className="h-8 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-800 outline-none focus:border-teal-500"
-                    />
-                    <input
-                      type="tel"
-                      inputMode="tel"
-                      placeholder="07X XXX XXXX"
-                      value={walkInPhone}
-                      onChange={(e) => onWalkInPhoneChange(e.target.value)}
-                      className="h-8 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-800 outline-none focus:border-teal-500"
-                    />
-                  </div>
-                )}
-
-                {/* Secondary WhatsApp Quotation (explicitly labeled Quotation, not Invoice) */}
-                {hasLines && (
-                  <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                    <a
-                      href={quoteWaUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex h-8 flex-1 items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 text-[11px] font-bold text-emerald-800 hover:bg-emerald-100"
-                    >
-                      {t("bills.quote_whatsapp")}
-                    </a>
-                    {canApiWhatsApp && (
-                      <button
-                        type="button"
-                        disabled={sendingQuoteApi || !isValidSlMobile(recipientPhone)}
-                        title={!isValidSlMobile(recipientPhone) ? t("msg.phone_invalid") : undefined}
-                        onClick={onSendQuoteApi}
-                        className="inline-flex h-8 flex-1 items-center justify-center rounded-lg border border-teal-200 bg-teal-50 px-2.5 text-[11px] font-bold text-teal-800 hover:bg-teal-100 disabled:opacity-40"
-                      >
-                        {sendingQuoteApi ? t("msg.sending") : t("msg.send_api_whatsapp")}
-                      </button>
-                    )}
-                  </div>
-                )}
-                {quoteApiFeedback && (
-                  <p className={`text-[11px] font-semibold ${quoteApiFeedback.ok ? "text-emerald-700" : "text-amber-800"}`}>
-                    {quoteApiFeedback.message}
-                  </p>
-                )}
-              </div>
+            {!groceryPos && showCustomerSection && customerFields}
+            {groceryPos && (
+              <dialog
+                id="grocery-pos-customer-dialog"
+                ref={customerDialogRef}
+                aria-labelledby="grocery-pos-customer-title"
+                onClose={() => {
+                  setCustomerPickerOpen(false);
+                  setCustomerQuery("");
+                }}
+                className="fixed inset-0 m-auto w-[calc(100%_-_2rem)] max-w-lg overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 text-slate-950 shadow-2xl backdrop:bg-slate-950/50 backdrop:backdrop-blur-[1px]"
+              >
+                <div className="flex max-h-[85dvh] flex-col">
+                  <header className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-100 px-4 py-3">
+                    <h2 id="grocery-pos-customer-title" className="text-base font-bold">
+                      {si ? "පාරිභෝගික විස්තර" : ta ? "வாடிக்கையாளர் விவரங்கள்" : "Customer details"}
+                    </h2>
+                    <button type="button" onClick={() => customerDialogRef.current?.close()} aria-label={t("common.close")} className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50">
+                      <CloseIcon className="h-4 w-4" />
+                    </button>
+                  </header>
+                  <div className="min-h-0 overflow-y-auto overscroll-contain">{customerFields}</div>
+                  <footer className="flex shrink-0 justify-end border-t border-slate-100 px-4 py-3">
+                    <button type="button" onClick={() => customerDialogRef.current?.close()} className="min-h-10 rounded-lg bg-teal-700 px-6 text-sm font-bold text-white hover:bg-teal-800">{t("common.done")}</button>
+                  </footer>
+                </div>
+              </dialog>
             )}
           </div>
 
@@ -685,7 +734,7 @@ export function PosPaymentPanel(props: PosPaymentPanelProps) {
 
           {/* 4. Cash Received & Change (ONLY when Cash component > 0) */}
           {hasCashComponent && netCents > 0 && (
-            <div className="space-y-1.5 rounded-xl border border-slate-200 bg-slate-50/70 p-2.5">
+            <div className={`space-y-1.5 rounded-xl border border-slate-200 bg-slate-50/70 ${groceryPos ? "p-2" : "p-2.5"}`}>
               <div className="flex items-center justify-between gap-2">
                 <label htmlFor="pos-cash-received" className="text-xs font-bold text-slate-700">
                   {splitPayment
@@ -702,7 +751,7 @@ export function PosPaymentPanel(props: PosPaymentPanelProps) {
                   onChange={(e) =>
                     onCashReceivedChange(e.target.value === "" ? "" : Number(e.target.value))
                   }
-                  className="h-9 w-32 rounded-lg border border-slate-300 bg-white px-2.5 text-right font-mono text-sm font-extrabold text-slate-950 outline-none [appearance:textfield] focus:border-teal-500 focus:ring-2 focus:ring-teal-100 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                  className={`${groceryPos ? "h-8" : "h-9"} w-32 rounded-lg border border-slate-300 bg-white px-2.5 text-right font-mono text-sm font-extrabold text-slate-950 outline-none [appearance:textfield] focus:border-teal-500 focus:ring-2 focus:ring-teal-100 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none`}
                 />
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
@@ -741,7 +790,7 @@ export function PosPaymentPanel(props: PosPaymentPanelProps) {
                   </button>
                 )}
               </div>
-              {cashReceived !== "" && (
+              {!groceryPos && cashReceived !== "" && (
                 <div
                   className={`flex items-center justify-between rounded-lg px-2.5 py-1.5 text-xs font-bold ${
                     cashValidation.valid
@@ -871,7 +920,7 @@ export function PosPaymentPanel(props: PosPaymentPanelProps) {
           )}
 
           {/* 7. Compact Checkout Summary */}
-          <div className="space-y-1.5 rounded-xl border border-slate-200 bg-slate-50/60 px-3 py-2.5 text-xs">
+          <div className={`space-y-1.5 rounded-xl border border-slate-200 bg-slate-50/60 px-3 text-xs ${groceryPos ? "py-2" : "py-2.5"}`}>
             <div className="flex items-center justify-between text-slate-600">
               <span>{t("sales.gross")}</span>
               <span className="font-mono font-bold text-slate-900">{formatLkrFixed(gross)}</span>
@@ -949,7 +998,7 @@ export function PosPaymentPanel(props: PosPaymentPanelProps) {
                 <span className="font-mono font-bold">{formatLkrFixed(creditTenderAmount)}</span>
               </div>
             )}
-            {hasLines && hasCashComponent && cashReceived !== "" && cashValidation.valid && cashValidation.changeDue > 0 && (
+            {!groceryPos && hasLines && hasCashComponent && cashReceived !== "" && cashValidation.valid && cashValidation.changeDue > 0 && (
               <div className="flex items-center justify-between text-[11px] font-bold text-emerald-700">
                 <span>{t("sales.change_due")}</span>
                 <span className="font-mono">{formatLkrFixed(cashValidation.changeDue)}</span>
