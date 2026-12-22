@@ -4,7 +4,6 @@ import type { ReactNode } from "react";
 import { TrialBanner } from "@/components/trial-banner";
 import { CloudSyncBanner } from "@/components/cloud-sync-banner";
 import { OfflineBanner } from "@/components/offline-banner";
-import { PwaInstallPrompt } from "@/components/pwa-install-prompt";
 import { SectorWorkspaceAutoBanner } from "@/components/sector/sector-workspace-auto-banner";
 import { Sidebar } from "@/components/shell/sidebar";
 import { MobileNav } from "@/components/shell/mobile-nav";
@@ -46,7 +45,6 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div className="flex min-h-dvh min-w-0 flex-1 flex-col">
         <MobileNav />
         <TrialBanner />
-        <PwaInstallPrompt />
         <OfflineBanner />
         <CloudSyncBanner />
         <SectorWorkspaceAutoBanner />
