@@ -18,7 +18,7 @@ const server = createServer(async (req, res) => {
       res.writeHead(200, { "Content-Type": files.get(path), "Cache-Control": "no-store" });
       res.end(await readFile(fileURLToPath(new URL(path, publicDir))));
     } catch { res.writeHead(500); res.end(); }
-  } else if (["manifest.webmanifest", "icon", "apple-icon"].includes(path)) {
+  } else if (["manifest.webmanifest", "icon-192", "icon", "apple-icon"].includes(path)) {
     res.writeHead(200); res.end("public fixture");
   } else if (path === "sales") {
     res.writeHead(200, { "Content-Type": "text/html" });
@@ -57,10 +57,10 @@ try {
   await page.locator("#search").press("Enter");
   await page.locator("#save").click();
   await page.locator("#receipt").waitFor({ state: "visible" });
-  assert.match(await page.locator("#receipt-body").innerText(), /Pending cloud sync/);
+  assert.match(await page.locator("#receipt-body").innerText(), /Provisional offline receipt|Pending cloud sync/);
   await page.reload();
   await page.locator("#workspace").waitFor({ state: "visible" });
-  assert.match(await page.locator("#status").innerText(), /1 sale/);
+  assert.match(await page.locator("#status").innerText(), /1 (?:awaiting sync|sale)/);
   const stored = await page.evaluate(async () => {
     const db = await import("/lakbiz/pos-offline-db.js");
     return (await db.listSales("test-org", "test-user")).length;
@@ -71,9 +71,15 @@ try {
     await page.waitForFunction(() => document.title === "Sales test");
     await context.setOffline(true);
   }
-  const privateResponse = await page.goto(base + "/bills");
+  const privateResponse = await page.goto(base + "/bills", { waitUntil: "domcontentloaded" });
   assert.equal(privateResponse?.status(), 503);
-  await page.goto(base + "/sales");
+  // After visiting /sales online, SW v16 caches the full static app shell for seamless offline reloads.
+  const cachedSales = await page.goto(base + "/sales", { waitUntil: "domcontentloaded" });
+  assert.equal(cachedSales?.status(), 200);
+  if (!process.env.LAKBIZ_TEST_URL) {
+    await page.waitForFunction(() => document.title === "Sales test");
+  }
+  await page.goto(base + "/pos-offline.html", { waitUntil: "domcontentloaded" });
   await page.locator("#lock").click();
   await page.locator("#unavailable").waitFor({ state: "visible" });
   const retained = await page.evaluate(async () => {
