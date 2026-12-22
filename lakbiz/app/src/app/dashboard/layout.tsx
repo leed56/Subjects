@@ -47,8 +47,8 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
   }
 
   return (
-    <AppShell>
-      <ProMain className={retailSector === "grocery" ? "max-w-none! px-3! py-3! sm:px-4!" : ""}>
+    <AppShell groceryDashboardViewport={retailSector === "grocery"}>
+      <ProMain className={retailSector === "grocery" ? "max-w-none! px-3! py-3! sm:px-4! lg:flex lg:flex-1 lg:flex-col" : ""}>
         {retailSector === "grocery" ? <GroceryCommandCenter data={data} /> : <RetailCommandCenter data={data} sector={retailSector} />}
       </ProMain>
     </AppShell>

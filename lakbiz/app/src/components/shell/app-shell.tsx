@@ -15,7 +15,7 @@ import { MobileNav } from "@/components/shell/mobile-nav";
  * dimensional so white operational cards read as surfaces rather than a
  * continuous white sheet; page-level components still own the hierarchy.
  */
-export function AppShell({ children, groceryPosViewport = false }: { children: ReactNode; groceryPosViewport?: boolean }) {
+export function AppShell({ children, groceryPosViewport = false, groceryDashboardViewport = false }: { children: ReactNode; groceryPosViewport?: boolean; groceryDashboardViewport?: boolean }) {
   return (
     <div data-hvac={useSubscription().org.sector==="ac_hvac"?"":undefined} className={`flex min-h-dvh items-start bg-[radial-gradient(circle_at_18%_0%,rgba(20,184,166,0.055),transparent_28rem),radial-gradient(circle_at_95%_12%,rgba(56,189,248,0.035),transparent_26rem),linear-gradient(180deg,#f5f8fc_0%,#edf3f8_100%)] text-slate-950 ${groceryPosViewport ? "grocery-pos-viewport" : ""}`}>
       {/* A prior version hid this with a CSS transform (-translate-y-full,
@@ -59,7 +59,7 @@ export function AppShell({ children, groceryPosViewport = false }: { children: R
             <SectorWorkspaceAutoBanner />
           </>
         )}
-        <div id="main-content" tabIndex={-1} className={`min-w-0 flex-1 pb-20 lg:pb-0 ${groceryPosViewport ? "grocery-pos-viewport-content" : ""}`}>{children}</div>
+        <div id="main-content" tabIndex={-1} className={`min-w-0 flex-1 pb-20 lg:pb-0 ${groceryPosViewport ? "grocery-pos-viewport-content" : ""} ${groceryDashboardViewport ? "lg:flex lg:flex-col" : ""}`}>{children}</div>
       </div>
     </div>
   );

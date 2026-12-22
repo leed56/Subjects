@@ -67,11 +67,28 @@ try {
         }
       }
     };
+    // Desktop dashboards should use the available canvas, not just fit above
+    // the fold. The remaining bottom margin should match the main padding.
+    const checkDesktopFill = async () => {
+      const viewport = page.viewportSize();
+      const inventory = await page.locator("#grocery-dashboard-inventory").boundingBox();
+      const recent = await page.locator("#grocery-dashboard-recent").boundingBox();
+      const bottom = Math.max(inventory.y + inventory.height, recent.y + recent.height);
+      const gap = viewport.height - bottom;
+      assert.ok(gap >= -2 && gap <= 26, `${scenario}: bottom margin ${gap}px at ${viewport.width}x${viewport.height}`);
+      assert.ok(Math.abs(inventory.y + inventory.height - recent.y - recent.height) <= 2, "Bottom panels must align");
+      assert.ok(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight + 2), "Desktop dashboard unexpectedly scrolls");
+      console.log(`PASS ${scenario} ${viewport.width}x${viewport.height}, bottom margin: ${gap.toFixed(1)}px`);
+    };
     if (scenario === "quiet") {
       await salePanel.getByText("No invoice revenue in the selected period.").waitFor();
       assert.equal(await page.locator("#grocery-dashboard-recent a[href*='/bills/dashboard-sale-']").count(), 2);
-      if (screenshotDir) await page.screenshot({ path: screenshotDir + "/quiet-1366.png", fullPage: true });
-      await checkLayout();
+      for (const viewport of [{ width: 1366, height: 606 }, { width: 1366, height: 696 }, { width: 1280, height: 720 }, { width: 1440, height: 900 }]) {
+        await page.setViewportSize(viewport);
+        await checkLayout();
+        await checkDesktopFill();
+        if (screenshotDir) await page.screenshot({ path: screenshotDir + `/quiet-${viewport.width}x${viewport.height}.png`, fullPage: true });
+      }
       await salePanel.getByRole("combobox", { name: "Sales period" }).selectOption("30d");
       await salePanel.getByText("Rs. 1,800", { exact: true }).first().waitFor();
       assert.equal(await salePanel.getByText("No invoice revenue in the selected period.").count(), 0);
@@ -79,12 +96,13 @@ try {
     }
     if (scenario === "busy") {
       await salePanel.getByText("Rs. 21,600", { exact: true }).first().waitFor();
-      for (const viewport of [{ width: 1366, height: 606 }, { width: 1280, height: 720 }, { width: 1440, height: 900 }]) {
+      for (const viewport of [{ width: 1366, height: 606 }, { width: 1366, height: 696 }, { width: 1280, height: 720 }, { width: 1440, height: 900 }]) {
         await page.setViewportSize(viewport);
-        if (screenshotDir) await page.screenshot({ path: screenshotDir + `/busy-${viewport.width}.png`, fullPage: true });
+        if (screenshotDir) await page.screenshot({ path: screenshotDir + `/busy-${viewport.width}x${viewport.height}.png`, fullPage: true });
         await checkLayout();
-        console.log(`PASS busy desktop ${viewport.width}x${viewport.height}`);
+        await checkDesktopFill();
       }
+      await page.setViewportSize({ width: 1366, height: 606 });
       const recent = page.locator("#grocery-dashboard-recent [role=region]");
       await recent.evaluate(el => { el.scrollTop = el.scrollHeight; });
       assert.ok(await recent.evaluate(el => el.scrollTop > 0), "Long recent list scrolls locally");
@@ -96,6 +114,7 @@ try {
         await dashboard.waitFor();
         await page.waitForFunction(value => document.documentElement.lang === value, locale);
         await checkLayout();
+        await checkDesktopFill();
         console.log(`PASS localized dashboard ${locale}`);
       }
       await page.setViewportSize({ width: 390, height: 844 });

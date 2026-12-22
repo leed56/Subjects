@@ -76,7 +76,7 @@ function StatCard({
       </div>
     </>
   );
-  const className = "group flex min-w-0 items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 transition hover:border-teal-300";
+  const className = "group flex min-w-0 items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 transition hover:border-teal-300 lg:[@media(min-height:760px)]:py-3";
   return href ? <Link href={href} className={className}>{card}</Link> : <div className={className}>{card}</div>;
 }
 
@@ -112,7 +112,7 @@ function SalesChart({ intel, returnsIncluded }: { intel: RetailDashboardIntellig
   const span = max - min || 1;
   const zeroPosition = -min / span * 100;
   return (
-    <div className="px-3 pb-2 pt-1.5">
+    <div className="flex flex-1 flex-col px-3 pb-2 pt-1.5 lg:[@media(min-height:760px)]:pb-3 lg:[@media(min-height:760px)]:pt-2.5">
       <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
         <div>
           <div className="mt-0.5 flex flex-wrap items-center gap-2">
@@ -128,18 +128,18 @@ function SalesChart({ intel, returnsIncluded }: { intel: RetailDashboardIntellig
       </div>
       <p className="mb-1 text-[11px] leading-snug text-slate-500">{locale === "si" ? "තීරු මඟින් මුල් බිල්පත් පෙන්වයි. " + (returnsIncluded ? "එකතුවට ණය සටහන් ඇතුළත් වේ." : "ණය සටහන් එකතුවට ඇතුළත් වී නැත.") : locale === "ta" ? "பட்டைகள் அசல் பில்களைக் காட்டுகின்றன. " + (returnsIncluded ? "மொத்தத்தில் கடன் குறிப்புகள் அடங்கும்." : "கடன் குறிப்புகள் மொத்தத்தில் சேர்க்கப்படவில்லை.") : `Bars show invoices. ${returnsIncluded ? "The total includes issued credit notes." : "The total excludes credit notes."}`}</p>
       {intel.trend.every(point => point.revenue === 0) ? (
-        <div className="flex min-h-14 lg:[@media(min-height:800px)]:min-h-28 items-center justify-center rounded-lg border border-dashed border-slate-200 bg-slate-50/80 px-3 py-2 text-center text-xs font-medium text-slate-600">
+        <div className="flex min-h-14 flex-1 items-center justify-center rounded-lg border border-dashed border-slate-200 bg-slate-50/80 px-3 py-2 text-center text-xs font-medium text-slate-600">
           {locale === "si" ? "තෝරාගත් කාලය තුළ බිල්පත් ආදායමක් නැත." : locale === "ta" ? "தேர்ந்தெடுத்த காலத்தில் பில் வருவாய் இல்லை." : "No invoice revenue in the selected period."}
         </div>
-      ) : <div className="flex min-w-0 gap-3">
-        <div className="flex h-[68px] lg:[@media(min-height:800px)]:h-32 shrink-0 flex-col justify-between text-right text-[10px] tabular-nums text-slate-500" aria-hidden="true">
+      ) : <div className="flex min-w-0 flex-1 gap-3">
+        <div className="flex shrink-0 flex-col justify-between pb-5 text-right text-[10px] tabular-nums text-slate-500" aria-hidden="true">
           {[0, 1, 2].map(index => <span key={index}>{formatLkr(max - span * index / 2)}</span>)}
         </div>
-        <div className="min-w-0 flex-1 overflow-x-auto pb-1">
-          <div className="flex gap-2" style={{ minWidth: intel.trend.length * 44 }}>
+        <div className="flex min-w-0 flex-1 flex-col overflow-x-auto pb-1">
+          <div className="flex flex-1 gap-2" style={{ minWidth: intel.trend.length * 44 }}>
             {intel.trend.map(point => (
               <div key={point.key} className="group flex min-w-0 flex-1 flex-col items-center gap-1">
-                <div tabIndex={0} title={formatLkr(point.revenue)} aria-label={`${weekdayLabel(point.key)}: ${formatLkr(point.revenue)}`} className="relative flex h-[68px] lg:[@media(min-height:800px)]:h-32 w-full items-end justify-center border-b border-slate-200 focus-visible:ring-2 focus-visible:ring-teal-500">
+                <div tabIndex={0} title={formatLkr(point.revenue)} aria-label={`${weekdayLabel(point.key)}: ${formatLkr(point.revenue)}`} className="relative flex min-h-[68px] w-full flex-1 items-end justify-center border-b border-slate-200 focus-visible:ring-2 focus-visible:ring-teal-500">
                   <div className="pointer-events-none absolute inset-0 flex flex-col justify-between" aria-hidden="true">{[0,1,2].map(line => <span key={line} className="border-t border-slate-100" />)}</div>
                   <div className="absolute left-0 right-0 border-t border-slate-400" style={{ bottom: `${zeroPosition}%` }} />
                   <div className="absolute w-full max-w-12 bg-teal-600" style={{ bottom: `${(Math.min(0, point.revenue) - min) / span * 100}%`, height: `${Math.abs(point.revenue) / span * 100}%` }} />
@@ -170,9 +170,9 @@ function CategoryRing({ intel, historyAvailable }: { intel: RetailDashboardIntel
     <Panel id="grocery-dashboard-categories">
       <PanelHeading title={text("categorySales")} hint={`${locale === "si" ? "බිල් වට්ටම් සහ ආපසු භාරදීම් පෙර" : locale === "ta" ? "பில் தள்ளுபடி மற்றும் திருப்புதல்களுக்கு முன்" : "Before bill discounts and returns"} · ${intel.trend[0]?.key ?? ""} – ${intel.trend[intel.trend.length - 1]?.key ?? ""}`} />
       {!historyAvailable && <p className="px-3 pt-1 text-[11px] text-slate-500">{locale === "si" ? "වත්මන් භාණ්ඩ කාණ්ඩ අනුව." : locale === "ta" ? "தற்போதைய பொருள் வகைகளின் அடிப்படையில்." : "Using current product categories."}</p>}
-      <div className="grid flex-1 grid-cols-[92px_minmax(0,1fr)] items-center gap-2 p-2.5">
-        <div className="relative mx-auto h-[92px] w-[92px] rounded-full" style={{ background: visible.length ? `conic-gradient(${stops})` : "#e2e8f0" }}>
-          <div className="absolute inset-3 flex flex-col items-center justify-center rounded-full bg-white px-1 text-center shadow-inner">
+      <div className="grid flex-1 grid-cols-[auto_minmax(0,1fr)] items-center gap-2 p-2.5">
+        <div className="relative mx-auto aspect-square w-[92px] rounded-full lg:w-[clamp(92px,calc(30dvh-88px),152px)]" style={{ background: visible.length ? `conic-gradient(${stops})` : "#e2e8f0" }}>
+          <div className="absolute inset-[13%] flex flex-col items-center justify-center rounded-full bg-white px-1 text-center shadow-inner">
             {visible.length ? (
               <>
                 <span className="whitespace-nowrap text-[11px] font-bold tracking-tight text-slate-950" title={formatLkr(visible.reduce((sum, item) => sum + item.value, 0))}>{formatLkrCompact(visible.reduce((sum, item) => sum + item.value, 0))}</span>
@@ -207,14 +207,14 @@ function RecentTransactions({ data }: { data: AppData }) {
     <Panel id="grocery-dashboard-recent">
       <PanelHeading title={text("recentTransactions")} action={<Link href="/bills" className="text-xs font-bold text-teal-700 hover:text-teal-800">{text("viewBills")}</Link>} />
       {recent.length === 0 ? (
-        <div className="px-3.5 py-4">
+        <div className="flex flex-1 flex-col justify-center px-3.5 py-4">
           <p className="text-sm font-semibold text-slate-700">{locale === "si" ? "ඔබේ සම්පූර්ණ කළ බිල්පත් මෙහි පෙන්වයි." : locale === "ta" ? "உங்கள் முடிக்கப்பட்ட பில்கள் இங்கே தோன்றும்." : "Your completed bills will appear here."}</p>
           <p className="mt-1 text-xs leading-5 text-slate-500">{locale === "si" ? "සැබෑ විකිණීමක් සටහන් කිරීමට සූදානම් වන විට POS / බිල්පත් වෙතින් බිල්පතක් ආරම්භ කරන්න." : locale === "ta" ? "உண்மையான விற்பனையைப் பதிவு செய்யத் தயாரானதும் POS / பில்லிங்கில் இருந்து பில்லைத் தொடங்கவும்." : "Start a bill from POS / Billing when you are ready to record a real sale."}</p>
         </div>
       ) : (
-        <div className="max-h-28 divide-y divide-slate-100 overflow-y-auto overscroll-y-contain px-3.5" tabIndex={0} role="region" aria-label={text("recentTransactions")}>
+        <div className="max-h-28 divide-y divide-slate-100 overflow-y-auto overscroll-y-contain px-3.5 lg:min-h-28 lg:max-h-none lg:flex-[1_1_0%] lg:[contain:size]" tabIndex={0} role="region" aria-label={text("recentTransactions")}>
           {recent.map((sale) => (
-            <Link key={sale.id} href={`/bills/${sale.id}`} className="flex min-w-0 items-center gap-2 py-1.5 transition hover:bg-slate-50">
+            <Link key={sale.id} href={`/bills/${sale.id}`} className="flex min-w-0 items-center gap-2 py-1.5 transition hover:bg-slate-50 lg:[@media(min-height:760px)]:py-2.5">
               <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-xs font-bold text-blue-700">{sale.lines.length}</span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-bold text-slate-800">{sale.customerName || (locale === "si" ? "සාමාන්‍ය ගනුදෙනුකරු" : locale === "ta" ? "நடைப்பயண வாடிக்கையாளர்" : "Walk-in customer")}</span>
@@ -244,15 +244,15 @@ function InventorySnapshot({ intel, canSeeFinancials, data }: { intel: RetailDas
   return (
     <Panel id="grocery-dashboard-inventory">
       <PanelHeading title={text("inventoryHealth")} action={<Link href="/stock" className="text-xs font-bold text-teal-700 hover:text-teal-800">{text("viewStock")}</Link>} />
-      <div className="px-3 py-2">
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {columns.map((item) => <div key={item.label} className="min-w-0 rounded-lg border border-slate-100 bg-slate-50/80 px-2.5 py-1.5"><p className="text-[10px] font-semibold leading-snug text-slate-600">{item.label}</p><p className={`mt-0.5 text-lg font-bold tracking-[-0.04em] ${item.tone}`}>{item.value.toLocaleString("en-LK")}</p></div>)}
+      <div className="flex flex-1 flex-col gap-1.5 px-3 py-2 lg:[@media(min-height:760px)]:gap-2.5 lg:[@media(min-height:760px)]:py-3">
+        <div className="grid flex-1 grid-cols-2 gap-2 sm:grid-cols-4">
+          {columns.map((item) => <div key={item.label} className="flex min-w-0 flex-col justify-center rounded-lg border border-slate-100 bg-slate-50/80 px-2.5 py-1.5"><p className="text-[10px] font-semibold leading-snug text-slate-600">{item.label}</p><p className={`mt-0.5 text-lg font-bold tracking-[-0.04em] ${item.tone}`}>{item.value.toLocaleString("en-LK")}</p></div>)}
         </div>
-        <div className="mt-1.5 flex items-center gap-2">
+        <div className="flex items-center gap-2">
           <div className="h-2 flex-1 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-teal-600" style={{ width: `${ready}%` }} /></div>
           <span className="text-xs font-bold tabular-nums text-emerald-700">{ready}% {text("readyToSell")}</span>
         </div>
-        <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
           <p className="text-[11px] text-slate-600">{locale === "si" ? "සිල්ලර වටිනාකම" : locale === "ta" ? "சில்லறை மதிப்பு" : "Retail value"} {formatLkr(intel.inventorySellValue)}{canSeeFinancials && <> · {locale === "si" ? "පිරිවැය" : locale === "ta" ? "செலவு மதிப்பு" : "Cost value"} {intel.inventoryCostValue == null ? "—" : formatLkr(intel.inventoryCostValue)}</>}</p>
           {intel.lowStockCount + intel.outOfStockCount > 0 ? (
             <Link href="/stock?filter=low-stock" className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-800 hover:underline">
@@ -315,8 +315,8 @@ export function GroceryCommandCenter({ data }: { data: AppData }) {
   const lastBillLabel = locale === "si" ? "අවසන් බිල්පත" : locale === "ta" ? "கடைசி பில்" : "Last bill";
 
   return (
-    <div id="grocery-dashboard" className="space-y-2 pb-2">
-      <section className="rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 shadow-sm">
+    <div id="grocery-dashboard" className="flex flex-col gap-2 lg:flex-1 lg:[@media(max-height:679px)]:gap-1.5 lg:[@media(min-height:760px)]:gap-3">
+      <section className="rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 shadow-sm lg:[@media(max-height:679px)]:py-2 lg:[@media(min-height:760px)]:py-3.5">
         <div className="flex flex-col gap-2.5 xl:flex-row xl:items-center xl:justify-between">
           <div className="min-w-0">
             <h1 className="break-words text-xl font-bold leading-tight tracking-tight text-slate-950 sm:text-2xl">{locale === "si" ? `සුබ දවසක්, ${shopName}` : locale === "ta" ? `வணக்கம், ${shopName}` : `Good day, ${shopName}`}</h1>
@@ -358,7 +358,7 @@ export function GroceryCommandCenter({ data }: { data: AppData }) {
       </div>
       {org.isAuthenticated && currentAccounting !== null && !currentAccounting.returnsAvailable && <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">{locale === "si" ? "බිල් එකතුව පෙන්වයි. ණය සටහන් ඇතුළත් වී නැත." : locale === "ta" ? "பில் மொத்தம் காட்டப்படுகிறது. கடன் குறிப்புகள் சேர்க்கப்படவில்லை." : "Showing invoice totals. Credit note adjustments are currently unavailable."}</p>}
 
-      <div className="grid gap-2 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+      <div className="grid gap-2 lg:flex-[1.3_1_auto] lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] lg:[@media(min-height:760px)]:gap-3">
         <Panel id="grocery-dashboard-sales">
           <PanelHeading title={text("salesOverview")} action={<select value={typeof period === "string" ? period : "7d"} onChange={(event) => setPeriod(event.target.value as DashboardPeriod)} aria-label={locale === "si" ? "විකුණුම් කාලය" : locale === "ta" ? "விற்பனை காலம்" : "Sales period"} className="h-8 max-w-[52%] rounded-lg border border-slate-200 bg-white px-2 text-xs font-bold text-slate-700 outline-none focus:border-teal-500"><option value="7d">{locale === "si" ? "පසුගිය දින 7" : locale === "ta" ? "கடந்த 7 நாட்கள்" : "Last 7 days"}</option><option value="this_week">{locale === "si" ? "මෙම සතිය" : locale === "ta" ? "இந்த வாரம்" : "This week"}</option><option value="this_month">{locale === "si" ? "මෙම මාසය" : locale === "ta" ? "இந்த மாதம்" : "This month"}</option><option value="30d">{locale === "si" ? "පසුගිය දින 30" : locale === "ta" ? "கடந்த 30 நாட்கள்" : "Last 30 days"}</option></select>} />
           <SalesChart intel={intel} returnsIncluded={returnsIncluded} />
@@ -366,7 +366,7 @@ export function GroceryCommandCenter({ data }: { data: AppData }) {
         <CategoryRing intel={intel} historyAvailable={historyAvailable} />
       </div>
 
-      <div className="grid gap-2 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+      <div className="grid gap-2 lg:flex-[0.7_1_auto] lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] lg:[@media(min-height:760px)]:gap-3">
         <InventorySnapshot intel={intel} canSeeFinancials={canSeeFinancials} data={data} />
         <RecentTransactions data={data} />
       </div>
