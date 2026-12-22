@@ -45,6 +45,9 @@ export default function ErrorPage({
           <button type="button" onClick={reset} className="min-h-11 rounded-xl bg-teal-600 px-5 text-sm font-bold text-white shadow-sm hover:bg-teal-700">
             {t("resilience.retry")}
           </button>
+          <a href={withBasePath("/sales")} className="inline-flex min-h-11 items-center rounded-xl border border-teal-200 bg-teal-50 px-5 text-sm font-bold text-teal-800 hover:bg-teal-100">
+            Open POS
+          </a>
           <Link href="/dashboard" className="inline-flex min-h-11 items-center rounded-xl border border-slate-200 bg-white px-5 text-sm font-semibold text-slate-700 hover:bg-slate-50">
             {t("resilience.dashboard")}
           </Link>

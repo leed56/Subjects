@@ -1,6 +1,6 @@
 /* Only public static assets and tenant-free static app shells are cached.
  * Tenant API responses, /admin, and /login remain strictly network-only. */
-const VERSION = 'lakbiz-pos-v15';
+const VERSION = 'lakbiz-pos-v16';
 const STATIC = VERSION + '-static';
 const SHELLS = VERSION + '-shells';
 const BASE = self.location.pathname.replace(/\/sw\.js$/, '');
@@ -86,13 +86,18 @@ self.addEventListener('fetch', event => {
   const url = new URL(request.url);
   if (request.method !== 'GET' || url.origin !== self.location.origin) return;
   if (
-    request.headers.get('RSC') === '1' ||
-    request.headers.get('Next-Router-Prefetch') ||
     url.pathname.startsWith(BASE + '/api/') ||
     url.pathname.startsWith(BASE + '/_next/data') ||
     url.pathname.startsWith(BASE + '/admin') ||
     url.pathname === BASE + '/pos-connectivity.txt'
   ) {
+    return;
+  }
+  const isRsc = request.headers.get('RSC') === '1' || Boolean(request.headers.get('Next-Router-Prefetch'));
+  if (isRsc) {
+    if (isCacheableShell(url.pathname)) {
+      event.respondWith(networkRsc(request, url.pathname));
+    }
     return;
   }
   if (ASSETS.includes(url.pathname) || url.pathname.startsWith(BASE + '/_next/static/')) {
@@ -113,6 +118,22 @@ async function cachePublicAsset(request) {
   const response = await fetch(request);
   if (response.ok && !response.redirected) await cache.put(request, response.clone());
   return response;
+}
+
+async function networkRsc(request, pathname) {
+  const cacheKey = pathname + '?_lakbiz_rsc=1';
+  const shells = await caches.open(SHELLS);
+  try {
+    const response = await fetch(request);
+    if (response.ok && !response.redirected) {
+      void shells.put(cacheKey, response.clone()).catch(() => {});
+    }
+    return response;
+  } catch {
+    const cached = await shells.match(cacheKey);
+    if (cached) return cached;
+    return new Response('', { status: 503 });
+  }
 }
 
 async function networkDocument(request, pathname, posRoute, shellRoute) {
