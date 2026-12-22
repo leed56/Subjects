@@ -2269,9 +2269,11 @@ export function AtomicRetailSalesPageV2() {
                 )}
               </button>
               </div>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 <button type="button" onClick={() => void startNewGroceryBill()} disabled={draftSaving || !canWrite} title={!canWrite ? disabledHint ?? undefined : undefined} className="inline-flex min-h-12 min-w-0 items-center justify-center gap-1 rounded-xl bg-teal-700 px-2 py-2 text-center text-xs font-semibold leading-tight text-white transition hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-60"><span aria-hidden="true" className="shrink-0 text-base">＋</span><span>{grocery("newBill")}</span></button>
-                <button type="button" onClick={toggleGroceryTestMode} disabled={!canWrite || !testModeReady} aria-pressed={testMode} className={`inline-flex min-h-12 min-w-0 items-center justify-center rounded-xl border px-2 py-2 text-center text-xs font-semibold leading-tight transition disabled:cursor-not-allowed disabled:opacity-50 ${testMode ? "border-amber-300 bg-amber-100 text-amber-900 hover:bg-amber-200" : "border-amber-200 bg-white text-amber-800 hover:bg-amber-50"}`}>{testMode ? testCopy.toggleOff : testCopy.toggleOn}</button>
+                {testMode && (
+                  <button type="button" onClick={toggleGroceryTestMode} disabled={!canWrite || !testModeReady} aria-pressed={testMode} className="inline-flex min-h-12 min-w-0 items-center justify-center rounded-xl border border-amber-300 bg-amber-100 px-2 py-2 text-center text-xs font-semibold leading-tight text-amber-900 transition hover:bg-amber-200 disabled:cursor-not-allowed disabled:opacity-50">{testCopy.toggleOff}</button>
+                )}
                 {!testMode && (
                   <button
                     type="button"
