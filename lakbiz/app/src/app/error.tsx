@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import Link from "next/link";
 import { APP_BASE_PATH, withBasePath } from "@/lib/base-path";
 import { useLocale } from "@/lib/i18n/locale-provider";
+import { useOnlineStatus } from "@/lib/offline/connectivity";
 import { isStaleSupabaseRefreshError } from "@/lib/supabase/session-error";
 
 export default function ErrorPage({
@@ -13,11 +14,12 @@ export default function ErrorPage({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
+  const online = useOnlineStatus();
 
   useEffect(() => {
     console.error("LakBiz route error", error);
-    if (!isStaleSupabaseRefreshError(error)) return;
+    if (!navigator.onLine || !isStaleSupabaseRefreshError(error)) return;
     if (window.location.pathname === withBasePath("/login")) return;
 
     // Do not call Supabase Auth from the error boundary: it can wait on the
@@ -45,9 +47,12 @@ export default function ErrorPage({
           <button type="button" onClick={reset} className="min-h-11 rounded-xl bg-teal-600 px-5 text-sm font-bold text-white shadow-sm hover:bg-teal-700">
             {t("resilience.retry")}
           </button>
-          <a href={withBasePath("/sales")} className="inline-flex min-h-11 items-center rounded-xl border border-teal-200 bg-teal-50 px-5 text-sm font-bold text-teal-800 hover:bg-teal-100">
-            Open POS
+          <a href={withBasePath(online ? "/sales" : "/pos-offline.html")} className="inline-flex min-h-11 items-center rounded-xl border border-teal-200 bg-teal-50 px-5 text-sm font-bold text-teal-800 hover:bg-teal-100">
+            {online ? "Open POS" : locale === "si" ? "නොබැඳි POS විවෘත කරන්න" : locale === "ta" ? "இணைப்பில்லா POS திறக்கவும்" : "Open offline POS"}
           </a>
+          {online && <a href={withBasePath("/pos-offline.html")} className="inline-flex min-h-11 items-center rounded-xl border border-teal-200 bg-white px-5 text-sm font-semibold text-teal-800 hover:bg-teal-50">
+            {locale === "si" ? "නොබැඳි POS" : locale === "ta" ? "இணைப்பில்லா POS" : "Offline POS"}
+          </a>}
           <Link href="/dashboard" className="inline-flex min-h-11 items-center rounded-xl border border-slate-200 bg-white px-5 text-sm font-semibold text-slate-700 hover:bg-slate-50">
             {t("resilience.dashboard")}
           </Link>

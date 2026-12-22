@@ -20,6 +20,20 @@ const server = createServer(async (req, res) => {
     } catch { res.writeHead(500); res.end(); }
   } else if (["manifest.webmanifest", "icon-192", "icon", "apple-icon"].includes(path)) {
     res.writeHead(200); res.end("public fixture");
+  } else if (path === "sales" && req.headers.rsc === "1") {
+    res.writeHead(200, { "Content-Type": "text/x-component" });
+    res.end("Flight " + req.headers["next-router-state-tree"]);
+  } else if (path === "dashboard") {
+    res.writeHead(200, { "Content-Type": "text/html" });
+    res.end('<!doctype html><title>Incomplete shell</title><script src="/lakbiz/_next/static/chunks/missing.js"></script>');
+  } else if (path === "_next/static/chunks/missing.js") {
+    res.writeHead(404); res.end("Missing");
+  } else if (path === "stock") {
+    res.writeHead(200, { "Content-Type": "text/html" });
+    res.end('<!doctype html><title>Stock test</title><script src="/lakbiz/_next/static/chunks/stock.js"></script>');
+  } else if (path === "_next/static/chunks/stock.js") {
+    res.writeHead(200, { "Content-Type": "text/javascript" });
+    res.end('document.documentElement.dataset.stockReady = "yes";');
   } else if (path === "sales") {
     res.writeHead(200, { "Content-Type": "text/html" });
     res.end("<!doctype html><title>Sales test</title><p>Online sales fixture</p>");
@@ -32,7 +46,7 @@ const address = server.address();
 const base = process.env.LAKBIZ_TEST_URL || "http://127.0.0.1:" + address.port + "/lakbiz";
 let browser;
 try {
-  browser = await chromium.launch({ headless: true, executablePath: chromium.executablePath() });
+  browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH || chromium.executablePath() });
   const context = await browser.newContext();
   const page = await context.newPage();
   await page.goto(base + "/sales");
@@ -69,20 +83,83 @@ try {
   if (!process.env.LAKBIZ_TEST_URL) {
     await context.setOffline(false);
     await page.waitForFunction(() => document.title === "Sales test");
+    // Two different Flight variants for one pathname must never be replayed.
+    const flight = async (state) => page.evaluate(async state => {
+      try {
+        const response = await fetch("/lakbiz/sales?_rsc=" + state, {
+          headers: { RSC: "1", "Next-Router-State-Tree": state }
+        });
+        return response.ok ? await response.text() : "unavailable";
+      } catch { return "unavailable"; }
+    }, state);
+    assert.equal(await flight("A"), "Flight A");
+    assert.equal(await flight("B"), "Flight B");
+    // Warm two otherwise unvisited routes; only the one with its required JS
+    // available should become an offline app shell.
+    await page.evaluate(() => navigator.serviceWorker.controller.postMessage({
+      type: "WARM_SHELLS", routes: ["/dashboard", "/stock", "/sales"]
+    }));
+    let warmed = false;
+    for (let attempt = 0; attempt < 100 && !warmed; attempt++) {
+      warmed = await page.evaluate(async () => {
+        const key = (await caches.keys()).find(k => k.endsWith("-shells"));
+        if (!key) return false;
+        const shells = await caches.open(key);
+        return !!(await shells.match("/lakbiz/stock")) && !!(await shells.match("/lakbiz/sales"));
+      });
+      if (!warmed) await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    assert.ok(warmed, "Complete route shells were not warmed");
+    const cached = await page.evaluate(async () => {
+      const keys = await caches.keys();
+      const shells = await caches.open(keys.find(k => k.endsWith("-shells")));
+      return { dashboard: !!(await shells.match("/lakbiz/dashboard")),
+        flights: (await shells.keys()).some(req => new URL(req.url).searchParams.has("_lakbiz_rsc")) };
+    });
+    assert.deepEqual(cached, {dashboard: false, flights: false});
     await context.setOffline(true);
+    assert.equal(await flight("A"), "unavailable");
+    await page.reload({waitUntil:"load"});
+    assert.equal(await page.title(), "Sales test");
+    const stockResponse = await page.goto(base + "/stock");
+    if (stockResponse?.status() !== 200) {
+      console.log("Stock failure", await page.title(), await page.evaluate(async () => {
+        return await Promise.all((await caches.keys()).map(async key => [key, (await (await caches.open(key)).keys()).map(req => req.url)]));
+      }));
+    }
+    assert.equal(stockResponse?.status(), 200);
+    await page.waitForFunction(() => document.documentElement.dataset.stockReady === "yes",undefined,{timeout:5000});
+    await page.goto(base + "/dashboard", {waitUntil: "load"});
+    await page.locator("#workspace").waitFor({state: "visible"});
+    assert.match(await page.locator("#status").innerText(), /1 (?:awaiting sync|sale)/);
+    // Simulate browser cache eviction after a successful warm-up.
+    await page.evaluate(async () => {
+      for (const key of await caches.keys()) {
+        if (key.endsWith("-static")) {
+          await (await caches.open(key)).delete("/lakbiz/_next/static/chunks/stock.js");
+        }
+      }
+    });
+    const incomplete = await page.goto(base + "/stock");
+    assert.equal(incomplete?.status(), 200);
+    assert.match(await page.title(), /LakBiz — Offline/);
+    const recoveryHref = await page.getByRole("link", {name: /Open Offline POS/i}).getAttribute("href");
+    assert.equal(recoveryHref, "/lakbiz/pos-offline.html");
+    await page.getByRole("link", {name: /Open Offline POS/i}).click();
+    await page.locator("#workspace").waitFor({state:"visible", timeout:10000});
+    console.log("Flight isolation, complete warm-up, incomplete-shell fallback and cache eviction passed.");
   }
   const privateResponse = await page.goto(base + "/bills", { waitUntil: "domcontentloaded" });
-  assert.equal(privateResponse?.status(), 503);
-  // After visiting /sales online, SW v16 caches the full static app shell for seamless offline reloads.
-  const cachedSales = await page.goto(base + "/sales", { waitUntil: "domcontentloaded" });
-  assert.equal(cachedSales?.status(), 200);
-  if (!process.env.LAKBIZ_TEST_URL) {
-    await page.waitForFunction(() => document.title === "Sales test");
-  }
-  await page.goto(base + "/pos-offline.html", { waitUntil: "domcontentloaded" });
-  await page.locator("#lock").click();
-  await page.locator("#unavailable").waitFor({ state: "visible" });
-  const retained = await page.evaluate(async () => {
+  assert.equal(privateResponse?.status(), 200);
+  assert.match(await page.title(), /LakBiz — Offline/);
+  assert.doesNotMatch(await page.locator("body").innerText(), /Private fixture/);
+  // Use a fresh tab to verify direct offline startup with the same local database.
+  const lockPage = await context.newPage();
+  await lockPage.goto(base + "/pos-offline.html", { waitUntil: "load" });
+  await lockPage.locator("#workspace").waitFor({ state: "visible" });
+  await lockPage.locator("#lock").click();
+  await lockPage.locator("#unavailable").waitFor({ state: "visible" });
+  const retained = await lockPage.evaluate(async () => {
     const db = await import("/lakbiz/pos-offline-db.js");
     return { count: (await db.listSales("test-org", "test-user")).length,
       snapshot: !!(await db.readSnapshot()), otherCache: await caches.has("unrelated-app-cache") };

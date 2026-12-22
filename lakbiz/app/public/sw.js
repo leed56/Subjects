@@ -1,6 +1,8 @@
 /* Only public static assets and tenant-free static app shells are cached.
  * Tenant API responses, /admin, and /login remain strictly network-only. */
-const VERSION = 'lakbiz-pos-v16';
+const VERSION = 'lakbiz-pos-v17';
+// An already-open checkout may still need immutable chunks from the previous build.
+const PREVIOUS_STATIC = 'lakbiz-pos-v16-static';
 const STATIC = VERSION + '-static';
 const SHELLS = VERSION + '-shells';
 const BASE = self.location.pathname.replace(/\/sw\.js$/, '');
@@ -51,7 +53,7 @@ self.addEventListener('activate', event => {
     caches.keys()
       .then(keys => Promise.all(
         keys
-          .filter(key => key.startsWith('lakbiz-') && key !== STATIC && key !== SHELLS)
+          .filter(key => key.startsWith('lakbiz-') && key !== STATIC && key !== SHELLS && key !== PREVIOUS_STATIC)
           .map(key => caches.delete(key)),
       ))
       .then(() => self.clients.claim()),
@@ -72,11 +74,9 @@ async function warmShells(routes) {
     const url = BASE + route;
     try {
       const existing = await cache.match(url);
-      if (existing) continue;
+      if (existing && await shellIsComplete(existing)) continue;
       const res = await fetch(url, { credentials: 'include' });
-      if (res.ok && !res.redirected && res.headers.get('content-type')?.includes('text/html')) {
-        await cache.put(url, res.clone());
-      }
+      if (isShellResponse(res)) await cacheCompleteShell(url, res);
     } catch {}
   }
 }
@@ -93,13 +93,13 @@ self.addEventListener('fetch', event => {
   ) {
     return;
   }
-  const isRsc = request.headers.get('RSC') === '1' || Boolean(request.headers.get('Next-Router-Prefetch'));
-  if (isRsc) {
-    if (isCacheableShell(url.pathname)) {
-      event.respondWith(networkRsc(request, url.pathname));
-    }
-    return;
-  }
+  // Flight responses depend on router state, prefetch mode and build ID, not just
+  // the route. Never replay them offline. Next falls back to document navigation,
+  // which we can serve from a complete cached shell or the standalone POS.
+  if (request.headers.get('RSC') === '1' ||
+      request.headers.has('Next-Router-Prefetch') ||
+      request.headers.has('Next-Router-Segment-Prefetch') ||
+      url.searchParams.has('_rsc')) return;
   if (ASSETS.includes(url.pathname) || url.pathname.startsWith(BASE + '/_next/static/')) {
     event.respondWith(cachePublicAsset(request));
     return;
@@ -108,44 +108,81 @@ self.addEventListener('fetch', event => {
   const route = normalizeRoute(url.pathname);
   const posRoute = route === '/sales' || route === '/dashboard' || route === '/';
   const shellRoute = isCacheableShell(url.pathname);
-  event.respondWith(networkDocument(request, url.pathname, posRoute, shellRoute));
+  event.respondWith(networkDocument(event, request, url.pathname, posRoute, shellRoute));
 });
 
+function isShellResponse(response) {
+  return response.ok && !response.redirected &&
+    response.headers.get('content-type')?.includes('text/html');
+}
+
+async function cachedStaticAsset(request) {
+  const cached = await (await caches.open(STATIC)).match(request);
+  if (cached?.ok) return cached;
+  const url = new URL(typeof request === 'string' ? request : request.url, self.location.origin);
+  if (url.pathname.startsWith(BASE + '/_next/static/') && await caches.has(PREVIOUS_STATIC)) {
+    const previous = await (await caches.open(PREVIOUS_STATIC)).match(request);
+    if (previous?.ok) return previous;
+  }
+  return undefined;
+}
+
 async function cachePublicAsset(request) {
-  const cache = await caches.open(STATIC);
-  const cached = await cache.match(request);
+  const cached = await cachedStaticAsset(request);
   if (cached) return cached;
   const response = await fetch(request);
-  if (response.ok && !response.redirected) await cache.put(request, response.clone());
+  if (response.ok && !response.redirected) {
+    // A full cache must not prevent an online checkout from loading.
+    try { await (await caches.open(STATIC)).put(request, response.clone()); } catch {}
+  }
   return response;
 }
 
-async function networkRsc(request, pathname) {
-  const cacheKey = pathname + '?_lakbiz_rsc=1';
-  const shells = await caches.open(SHELLS);
-  try {
-    const response = await fetch(request);
-    if (response.ok && !response.redirected) {
-      void shells.put(cacheKey, response.clone()).catch(() => {});
+// A cached HTML document alone is not evidence of offline readiness. Check the
+// scripts, styles and preloads referenced by the document before saving/serving it.
+async function shellAssets(response) {
+  const html = await response.clone().text();
+  const urls = new Set();
+  for (const match of html.matchAll(/(?:src|href)=["']([^"']+)["']/gi)) {
+    const url = new URL(match[1].replaceAll('&amp;', '&'), self.location.origin);
+    if (url.origin === self.location.origin && url.pathname.startsWith(BASE + '/_next/static/')) {
+      urls.add(url.href);
     }
-    return response;
-  } catch {
-    const cached = await shells.match(cacheKey);
-    if (cached) return cached;
-    return new Response('', { status: 503 });
   }
+  return [...urls];
 }
 
-async function networkDocument(request, pathname, posRoute, shellRoute) {
+async function shellIsComplete(response) {
+  try {
+    if (!isShellResponse(response)) return false;
+    return (await Promise.all((await shellAssets(response)).map(cachedStaticAsset))).every(Boolean);
+  } catch { return false; }
+}
+
+async function cacheCompleteShell(pathname, response) {
+  try {
+    const assets = await shellAssets(response);
+    // Fetch missing dependencies, including those for routes warmed without
+    // actually visiting them. Never cache partial/error documents.
+    await Promise.all(assets.map(async asset => {
+      if (await cachedStaticAsset(asset)) return;
+      await cachePublicAsset(new Request(asset));
+    }));
+    if (await shellIsComplete(response)) {
+      await (await caches.open(SHELLS)).put(pathname, response);
+    }
+  } catch {}
+}
+
+async function networkDocument(event, request, pathname, posRoute, shellRoute) {
   const controller = (posRoute || shellRoute) ? new AbortController() : null;
   // Allow enough time for Vercel cold starts / Sri Lankan networks while online.
   // When truly offline, fetch() fails immediately without waiting for this timer.
   const timeout = controller ? setTimeout(() => controller.abort(), 12000) : null;
   try {
     const response = await fetch(request, controller ? { signal: controller.signal } : undefined);
-    if (shellRoute && response.ok && !response.redirected && response.headers.get('content-type')?.includes('text/html')) {
-      const shells = await caches.open(SHELLS);
-      void shells.put(pathname, response.clone()).catch(() => {});
+    if (shellRoute && isShellResponse(response)) {
+      event.waitUntil(cacheCompleteShell(pathname, response.clone()));
     }
     if (response.status < 500 || (!posRoute && !shellRoute)) return response;
   } catch {} finally {
@@ -156,7 +193,7 @@ async function networkDocument(request, pathname, posRoute, shellRoute) {
   if (shellRoute) {
     const shells = await caches.open(SHELLS);
     const cachedShell = await shells.match(pathname);
-    if (cachedShell) return cachedShell;
+    if (cachedShell && await shellIsComplete(cachedShell)) return cachedShell;
   }
 
   // Offline fallback 2: Dedicated offline POS shell for /sales, /dashboard, /
@@ -166,15 +203,17 @@ async function networkDocument(request, pathname, posRoute, shellRoute) {
     if (shell) return shell;
   }
 
-  // Offline fallback 3: Branded trilingual offline card with 1-click Offline POS + auto-reload
+  // Offline fallback 3: Branded trilingual offline card with direct Offline POS recovery
+  // This is an intentional local document, not a failed HTTP navigation.
+  // A successful navigation keeps its recovery link usable in Chromium.
   return new Response(offlinePageHtml(BASE), {
-    status: 503,
+    status: 200,
     headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
   });
 }
 
 function offlinePageHtml(base) {
-  const posUrl = base + '/sales';
+  const posUrl = base + '/pos-offline.html';
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -201,12 +240,12 @@ function offlinePageHtml(base) {
   <main class="card">
     <span class="badge"><span class="dot"></span><span id="b">LAKBIZ · OFFLINE</span></span>
     <h1 id="t">Internet disconnected</h1>
-    <p id="d">This page hasn't been cached yet, but POS Cash Billing is ready offline.</p>
+    <p id="d">This page isn't available offline. Cash billing is available if offline access was prepared on this device.</p>
     <div class="actions">
       <a class="btn primary" id="pos" href="${posUrl}">Open Offline POS</a>
       <button class="btn secondary" id="retry" type="button" onclick="location.reload()">Retry when online</button>
     </div>
-    <p class="hint" id="h">This page will reload automatically when your connection returns.</p>
+    <p class="hint" id="h">Retry this page when the connection returns.</p>
   </main>
   <script>
     (function(){
@@ -214,19 +253,18 @@ function offlinePageHtml(base) {
         var l = localStorage.getItem('lakbiz-locale');
         if (l === 'si') {
           document.getElementById('t').textContent = 'අන්තර්ජාලය විසන්ධි වී ඇත';
-          document.getElementById('d').textContent = 'මෙම පිටුව තවම නොබැඳිව සුරැකී නැත. නමුත් POS මුදල් බිල්පත් නොබැඳිව භාවිත කළ හැක.';
+          document.getElementById('d').textContent = 'මෙම පිටුව නොබැඳිව ලබාගත නොහැක. මෙම උපාංගයේ නොබැඳි ප්‍රවේශය සකසා ඇත්නම් මුදල් බිල්පත් භාවිත කළ හැක.';
           document.getElementById('pos').textContent = 'Offline POS විවෘත කරන්න';
           document.getElementById('retry').textContent = 'නැවත උත්සාහ කරන්න';
-          document.getElementById('h').textContent = 'අන්තර්ජාලය නැවත ලැබුණු විගස මෙම පිටුව ස්වයංක්‍රීයව විවෘත වේ.';
+          document.getElementById('h').textContent = 'අන්තර්ජාලය නැවත ලැබුණු පසු මෙම පිටුව නැවත උත්සාහ කරන්න.';
         } else if (l === 'ta') {
           document.getElementById('t').textContent = 'இணைய இணைப்பு துண்டிக்கப்பட்டது';
-          document.getElementById('d').textContent = 'இந்தப் பக்கம் இன்னும் சேமிக்கப்படவில்லை. ஆனால் POS பண பில்லிங் இணைப்பில்லாமல் செயல்படும்.';
+          document.getElementById('d').textContent = 'இந்தப் பக்கம் இணைப்பில்லாமல் கிடைக்கவில்லை. இந்தச் சாதனத்தில் இணைப்பில்லா அணுகல் தயார் செய்யப்பட்டிருந்தால் பண விற்பனை செய்யலாம்.';
           document.getElementById('pos').textContent = 'Offline POS திறக்கவும்';
           document.getElementById('retry').textContent = 'மீண்டும் முயற்சிக்கவும்';
-          document.getElementById('h').textContent = 'இணையம் திரும்பியவுடன் இந்தப் பக்கம் தானாகப் புதுப்பிக்கப்படும்.';
+          document.getElementById('h').textContent = 'இணையம் திரும்பிய பிறகு இந்தப் பக்கத்தை மீண்டும் முயற்சிக்கவும்.';
         }
       } catch (e) {}
-      window.addEventListener('online', function(){ location.reload(); });
     })();
   </script>
 </body>
