@@ -3,35 +3,140 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>LakBiz offline checkout</title>
+  <title>LakBiz — Offline POS</title>
   <link rel="stylesheet" href="/lakbiz/pos-offline.css">
   <script type="module" src="/lakbiz/pos-offline.js"></script>
 </head>
 <body>
-  <header><div><small>LAKBIZ · OFFLINE</small><h1 id="shop">LakBiz</h1></div>
-    <select id="language" aria-label="Language"><option value="si">සිංහල</option><option value="ta">தமிழ்</option><option value="en">English</option></select>
-    <button id="lock" type="button" data-copy="lock"></button></header>
-  <main>
-    <p id="status" role="status"></p>
-    <section id="unavailable" hidden>
-      <h2 data-copy="signIn"></h2><p data-copy="unavailable"></p>
-      <a href="/lakbiz/login" data-copy="openSignIn"></a>
-    </section>
-    <div id="workspace" hidden>
-      <section><label for="search" data-copy="search"></label>
-        <input id="search" type="search" autocomplete="off">
-        <div id="results" class="results"></div></section>
-      <section class="cart"><h2 data-copy="bill"></h2><div id="cart"></div>
-        <label for="discount" data-copy="discount"></label><input id="discount" type="number" min="0" step="0.01" value="0">
-        <p class="total" id="total">Rs. 0</p>
-        <button id="save" class="primary" type="button" disabled data-copy="save"></button>
-        <p data-copy="limit"></p>
-      </section>
+  <header class="topbar no-print">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">L</span>
+        <div class="brand-text">
+          <div class="brand-meta">
+            <span class="offline-pill"><span class="dot"></span><span data-copy="offlineBadge">LAKBIZ · OFFLINE POS</span></span>
+            <span id="pending-pill" class="pending-pill" hidden></span>
+          </div>
+          <h1 id="shop">LakBiz</h1>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <select id="language" class="lang-select" aria-label="Language">
+          <option value="si">සිංහල</option>
+          <option value="ta">தமிழ்</option>
+          <option value="en">English</option>
+        </select>
+        <a id="return" class="topbar-btn ghost" href="/lakbiz/sales" data-copy="return"></a>
+        <button id="lock" class="topbar-btn light" type="button" data-copy="lock"></button>
+      </div>
     </div>
-    <section id="receipt" hidden><h2 data-copy="receipt"></h2><div id="receipt-body"></div>
-      <button id="print" type="button" data-copy="print"></button>
-      <button id="dismiss" type="button" data-copy="close"></button></section>
-    <p><a id="return" href="/lakbiz/sales" data-copy="return"></a></p>
+  </header>
+
+  <main class="shell">
+    <p id="status" class="status-bar no-print" role="status"></p>
+
+    <section id="unavailable" class="card unavailable-card no-print" hidden>
+      <div class="unavailable-icon" aria-hidden="true">⚡</div>
+      <h2 data-copy="signIn"></h2>
+      <p data-copy="unavailable"></p>
+      <a class="btn primary" href="/lakbiz/login" data-copy="openSignIn"></a>
+    </section>
+
+    <div id="workspace" class="pos-grid no-print" hidden>
+      <!-- Left: Search-First Scanner & Product Workspace -->
+      <section class="pos-left">
+        <div class="card search-card">
+          <div class="search-row">
+            <div class="search-input-wrap">
+              <span class="search-icon" aria-hidden="true">⌕</span>
+              <input id="search" type="search" autocomplete="off" aria-label="Search or scan barcode">
+            </div>
+            <span class="scanner-badge"><span class="scanner-dot"></span><span data-copy="scannerReady">USB Scanner Ready</span></span>
+          </div>
+          <div class="toolbar-row">
+            <button id="new-bill" class="btn-pill primary-soft" type="button" data-copy="newBill">+ New bill</button>
+            <div class="shortcut-strip" data-copy="shortcuts">F2 Search · Enter Scan · F9 Complete</div>
+          </div>
+        </div>
+
+        <div id="categories" class="category-bar" aria-label="Categories"></div>
+
+        <div class="card results-card">
+          <div id="search-prompt" class="search-prompt">
+            <h2 data-copy="promptTitle">Search a product or scan a barcode</h2>
+            <p data-copy="promptHint">Type a product name, barcode, or last 3 digits — or pick a category above.</p>
+          </div>
+          <div id="results" class="results-list"></div>
+
+          <div id="recent-wrap" class="recent-wrap" hidden>
+            <div class="recent-head">
+              <span data-copy="recentBills">Recent offline bills</span>
+              <span id="recent-count" class="recent-count"></span>
+            </div>
+            <div id="recent-list" class="recent-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right: Pinned World-Class Checkout Panel -->
+      <aside class="card checkout-card">
+        <div class="checkout-head">
+          <div>
+            <span class="eyebrow" data-copy="checkoutEyebrow">CHECKOUT</span>
+            <h2 data-copy="bill">Cart</h2>
+          </div>
+          <div class="checkout-total-head">
+            <span class="eyebrow" data-copy="totalLabel">TOTAL</span>
+            <p class="total" id="total">Rs. 0</p>
+          </div>
+        </div>
+
+        <div id="cart" class="cart-scroll"></div>
+
+        <div class="checkout-footer">
+          <div class="summary-row">
+            <span><span data-copy="itemsTotal">Items total</span>: <strong id="items-total">Rs. 0</strong></span>
+            <label class="discount-inline">
+              <span data-copy="discountShort">Discount</span>
+              <input id="discount" type="number" min="0" step="0.01" value="0" aria-label="Discount">
+            </label>
+          </div>
+
+          <div class="cash-row">
+            <label class="cash-field">
+              <span data-copy="cashReceived">Cash received</span>
+              <input id="cash-received" type="number" min="0" step="1" placeholder="0">
+            </label>
+            <div class="change-box">
+              <span data-copy="changeLabel">Balance</span>
+              <strong id="change-amount">Rs. 0</strong>
+            </div>
+          </div>
+
+          <div class="payment-strip">
+            <span class="pay-chip active" data-copy="cash">Cash</span>
+            <span class="pay-note" data-copy="limit"></span>
+          </div>
+
+          <div class="cta-row">
+            <button id="preview-bill" class="btn secondary" type="button" disabled data-copy="previewBill">Invoice</button>
+            <button id="last-bill" class="btn secondary" type="button" disabled data-copy="lastBill">Last bill</button>
+            <button id="save" class="btn primary" type="button" disabled data-copy="save"></button>
+          </div>
+        </div>
+      </aside>
+    </div>
+
+    <!-- Sri Lankan 80mm Thermal Receipt Modal -->
+    <div id="receipt" class="receipt-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="receipt-title">
+      <div class="receipt-modal">
+        <div class="receipt-paper" id="receipt-body"></div>
+        <div class="receipt-actions no-print">
+          <button id="print" class="btn primary" type="button" data-copy="print"></button>
+          <button id="dismiss" class="btn secondary" type="button" data-copy="close"></button>
+        </div>
+      </div>
+    </div>
   </main>
 </body>
 </html>
