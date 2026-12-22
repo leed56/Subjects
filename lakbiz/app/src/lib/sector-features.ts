@@ -17,7 +17,7 @@ const SECTOR_FEATURES: Record<SectorId, PlanFeatures> = {
     ac_jobs: false,
     vehicles: false,
     export: true,
-    offline: false,
+    offline: true,
     bulk_messaging: true,
   },
   pharmacy: {
@@ -30,7 +30,7 @@ const SECTOR_FEATURES: Record<SectorId, PlanFeatures> = {
     ac_jobs: false,
     vehicles: false,
     export: true,
-    offline: false,
+    offline: true,
     bulk_messaging: true,
   },
   electronics: {
@@ -43,7 +43,7 @@ const SECTOR_FEATURES: Record<SectorId, PlanFeatures> = {
     ac_jobs: false,
     vehicles: false,
     export: true,
-    offline: false,
+    offline: true,
     bulk_messaging: true,
   },
   mobile_shop: {
@@ -56,7 +56,7 @@ const SECTOR_FEATURES: Record<SectorId, PlanFeatures> = {
     ac_jobs: false,
     vehicles: false,
     export: true,
-    offline: false,
+    offline: true,
     bulk_messaging: true,
   },
   electricals: {
@@ -69,7 +69,7 @@ const SECTOR_FEATURES: Record<SectorId, PlanFeatures> = {
     ac_jobs: false,
     vehicles: false,
     export: true,
-    offline: false,
+    offline: true,
     bulk_messaging: true,
   },
   spare_parts: {
@@ -82,7 +82,7 @@ const SECTOR_FEATURES: Record<SectorId, PlanFeatures> = {
     ac_jobs: false,
     vehicles: false,
     export: true,
-    offline: false,
+    offline: true,
     bulk_messaging: true,
   },
   footwear: {
@@ -95,7 +95,7 @@ const SECTOR_FEATURES: Record<SectorId, PlanFeatures> = {
     ac_jobs: false,
     vehicles: false,
     export: true,
-    offline: false,
+    offline: true,
     bulk_messaging: true,
   },
   textile: {
@@ -108,7 +108,7 @@ const SECTOR_FEATURES: Record<SectorId, PlanFeatures> = {
     ac_jobs: false,
     vehicles: false,
     export: true,
-    offline: false,
+    offline: true,
     bulk_messaging: true,
   },
   ac_hvac: {
@@ -134,7 +134,7 @@ const SECTOR_FEATURES: Record<SectorId, PlanFeatures> = {
     ac_jobs: false,
     vehicles: true,
     export: true,
-    offline: false,
+    offline: true,
     bulk_messaging: true,
   },
 };
