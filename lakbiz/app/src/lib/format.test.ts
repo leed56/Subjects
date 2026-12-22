@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { initialsFor, formatLkrCompact, amountInWordsLkr, formatLkr } from "./format";
+import { initialsFor, formatLkrCompact, amountInWordsLkr, formatLkr, formatLkrFixed, toMinorUnits, fromMinorUnits } from "./format";
 
 /**
  * Global premium UI phase, Part 4/9 — the avatar-initials helper used by
@@ -60,5 +60,16 @@ describe("LKR formatting", () => {
     expect(formatLkr(100)).toBe("Rs. 100");
     expect(formatLkr(0)).toBe("Rs. 0");
     expect(amountInWordsLkr(1330.37)).toBe("Rupees One Thousand Three Hundred Thirty and Cents Thirty-Seven Only");
+  });
+
+  it("formats POS currency consistently with two decimal places", () => {
+    expect(formatLkrFixed(175)).toBe("Rs. 175.00");
+    expect(formatLkrFixed(87.5)).toBe("Rs. 87.50");
+    expect(formatLkrFixed(1180.37)).toBe("Rs. 1,180.37");
+    expect(formatLkrFixed(0)).toBe("Rs. 0.00");
+    expect(formatLkrFixed(-0)).toBe("Rs. 0.00");
+    expect(toMinorUnits(175.00)).toBe(17500);
+    expect(toMinorUnits(87.5)).toBe(8750);
+    expect(fromMinorUnits(toMinorUnits(0.1) + toMinorUnits(0.2))).toBe(0.3);
   });
 });

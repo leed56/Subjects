@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildCheckoutTenders } from "./retail-tender-checkout";
+import { buildCheckoutTenders, validateCashTenderPayment } from "./retail-tender-checkout";
 
 const cheque = {
   chequeNo: "CHQ-101",
@@ -95,5 +95,80 @@ describe("buildCheckoutTenders", () => {
       chequeDate: "2026-08-23",
       postDated: false,
     });
+  });
+
+  it("validates explicit primary + secondary split allocations using minor-unit precision", () => {
+    const exact = buildCheckoutTenders({
+      ...base(),
+      saleTotal: 175,
+      primaryKind: "cash",
+      primaryAmount: 87.5,
+      split: true,
+      secondaryKind: "credit",
+      secondaryAmount: 87.5,
+    });
+    expect(exact.error).toBeNull();
+    expect(exact.cashTenderAmount).toBe(87.5);
+    expect(exact.creditTenderAmount).toBe(87.5);
+
+    const unequal = buildCheckoutTenders({
+      ...base(),
+      saleTotal: 175,
+      primaryKind: "cash",
+      primaryAmount: 100,
+      split: true,
+      secondaryKind: "card",
+      secondaryAmount: 75,
+    });
+    expect(unequal.error).toBeNull();
+    expect(unequal.tenders[0].amount).toBe(100);
+    expect(unequal.tenders[1].amount).toBe(75);
+
+    const under = buildCheckoutTenders({
+      ...base(),
+      saleTotal: 175,
+      primaryKind: "cash",
+      primaryAmount: 50,
+      split: true,
+      secondaryKind: "credit",
+      secondaryAmount: 50,
+    });
+    expect(under.error).toMatch(/below the invoice total/i);
+
+    const over = buildCheckoutTenders({
+      ...base(),
+      saleTotal: 175,
+      primaryKind: "cash",
+      primaryAmount: 100,
+      split: true,
+      secondaryKind: "credit",
+      secondaryAmount: 100,
+    });
+    expect(over.error).toMatch(/exceed the invoice total/i);
+  });
+
+  it("validates cash received and calculates exact change or shortfall", () => {
+    expect(validateCashTenderPayment(175, "")).toEqual({
+      valid: true,
+      changeDue: 0,
+      shortfall: 0,
+      error: null,
+    });
+    expect(validateCashTenderPayment(175, 200)).toEqual({
+      valid: true,
+      changeDue: 25,
+      shortfall: 0,
+      error: null,
+    });
+    expect(validateCashTenderPayment(87.5, 100)).toEqual({
+      valid: true,
+      changeDue: 12.5,
+      shortfall: 0,
+      error: null,
+    });
+    const short = validateCashTenderPayment(175, 100);
+    expect(short.valid).toBe(false);
+    expect(short.shortfall).toBe(75);
+    expect(short.error).toMatch(/below/i);
   });
 });

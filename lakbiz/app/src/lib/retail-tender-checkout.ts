@@ -1,4 +1,5 @@
 import type { PaymentMethod } from "@/lib/types";
+import { fromMinorUnits, toMinorUnits } from "@/lib/format";
 import {
   roundMoney,
   type SaleTenderDraft,
@@ -18,6 +19,8 @@ export type BuildCheckoutTendersInput = {
   saleTotal: number;
   primaryKind: CheckoutTenderKind;
   primaryId: string;
+  /** Optional explicit Payment 1 amount when split=true; validated against saleTotal without silent adjustment. */
+  primaryAmount?: number;
   split: boolean;
   secondaryKind: CheckoutTenderKind;
   secondaryAmount: number;
@@ -32,6 +35,46 @@ export type BuildCheckoutTendersResult = {
   creditTenderAmount: number;
   error: string | null;
 };
+
+export type CashTenderValidation = {
+  valid: boolean;
+  changeDue: number;
+  shortfall: number;
+  error: string | null;
+};
+
+export function validateCashTenderPayment(
+  cashTenderAmount: number,
+  cashReceived: number | "",
+): CashTenderValidation {
+  const cashCents = Math.max(0, toMinorUnits(cashTenderAmount));
+  if (cashCents <= 0 || cashReceived === "") {
+    return { valid: true, changeDue: 0, shortfall: 0, error: null };
+  }
+  const receivedCents = toMinorUnits(Number(cashReceived));
+  if (!Number.isFinite(Number(cashReceived)) || receivedCents < 0) {
+    return {
+      valid: false,
+      changeDue: 0,
+      shortfall: fromMinorUnits(cashCents),
+      error: "Enter a valid cash received amount.",
+    };
+  }
+  if (receivedCents < cashCents) {
+    return {
+      valid: false,
+      changeDue: 0,
+      shortfall: fromMinorUnits(cashCents - receivedCents),
+      error: "Cash received is below the cash payment amount.",
+    };
+  }
+  return {
+    valid: true,
+    changeDue: fromMinorUnits(receivedCents - cashCents),
+    shortfall: 0,
+    error: null,
+  };
+}
 
 function withChequeDetails(
   tender: SaleTenderDraft,
@@ -50,8 +93,9 @@ function withChequeDetails(
 export function buildCheckoutTenders(
   input: BuildCheckoutTendersInput,
 ): BuildCheckoutTendersResult {
-  const total = Math.max(0, roundMoney(input.saleTotal));
-  if (total <= 0) {
+  const totalCents = Math.max(0, toMinorUnits(input.saleTotal));
+  const total = fromMinorUnits(totalCents);
+  if (totalCents <= 0) {
     return {
       tenders: [],
       paymentMethod: input.primaryKind,
@@ -80,8 +124,13 @@ export function buildCheckoutTenders(
       };
     }
 
-    const secondaryAmount = roundMoney(input.secondaryAmount);
-    if (secondaryAmount <= 0 || secondaryAmount >= total) {
+    const secondaryCents = toMinorUnits(input.secondaryAmount);
+    const hasExplicitPrimary = input.primaryAmount !== undefined;
+    const primaryCents = hasExplicitPrimary
+      ? toMinorUnits(input.primaryAmount!)
+      : totalCents - secondaryCents;
+
+    if (secondaryCents <= 0 || secondaryCents >= totalCents || primaryCents <= 0 || primaryCents >= totalCents) {
       return {
         tenders: [],
         paymentMethod: "mixed",
@@ -91,14 +140,27 @@ export function buildCheckoutTenders(
       };
     }
 
-    const primaryAmount = roundMoney(total - secondaryAmount);
+    if (primaryCents + secondaryCents !== totalCents) {
+      const diffCents = totalCents - (primaryCents + secondaryCents);
+      return {
+        tenders: [],
+        paymentMethod: "mixed",
+        cashTenderAmount: 0,
+        creditTenderAmount: 0,
+        error:
+          diffCents > 0
+            ? "Split payment allocations are below the invoice total."
+            : "Split payment allocations exceed the invoice total.",
+      };
+    }
+
     tenders = [
       withChequeDetails(
-        { id: input.primaryId, kind: input.primaryKind, amount: primaryAmount },
+        { id: input.primaryId, kind: input.primaryKind, amount: fromMinorUnits(primaryCents) },
         input.cheque,
       ),
       withChequeDetails(
-        { id: input.secondaryId, kind: input.secondaryKind, amount: secondaryAmount },
+        { id: input.secondaryId, kind: input.secondaryKind, amount: fromMinorUnits(secondaryCents) },
         input.cheque,
       ),
     ];

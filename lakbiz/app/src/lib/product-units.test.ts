@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { groceryProductQuantityLabel, groceryProductUnitDescription } from "@/lib/grocery-localization";
-import { distinctPackageDescription, isMeasuredSellingUnit, productPackageDescription, productSellingUnit } from "@/lib/product-units";
+import {
+  allowsFractionalQuantity,
+  distinctPackageDescription,
+  isMeasuredSellingUnit,
+  isWeightBasedProduct,
+  normalizeQuantityForProduct,
+  productPackageDescription,
+  productSellingUnit,
+} from "@/lib/product-units";
 
 describe("selling units and package descriptions", () => {
   it("keeps package size separate from the quantity sold", () => {
@@ -31,5 +39,28 @@ describe("selling units and package descriptions", () => {
     expect(groceryProductQuantityLabel(3, medicine, "en")).toBe("3 boxes × 10 tablets");
     expect(productSellingUnit(legacy)).toBe("pcs");
     expect(groceryProductQuantityLabel(2, legacy, "en")).toBe("2 pieces × 250 g");
+  });
+
+  it("gates weight-based controls and fractional quantities strictly by selling unit", () => {
+    const saucePacket = { customFields: { unit: "pcs", unitVariant: "200g" } };
+    const bottleDrink = { customFields: { unit: "bottle", packSize: "1 L" } };
+    const looseRice = { customFields: { unit: "kg" } };
+    const spiceGrams = { customFields: { unit: "g" } };
+    const fabricMetres = { customFields: { unit: "m" } };
+
+    expect(isWeightBasedProduct(saucePacket)).toBe(false);
+    expect(isWeightBasedProduct(bottleDrink)).toBe(false);
+    expect(isWeightBasedProduct(fabricMetres)).toBe(false);
+    expect(isWeightBasedProduct(looseRice)).toBe(true);
+    expect(isWeightBasedProduct(spiceGrams)).toBe(true);
+
+    expect(allowsFractionalQuantity(saucePacket)).toBe(false);
+    expect(allowsFractionalQuantity(looseRice)).toBe(true);
+    expect(allowsFractionalQuantity(fabricMetres)).toBe(true);
+
+    expect(normalizeQuantityForProduct(saucePacket, 2.7, 10)).toBe(2);
+    expect(normalizeQuantityForProduct(saucePacket, 15, 10)).toBe(10);
+    expect(normalizeQuantityForProduct(looseRice, 0.4567, 10)).toBe(0.457);
+    expect(normalizeQuantityForProduct(looseRice, -1, 10)).toBe(0);
   });
 });

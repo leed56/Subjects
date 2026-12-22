@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Dialog } from "@/components/ui/overlay";
-import { formatLkr } from "@/lib/format";
+import { formatLkrFixed } from "@/lib/format";
 import { useLocale } from "@/lib/i18n/locale-provider";
 
 type EntryMode = "grams" | "kg" | "amount";
@@ -157,7 +157,7 @@ export function WeightEntryDialog({
       open={open}
       onClose={onClose}
       title={productName}
-      description={`${formatLkr(pricePerKg)} / kg${isFiniteStock ? ` · ${Math.round(maxStockKg * 1000) / 1000} kg ${copy.inStock}` : ""}`}
+      description={`${formatLkrFixed(pricePerKg)} / kg${isFiniteStock ? ` · ${Math.round(maxStockKg * 1000) / 1000} kg ${copy.inStock}` : ""}`}
       footer={
         <div className="flex w-full items-center gap-2">
           <button
@@ -174,7 +174,7 @@ export function WeightEntryDialog({
             className="h-12 flex-1 rounded-xl bg-teal-600 px-4 text-sm font-extrabold text-white shadow-sm transition hover:bg-teal-700 disabled:cursor-not-allowed disabled:opacity-40"
           >
             {computedKg > 0
-              ? `${copy.confirm} · ${computedKg} kg (${formatLkr(computedTotal)}) ↵`
+              ? `${copy.confirm} · ${computedKg} kg (${formatLkrFixed(computedTotal)}) ↵`
               : copy.confirm}
           </button>
         </div>
@@ -247,10 +247,10 @@ export function WeightEntryDialog({
             {overStock
               ? `${copy.overStock} (${Math.round(maxStockKg * 1000) / 1000} kg)`
               : computedKg > 0
-                ? `${computedKg} kg (${Math.round(computedKg * 1000)} g) × ${formatLkr(pricePerKg)}`
+                ? `${computedKg} kg (${Math.round(computedKg * 1000)} g) × ${formatLkrFixed(pricePerKg)}`
                 : copy.hint}
           </span>
-          <span className="font-mono text-lg font-black">{formatLkr(computedTotal)}</span>
+          <span className="font-mono text-lg font-black">{formatLkrFixed(computedTotal)}</span>
         </div>
 
         {/* 1-Tap Weight Preset Chips */}

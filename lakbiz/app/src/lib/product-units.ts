@@ -32,3 +32,33 @@ export function isMeasuredSellingUnit(product: ProductUnits): boolean {
     productSellingUnit(product).toLowerCase(),
   );
 }
+
+/** Only products sold by weight (kg / g) should offer weight-entry controls. */
+export function isWeightBasedProduct(product: ProductUnits): boolean {
+  const unit = productSellingUnit(product).toLowerCase();
+  return unit === "kg" || unit === "g";
+}
+
+/** Fractional quantities are permitted only for measured selling units. */
+export function allowsFractionalQuantity(product: ProductUnits): boolean {
+  return isMeasuredSellingUnit(product);
+}
+
+/**
+ * Clamp and round a POS line quantity according to the product's selling unit.
+ * Packaged items (pcs, pack, bottle, box, etc.) enforce whole numbers;
+ * measured items (kg, g, l, ml, m) allow up to 3 decimal places.
+ */
+export function normalizeQuantityForProduct(
+  product: ProductUnits,
+  rawQty: number,
+  maxQty: number,
+): number {
+  if (!Number.isFinite(rawQty) || rawQty <= 0) return 0;
+  const safeMax = Number.isFinite(maxQty) ? Math.max(0, maxQty) : Number.MAX_SAFE_INTEGER;
+  const clamped = Math.min(safeMax, rawQty);
+  if (allowsFractionalQuantity(product)) {
+    return Math.round(clamped * 1000) / 1000;
+  }
+  return Math.floor(clamped);
+}

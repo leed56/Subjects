@@ -1,5 +1,28 @@
+export function toMinorUnits(amount: number): number {
+  if (!Number.isFinite(amount)) return 0;
+  return Math.round((amount + Math.sign(amount) * Number.EPSILON) * 100);
+}
+
+export function fromMinorUnits(minorUnits: number): number {
+  if (!Number.isFinite(minorUnits)) return 0;
+  const value = Math.round(minorUnits) / 100;
+  return Object.is(value, -0) ? 0 : value;
+}
+
 export function formatLkr(amount: number): string {
   return `Rs. ${amount.toLocaleString("en-LK", { maximumFractionDigits: 2 })}`;
+}
+
+/**
+ * Standardized two-decimal LKR currency formatting for POS, receipts, and
+ * checkout totals (e.g. "Rs. 175.00", "Rs. 87.50", "Rs. 1,180.37", "Rs. 0.00").
+ */
+export function formatLkrFixed(amount: number): string {
+  const normalized = fromMinorUnits(toMinorUnits(amount));
+  return `Rs. ${normalized.toLocaleString("en-LK", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
 }
 
 /** Abbreviated form for currency figures shown inside fixed-width KPI
