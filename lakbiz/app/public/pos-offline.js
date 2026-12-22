@@ -449,7 +449,7 @@ function renderThermalReceipt(rcp) {
   const head = el('div', null, 'rcp-head');
   head.append(el('p', snapshot?.shopName || 'LakBiz', 'rcp-shop'));
   if (snapshot?.shopAddress) head.append(el('p', snapshot.shopAddress, 'rcp-addr'));
-  if (snapshot?.shopPhone) head.append(el('p', 'Tel: ' + snapshot.shopPhone, 'rcp-addr'));
+  if (snapshot?.shopPhone) head.append(el('p', 'Phone : ' + snapshot.shopPhone, 'rcp-addr'));
   body.append(head);
 
   const meta = el('div', null, 'rcp-meta');

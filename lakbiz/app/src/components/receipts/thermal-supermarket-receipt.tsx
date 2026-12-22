@@ -46,7 +46,7 @@ const COPY: Record<
   }
 > = {
   si: {
-    tel: "දුර",
+    tel: "Phone",
     billNo: "බිල්පත් අංකය",
     customer: "පාරිභෝගික",
     walkIn: "",
