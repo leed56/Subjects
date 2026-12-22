@@ -6,6 +6,7 @@ import { clampCompanyIncomeTaxRatePct } from "@/lib/income-tax";
 import { calcInputVat, splitInclusiveTotal } from "@/lib/vat";
 import { syncAcJobServiceStatuses } from "@/lib/ac-service";
 import { touchLocalSyncWatermark } from "@/lib/supabase/sync-watermark";
+import { clearWorkspaceFromIdb, saveWorkspaceToIdb } from "@/lib/offline/workspace-db";
 
 const STORAGE_KEY_V2 = "lakbiz-app-data-v2";
 const STORAGE_KEY_V1 = "lakbiz-app-data-v1";
@@ -170,13 +171,29 @@ export function loadAppData(orgId?: string | null): AppData {
 export function saveAppData(data: AppData, orgId?: string | null): void {
   if (typeof window === "undefined") return;
   const scopedOrgId = orgId ?? activeOrgId;
-  localStorage.setItem(storageKeyV2(orgId), JSON.stringify(data));
-  touchLocalSyncWatermark(scopedOrgId);
+  try {
+    localStorage.setItem(storageKeyV2(orgId), JSON.stringify(data));
+  } catch {
+    // Large catalogues (10,000+ products) can exceed localStorage's ~5 MB limit.
+    // IndexedDB below is the durable large-dataset store; never crash checkout.
+  }
+  if (scopedOrgId) {
+    void saveWorkspaceToIdb(scopedOrgId, data);
+  }
+  try {
+    touchLocalSyncWatermark(scopedOrgId);
+  } catch {
+    /* ignore localStorage quota error */
+  }
 }
 
 export function clearAppData(orgId?: string | null): void {
   if (typeof window === "undefined") return;
+  const scopedOrgId = orgId ?? activeOrgId;
   localStorage.removeItem(storageKeyV2(orgId));
+  if (scopedOrgId) {
+    void clearWorkspaceFromIdb(scopedOrgId);
+  }
   if (!orgId && !activeOrgId) {
     localStorage.removeItem(STORAGE_KEY_V2);
     localStorage.removeItem(STORAGE_KEY_V1);

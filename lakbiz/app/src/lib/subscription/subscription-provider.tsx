@@ -20,6 +20,13 @@ import {
 } from "@/lib/supabase/auth-actions";
 import { createBrowserClient, isSupabaseConfigured } from "@/lib/supabase/client";
 import { canAccess, daysUntil, isReadOnlyStatus, resolveSubscriptionStatus } from "./can";
+import {
+  clearOfflineWorkspaceLicense,
+  computeOfflineLicenseExpiry,
+  getConfiguredOfflineLicenseHours,
+  loadValidOfflineWorkspaceLicense,
+  saveOfflineWorkspaceLicense,
+} from "@/lib/offline/workspace-db";
 import { sectorAllowsRoute } from "@/lib/sector-features";
 import { defaultTrialSubscription } from "./plans";
 import {
@@ -143,26 +150,61 @@ export function SubscriptionProvider({
       return false;
     }
 
-    setOrg({
+    const nextOrg: OrganizationState = {
       id: data.org.id,
       name: data.org.name,
       sector: data.org.sector,
       isAuthenticated: true,
       role: parseOrgRole(data.role),
-    });
+    };
+    setOrg(nextOrg);
 
-    if (data.subscription) {
-      setSubscription({
-        planId: toPlanId(data.subscription.planId),
-        status: data.subscription.status,
-        billingCycle: data.subscription.billingCycle as BillingCycle,
-        trialEndsAt: data.subscription.trialEndsAt,
-        currentPeriodEnd: data.subscription.currentPeriodEnd,
-        addons: [],
-        isDemo: false,
+    const nextSubscription: SubscriptionState = data.subscription
+      ? {
+          planId: toPlanId(data.subscription.planId),
+          status: data.subscription.status,
+          billingCycle: data.subscription.billingCycle as BillingCycle,
+          trialEndsAt: data.subscription.trialEndsAt,
+          currentPeriodEnd: data.subscription.currentPeriodEnd,
+          addons: [],
+          isDemo: false,
+        }
+      : unavailableSubscription;
+    setSubscription(nextSubscription);
+
+    // Issue or revoke the verified offline workspace license for ALL sectors.
+    // Bounded by server subscription expiry; immediately revoked if subscription
+    // became read_only / past_due / canceled on the server.
+    const durationHours = getConfiguredOfflineLicenseHours(nextOrg.id);
+    const expiresAt =
+      canAccess(nextSubscription, "offline", nextOrg.sector)
+        ? computeOfflineLicenseExpiry(nextSubscription, durationHours)
+        : null;
+    if (expiresAt) {
+      void saveOfflineWorkspaceLicense({
+        userId: user.id,
+        org: nextOrg,
+        subscription: nextSubscription,
+        issuedAt: Date.now(),
+        expiresAt,
+        durationHours,
+        isPlatformAdmin: false,
       });
+      // Warm generic static app-shell routes for this sector in the Service Worker
+      // so the exact same dashboard & screens open offline even after PC restart.
+      if (typeof navigator !== "undefined" && navigator.serviceWorker?.controller) {
+        const sectorRoutes: Record<string, string[]> = {
+          ac_hvac: ["/dashboard", "/jobs", "/schedule", "/workforce", "/assets", "/teams", "/job-costing", "/customers", "/stock", "/sales", "/bills", "/reports", "/settings/sync"],
+          car_sales: ["/dashboard", "/vehicles", "/customers", "/sales", "/bills", "/expenses", "/reports", "/settings/sync"],
+          textile: ["/dashboard", "/sales", "/stock", "/stock/rolls", "/stock/cutting", "/stock/dispatch", "/textile/trade-control", "/customers", "/bills", "/reports", "/settings/sync"],
+        };
+        const routes = sectorRoutes[nextOrg.sector] ?? [
+          "/dashboard", "/sales", "/stock", "/bills", "/customers", "/suppliers", "/reports", "/returns", "/expenses", "/settings/sync",
+        ];
+        navigator.serviceWorker.controller.postMessage({ type: "WARM_SHELLS", routes });
+      }
     } else {
-      setSubscription(unavailableSubscription);
+      void clearOfflineWorkspaceLicense(user.id);
     }
     return true;
   }, [user]);
@@ -195,10 +237,40 @@ export function SubscriptionProvider({
       };
     }
 
+    const restoreFromOfflineLicense = async (): Promise<boolean> => {
+      if (!user?.id) return false;
+      const license = await loadValidOfflineWorkspaceLicense(user.id);
+      if (!license || cancelled) return false;
+      setIsPlatformAdmin(license.isPlatformAdmin);
+      setOrg(license.org);
+      setSubscription(license.subscription);
+      return true;
+    };
+
     void loadFromCloud()
-      .then((loaded) => {
+      .then(async (loaded) => {
         if (cancelled) return;
         if (!loaded) {
+          const restored = await restoreFromOfflineLicense();
+          if (cancelled) return;
+          if (!restored) {
+            setOrg((prev) =>
+              prev.isAuthenticated && prev.id
+                ? prev
+                : { id: null, name: "Workspace unavailable", sector: "grocery", isAuthenticated: true, role: "cashier" },
+            );
+            setSubscription((prev) =>
+              !prev.isDemo && prev.status !== "read_only" ? prev : unavailableSubscription,
+            );
+          }
+        }
+        setReady(true);
+      })
+      .catch(async () => {
+        if (cancelled) return;
+        const restored = await restoreFromOfflineLicense();
+        if (cancelled) return;
+        if (!restored) {
           setOrg((prev) =>
             prev.isAuthenticated && prev.id
               ? prev
@@ -208,18 +280,6 @@ export function SubscriptionProvider({
             !prev.isDemo && prev.status !== "read_only" ? prev : unavailableSubscription,
           );
         }
-        setReady(true);
-      })
-      .catch(() => {
-        if (cancelled) return;
-        setOrg((prev) =>
-          prev.isAuthenticated && prev.id
-            ? prev
-            : { id: null, name: "Workspace unavailable", sector: "grocery", isAuthenticated: true, role: "cashier" },
-        );
-        setSubscription((prev) =>
-          !prev.isDemo && prev.status !== "read_only" ? prev : unavailableSubscription,
-        );
         setReady(true);
       });
 

@@ -10,6 +10,7 @@ import {
 import type { User } from "@supabase/supabase-js";
 import type { SectorId } from "@/lib/types";
 import { clearSnapshot, clearSnapshotForOtherUser } from "../../public/pos-offline-db.js";
+import { clearOfflineWorkspaceLicense, clearWorkspaceFromIdb } from "@/lib/offline/workspace-db";
 import {
   clearDemoSessionArtifacts,
   isDefinitiveAuthRejection,
@@ -113,8 +114,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // the signed-in user hasn't actually changed so identity-sensitive
       // effects downstream don't re-fire on a routine token refresh.
       const nextUser = session?.user ?? null;
-      if (_event === "SIGNED_OUT") void clearSnapshot().catch(() => {});
-      else if (nextUser) {
+      if (_event === "SIGNED_OUT") {
+        void clearSnapshot().catch(() => {});
+        void clearOfflineWorkspaceLicense().catch(() => {});
+      } else if (nextUser) {
         clearDemoSessionArtifacts();
         void clearSnapshotForOtherUser(nextUser.id).catch(() => {});
       }
@@ -145,6 +148,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = async () => {
     await clearSnapshot().catch(() => {});
+    await clearOfflineWorkspaceLicense().catch(() => {});
+    await clearWorkspaceFromIdb().catch(() => {});
     await signOut();
     setUser(null);
   };

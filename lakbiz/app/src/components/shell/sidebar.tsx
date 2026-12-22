@@ -14,6 +14,7 @@ import type { NavItem } from "@/lib/nav-sections";
 import { useCriticalAlertCount } from "@/lib/dashboard/use-critical-alert-count";
 import { GlobalSearch } from "@/components/shell/global-search";
 import { WorkspaceProfileMenu } from "@/components/shell/workspace-profile-menu";
+import { ConnectionStatusPill } from "@/components/shell/connection-status-pill";
 
 function navLabel(item: NavItem, locale: "si" | "en" | "ta", t: (key: string) => string): string {
   if (locale === "si" && item.labelSi) return item.labelSi;
@@ -160,6 +161,7 @@ export function Sidebar() {
       )}
 
       <div className={collapsed ? "shrink-0 border-t border-white/[0.06] p-2 [&>div>button]:justify-center [&>div>button]:px-0 [&>div>button>span:nth-child(2)]:hidden [&>div>button>svg]:hidden [&>div>section]:right-auto [&>div>section]:w-64" : "shrink-0 border-t border-white/[0.06] p-2.5"}>
+        <ConnectionStatusPill appearance="dark" collapsed={collapsed} />
         <WorkspaceProfileMenu />
         {/* Desktop had no language control at all before this — only the
             mobile top bar could switch locale. Cycles si → en → ta → si. */}

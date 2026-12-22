@@ -149,9 +149,12 @@ import {
   appStorageScope,
   emptyAppData,
   loadAppData,
+  parseAppData,
   saveAppData,
   setStorageOrgId,
 } from "./storage";
+import { loadWorkspaceFromIdb } from "@/lib/offline/workspace-db";
+import { syncAcJobServiceStatuses } from "@/lib/ac-service";
 import { normalizeProductCategory, parseSectorId } from "@/lib/sectors";
 import type {
   AppData,
@@ -448,6 +451,23 @@ function useAppStoreState(): AppStoreValue {
     setData(initial);
     latestDataRef.current = initial;
     setReady(true);
+
+    // Hydrate from IndexedDB when available (handles 10,000+ product catalogues
+    // that exceed localStorage's ~5 MB limit and crash recovery after PC restart).
+    const scope = appStorageScope(org.id, org.sector);
+    let idbCancelled = false;
+    void loadWorkspaceFromIdb(scope).then((record) => {
+      if (idbCancelled || !record?.data || cloudLoadedRef.current) return;
+      const hydrated = syncAcJobServiceStatuses(parseAppData(record.data));
+      const localCount =
+        initial.products.length + initial.sales.length + initial.acJobs.length + initial.vehicles.length;
+      const idbCount =
+        hydrated.products.length + hydrated.sales.length + hydrated.acJobs.length + hydrated.vehicles.length;
+      if (idbCount > localCount) {
+        setData(hydrated);
+        latestDataRef.current = hydrated;
+      }
+    });
     cloudLoadedRef.current = false;
     lastCloudWatermarkRef.current = 0;
     lastCloudGenerationRef.current = 0;
@@ -467,6 +487,9 @@ function useAppStoreState(): AppStoreValue {
       retryTimerRef.current = null;
     }
     retryAttemptRef.current = 0;
+    return () => {
+      idbCancelled = true;
+    };
   }, [subscriptionReady, user, org.id, org.sector, org.isAuthenticated, refreshOfflinePendingState]);
 
   useEffect(() => {

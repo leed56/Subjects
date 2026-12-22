@@ -165,7 +165,12 @@ export function sanitizeAcJobInputForRole(
 }
 
 export function canAccessSettingsPath(role: OrgRole, pathname: string): boolean {
-  if (pathname === "/settings/team" || pathname.startsWith("/settings/team/")) {
+  if (
+    pathname === "/settings/team" ||
+    pathname.startsWith("/settings/team/") ||
+    pathname === "/settings/sync" ||
+    pathname.startsWith("/settings/sync/")
+  ) {
     return true;
   }
   if (role === "owner") return true;
