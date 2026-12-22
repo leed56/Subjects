@@ -2414,11 +2414,189 @@ export function AtomicRetailSalesPageV2() {
     />
   );
 
+  const workspaceNotices = (
+    <>
+        <WriteDisabledHint className="mb-5" />
+
+        {testMode && groceryPos && (
+          <section className="mb-5 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 shadow-sm" aria-live="polite">
+            <div className="flex items-start gap-3">
+              <span className="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-amber-200 text-amber-900" aria-hidden="true">✓</span>
+              <div>
+                <h2 className="text-sm font-extrabold tracking-wide text-amber-950">{testCopy.banner}</h2>
+                <p className="mt-1 text-xs leading-5 text-amber-900">{testCopy.description}</p>
+              </div>
+            </div>
+          </section>
+        )}
+        {testMode && groceryPos && showTestBills && (
+          <section className="mb-5 rounded-2xl border border-amber-200 bg-white p-4 shadow-sm" aria-label={testCopy.history}>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-sm font-extrabold text-slate-950">{testCopy.history} <span className="text-amber-700">· {testBills.length}</span></h2>
+                <p className="mt-1 text-xs text-slate-500">{testCopy.sharedInfo}</p>
+              </div>
+              <button type="button" onClick={() => void clearAllTestBills()} disabled={saving || testBills.length === 0} className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-800 transition hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-50">{testCopy.clear}</button>
+            </div>
+            {testBills.length === 0 ? (
+              <p className="mt-4 rounded-xl bg-slate-50 px-4 py-5 text-center text-sm text-slate-500">{testCopy.empty}</p>
+            ) : (
+              <div className="mt-3 divide-y divide-slate-100 rounded-xl border border-slate-200">
+                {testBills.map((bill) => (
+                  <article key={bill.id} className="flex flex-col gap-3 p-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="min-w-0">
+                      <p className="font-mono text-xs font-extrabold text-amber-800">{bill.billNo}</p>
+                      <p className="mt-1 text-xs text-slate-500">{new Date(bill.createdAt).toLocaleString(locale === "si" ? "si-LK" : locale === "ta" ? "ta-LK" : "en-LK")}</p>
+                      <p className="mt-1 break-words text-xs text-slate-700">{bill.lines.map((line) => `${line.productName} × ${line.qty}`).join(" · ")}</p>
+                      <p className="mt-1 font-mono text-sm font-extrabold text-slate-950">{formatLkrFixed(bill.total)}</p>
+                    </div>
+                    <div className="flex shrink-0 gap-2">
+                      <button type="button" disabled={saving} onClick={() => editGroceryTestBill(bill)} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50">{testCopy.edit}</button>
+                      <button type="button" disabled={saving} onClick={() => void deleteTestBill(bill)} className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-800 transition hover:bg-rose-100 disabled:cursor-wait disabled:opacity-60">{testCopy.remove}</button>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+
+        {groceryPos && !!user?.id && org.isAuthenticated && localPlan && (
+          <p role="status" className={"mt-2 text-xs font-semibold " + (localAccess ? "text-emerald-700" : "text-amber-800")}>
+            {localAccess
+              ? (locale === "si" ? "නොබැඳි මුදල් ගෙවීම් සඳහා සූදානම්" : locale === "ta" ? "இணைப்பில்லா பண விற்பனைக்குத் தயார்" : "Offline cash checkout ready")
+              : (locale === "si" ? "නොබැඳි ගෙවීම් තවම සූදානම් නැත. අන්තර්ජාලයට සම්බන්ධ වන්න." : locale === "ta" ? "இணைப்பில்லா விற்பனை இன்னும் தயாரில்லை. இணையத்துடன் இணைக்கவும்." : "Offline checkout is not ready yet. Connect to prepare the catalogue.")}
+          </p>
+        )}
+
+        {(!isOnline || offlineQueue.length > 0) && (
+          <div className={`mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border px-4 py-2.5 text-xs font-bold ${
+            !isOnline
+              ? "border-amber-300 bg-amber-50 text-amber-950"
+              : "border-sky-200 bg-sky-50 text-sky-950"
+          }`}>
+            <span>
+              {!isOnline
+                ? locale === "si"
+                  ? `Offline මාදිලිය · අන්තර්ජාලය නැත — විකුණුම් මෙහි සුරැකී පසුව ස්වයංක්‍රීයව සමමුහුර්ත වේ${offlineQueue.length > 0 ? ` (${offlineQueue.length} පොරොත්තුවෙන්)` : ""}.`
+                  : locale === "ta"
+                    ? `Offline நிலை · இணையம் இல்லை — பில்கள் இங்கே சேமிக்கப்பட்டு இணையம் வந்ததும் தானாக ஒத்திசைக்கப்படும்${offlineQueue.length > 0 ? ` (${offlineQueue.length} நிலுவை)` : ""}.`
+                    : `Offline mode · Only eligible walk-in cash sales can be saved locally. Other payments require a connection.`
+                : locale === "si"
+                  ? `Offline සුරැකූ බිල්පත් ${offlineQueue.length}ක් සමමුහුර්ත කිරීමට සූදානම්.`
+                  : locale === "ta"
+                    ? `${offlineQueue.length} offline பில்கள் ஒத்திசைக்கத் தயார்.`
+                    : `${offlineQueue.length} offline bill${offlineQueue.length === 1 ? "" : "s"} ready to sync.`}
+            </span>
+            {isOnline && offlineQueue.some(entry => !entry.saleSynced) && (
+              <button
+                type="button"
+                disabled={syncingOfflineQueue}
+                onClick={() => void syncOfflineQueueNow()}
+                className="rounded-lg bg-sky-700 px-3 py-1 text-xs font-extrabold text-white hover:bg-sky-800 disabled:opacity-50"
+              >
+                {syncingOfflineQueue
+                  ? (locale === "si" ? "සමමුහුර්ත වෙමින්…" : locale === "ta" ? "ஒத்திசைக்கிறது…" : "Syncing…")
+                  : (locale === "si" ? "දැන් සමමුහුර්ත කරන්න" : locale === "ta" ? "இப்போது ஒத்திசை" : "Sync Now")}
+              </button>
+            )}
+          </div>
+        )}
+
+        {offlineQueue.some(entry => entry.saleSynced) && (
+          <aside className="my-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
+            <p className="font-bold">{locale === "si" ? "පාරිභෝගික ගෙවීම් පරීක්ෂා කරන්න" : locale === "ta" ? "வாடிக்கையாளர் கட்டணங்களைச் சரிபார்க்கவும்" : "Review customer payments"}</p>
+            <p className="mt-1">{locale === "si" ? "බිල්පත සමමුහුර්ත විය. වෙනම ගෙවීම සටහන් වී ඇත්දැයි පරීක්ෂා කරන්න." : locale === "ta" ? "பில் ஒத்திசைக்கப்பட்டது. தனிக் கட்டணம் பதிவானதா எனச் சரிபார்க்கவும்." : "The bill synced. Verify the separate customer payment in the ledger and record it if needed."}</p>
+            {offlineQueue.filter(entry => entry.saleSynced).map(entry => (
+              <div key={entry.saleId} className="mt-2 flex flex-wrap items-center gap-3">
+                <span>{entry.billNo ?? entry.offlineBillNo} · {formatLkrFixed(entry.nayaSettlement?.amount ?? 0)}</span>
+                {orgRole === "owner" && <button type="button" className="font-bold underline" onClick={() => {
+                  if (!window.confirm(locale === "si" ? "ගෙවීම පරීක්ෂා කර අවසන් ද?" : locale === "ta" ? "கட்டணத்தைச் சரிபார்த்துவிட்டீர்களா?" : "Have you verified or recorded this payment in the customer ledger? This removes only the local reminder.")) return;
+                  if (!org.id) return;
+                  try { resolveOfflineSettlementReview(org.id, entry.saleId); setOfflineQueue(readOfflineAtomicSales(org.id)); }
+                  catch { setMessage("The local reminder could not be updated."); }
+                }}>{locale === "si" ? "පරීක්ෂා කළ බව සලකුණු කරන්න" : locale === "ta" ? "சரிபார்த்ததாகக் குறிக்கவும்" : "Mark reviewed"}</button>}
+              </div>
+            ))}
+          </aside>
+        )}
+
+        {message && (
+          <div className="mb-5 rounded-xl border border-teal-100 bg-teal-50 px-4 py-3 text-sm font-semibold text-teal-900">
+            {message}
+            {lastBillId && (
+              <Link href={`/bills/${lastBillId}`} className="ml-2 font-bold underline">
+                {t("sales.view_bill")}
+              </Link>
+            )}
+          </div>
+        )}
+
+        {groceryPos && groceryLiveMetrics ? (
+          <section className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-white/90 px-3.5 py-2 text-xs shadow-sm">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+              <span className="font-semibold text-slate-500">
+                {grocery("todaySales")}:{" "}
+                <strong className="font-mono font-extrabold text-teal-800">
+                  {formatLkrFixed(groceryLiveMetrics.intelligence.todaySales)}
+                </strong>
+              </span>
+              <span className="font-semibold text-slate-500">
+                {grocery("billsGenerated")}:{" "}
+                <strong className="font-mono font-extrabold text-slate-900">
+                  {groceryLiveMetrics.intelligence.todayTransactions}
+                </strong>
+              </span>
+              <span className="hidden font-semibold text-slate-500 sm:inline">
+                {grocery("averageBill")}:{" "}
+                <strong className="font-mono font-extrabold text-emerald-700">
+                  {formatLkrFixed(groceryLiveMetrics.intelligence.averageBasket)}
+                </strong>
+              </span>
+              <span className="hidden font-semibold text-slate-500 md:inline">
+                {grocery("itemsSold")}:{" "}
+                <strong className="font-mono font-extrabold text-slate-900">
+                  {groceryLiveMetrics.itemsSold}
+                </strong>
+              </span>
+            </div>
+            <span className="text-[11px] font-semibold text-slate-400">
+              F2 Search · F3 Weight · F4 Hold · Del / Ctrl+Bksp Remove · F8 Cash · F9 Complete
+            </span>
+          </section>
+        ) : (
+          <section className="mt-4 grid gap-3 sm:grid-cols-3">
+            <ProStatCard
+              label={t("sales.cart_items")}
+              value={String(cartCount)}
+              hint={lines.length ? `${lines.length} ${t("sales.product_lines")}` : t("sales.no_selected")}
+              icon={<SalesIcon className="h-5 w-5" />}
+              tone="teal"
+            />
+            <ProStatCard
+              label={t("sales.gross")}
+              value={formatLkrFixed(gross)}
+              hint={discountClamped > 0 ? `${t("sales.discount")} ${formatLkrFixed(discountClamped)}` : t("sales.before_discount")}
+              icon={<BillsIcon className="h-5 w-5" />}
+              tone="slate"
+            />
+            <ProStatCard
+              label={t("common.total")}
+              value={formatLkrFixed(netTotal)}
+              hint={paymentSummaryLabel}
+              icon={<CostingIcon className="h-5 w-5" />}
+              tone="emerald"
+            />
+          </section>
+        )}
+    </>
+  );
+
   return (
-    <AppShell>
-      <ProMain className={groceryPos ? "max-w-none px-3 py-2.5 sm:px-4 lg:py-3" : ""}>
+    <AppShell groceryPosViewport={groceryPos && inStock.length > 0}>
+      <ProMain className={groceryPos ? "grocery-pos-main max-w-none px-3 py-2.5 sm:px-4 lg:py-3" : ""}>
         {groceryPos ? (
-          <section className="relative z-20 overflow-visible rounded-xl border border-slate-200 bg-white p-2.5 shadow-sm sm:p-3">
+          <section className="grocery-pos-toolbar relative z-20 overflow-visible rounded-xl border border-slate-200 bg-white p-2.5 shadow-sm sm:p-3">
             <div className="flex flex-col gap-2.5 xl:flex-row xl:items-center">
               <div className="flex min-w-0 flex-1 gap-2">
               <div className="relative min-w-0 flex-1">
@@ -2713,7 +2891,7 @@ export function AtomicRetailSalesPageV2() {
             )}
 
             {!testMode && parkedBills.length > 0 && (
-              <div className="mt-3 flex flex-wrap items-center gap-2 rounded-2xl border border-amber-200 bg-amber-50/90 px-3.5 py-2.5">
+              <div className="grocery-pos-held-bills mt-3 flex flex-wrap items-center gap-2 rounded-2xl border border-amber-200 bg-amber-50/90 px-3.5 py-2.5">
                 <span className="text-[11px] font-extrabold uppercase tracking-wider text-amber-900">
                   ⏸ {locale === "si" ? "රඳවාගත් බිල්පත්" : locale === "ta" ? "நிறுத்தி வைத்த பில்கள்" : "Held bills"} ({parkedBills.length}):
                 </span>
@@ -2815,181 +2993,7 @@ export function AtomicRetailSalesPageV2() {
 
         {barcodeScannerOpen && <BarcodeCameraScanner locale={locale} allowContinuous onDetected={handlePosBarcodeDetected} onClose={() => setBarcodeScannerOpen(false)} />}
 
-        <WriteDisabledHint className="mb-5" />
-
-        {testMode && groceryPos && (
-          <section className="mb-5 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 shadow-sm" aria-live="polite">
-            <div className="flex items-start gap-3">
-              <span className="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-amber-200 text-amber-900" aria-hidden="true">✓</span>
-              <div>
-                <h2 className="text-sm font-extrabold tracking-wide text-amber-950">{testCopy.banner}</h2>
-                <p className="mt-1 text-xs leading-5 text-amber-900">{testCopy.description}</p>
-              </div>
-            </div>
-          </section>
-        )}
-        {testMode && groceryPos && showTestBills && (
-          <section className="mb-5 rounded-2xl border border-amber-200 bg-white p-4 shadow-sm" aria-label={testCopy.history}>
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="text-sm font-extrabold text-slate-950">{testCopy.history} <span className="text-amber-700">· {testBills.length}</span></h2>
-                <p className="mt-1 text-xs text-slate-500">{testCopy.sharedInfo}</p>
-              </div>
-              <button type="button" onClick={() => void clearAllTestBills()} disabled={saving || testBills.length === 0} className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-800 transition hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-50">{testCopy.clear}</button>
-            </div>
-            {testBills.length === 0 ? (
-              <p className="mt-4 rounded-xl bg-slate-50 px-4 py-5 text-center text-sm text-slate-500">{testCopy.empty}</p>
-            ) : (
-              <div className="mt-3 divide-y divide-slate-100 rounded-xl border border-slate-200">
-                {testBills.map((bill) => (
-                  <article key={bill.id} className="flex flex-col gap-3 p-3 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="min-w-0">
-                      <p className="font-mono text-xs font-extrabold text-amber-800">{bill.billNo}</p>
-                      <p className="mt-1 text-xs text-slate-500">{new Date(bill.createdAt).toLocaleString(locale === "si" ? "si-LK" : locale === "ta" ? "ta-LK" : "en-LK")}</p>
-                      <p className="mt-1 break-words text-xs text-slate-700">{bill.lines.map((line) => `${line.productName} × ${line.qty}`).join(" · ")}</p>
-                      <p className="mt-1 font-mono text-sm font-extrabold text-slate-950">{formatLkrFixed(bill.total)}</p>
-                    </div>
-                    <div className="flex shrink-0 gap-2">
-                      <button type="button" disabled={saving} onClick={() => editGroceryTestBill(bill)} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50">{testCopy.edit}</button>
-                      <button type="button" disabled={saving} onClick={() => void deleteTestBill(bill)} className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-800 transition hover:bg-rose-100 disabled:cursor-wait disabled:opacity-60">{testCopy.remove}</button>
-                    </div>
-                  </article>
-                ))}
-              </div>
-            )}
-          </section>
-        )}
-
-        {groceryPos && !!user?.id && org.isAuthenticated && localPlan && (
-          <p role="status" className={"mt-2 text-xs font-semibold " + (localAccess ? "text-emerald-700" : "text-amber-800")}>
-            {localAccess
-              ? (locale === "si" ? "නොබැඳි මුදල් ගෙවීම් සඳහා සූදානම්" : locale === "ta" ? "இணைப்பில்லா பண விற்பனைக்குத் தயார்" : "Offline cash checkout ready")
-              : (locale === "si" ? "නොබැඳි ගෙවීම් තවම සූදානම් නැත. අන්තර්ජාලයට සම්බන්ධ වන්න." : locale === "ta" ? "இணைப்பில்லா விற்பனை இன்னும் தயாரில்லை. இணையத்துடன் இணைக்கவும்." : "Offline checkout is not ready yet. Connect to prepare the catalogue.")}
-          </p>
-        )}
-
-        {(!isOnline || offlineQueue.length > 0) && (
-          <div className={`mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border px-4 py-2.5 text-xs font-bold ${
-            !isOnline
-              ? "border-amber-300 bg-amber-50 text-amber-950"
-              : "border-sky-200 bg-sky-50 text-sky-950"
-          }`}>
-            <span>
-              {!isOnline
-                ? locale === "si"
-                  ? `Offline මාදිලිය · අන්තර්ජාලය නැත — විකුණුම් මෙහි සුරැකී පසුව ස්වයංක්‍රීයව සමමුහුර්ත වේ${offlineQueue.length > 0 ? ` (${offlineQueue.length} පොරොත්තුවෙන්)` : ""}.`
-                  : locale === "ta"
-                    ? `Offline நிலை · இணையம் இல்லை — பில்கள் இங்கே சேமிக்கப்பட்டு இணையம் வந்ததும் தானாக ஒத்திசைக்கப்படும்${offlineQueue.length > 0 ? ` (${offlineQueue.length} நிலுவை)` : ""}.`
-                    : `Offline mode · Only eligible walk-in cash sales can be saved locally. Other payments require a connection.`
-                : locale === "si"
-                  ? `Offline සුරැකූ බිල්පත් ${offlineQueue.length}ක් සමමුහුර්ත කිරීමට සූදානම්.`
-                  : locale === "ta"
-                    ? `${offlineQueue.length} offline பில்கள் ஒத்திசைக்கத் தயார்.`
-                    : `${offlineQueue.length} offline bill${offlineQueue.length === 1 ? "" : "s"} ready to sync.`}
-            </span>
-            {isOnline && offlineQueue.some(entry => !entry.saleSynced) && (
-              <button
-                type="button"
-                disabled={syncingOfflineQueue}
-                onClick={() => void syncOfflineQueueNow()}
-                className="rounded-lg bg-sky-700 px-3 py-1 text-xs font-extrabold text-white hover:bg-sky-800 disabled:opacity-50"
-              >
-                {syncingOfflineQueue
-                  ? (locale === "si" ? "සමමුහුර්ත වෙමින්…" : locale === "ta" ? "ஒத்திசைக்கிறது…" : "Syncing…")
-                  : (locale === "si" ? "දැන් සමමුහුර්ත කරන්න" : locale === "ta" ? "இப்போது ஒத்திசை" : "Sync Now")}
-              </button>
-            )}
-          </div>
-        )}
-
-        {offlineQueue.some(entry => entry.saleSynced) && (
-          <aside className="my-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
-            <p className="font-bold">{locale === "si" ? "පාරිභෝගික ගෙවීම් පරීක්ෂා කරන්න" : locale === "ta" ? "வாடிக்கையாளர் கட்டணங்களைச் சரிபார்க்கவும்" : "Review customer payments"}</p>
-            <p className="mt-1">{locale === "si" ? "බිල්පත සමමුහුර්ත විය. වෙනම ගෙවීම සටහන් වී ඇත්දැයි පරීක්ෂා කරන්න." : locale === "ta" ? "பில் ஒத்திசைக்கப்பட்டது. தனிக் கட்டணம் பதிவானதா எனச் சரிபார்க்கவும்." : "The bill synced. Verify the separate customer payment in the ledger and record it if needed."}</p>
-            {offlineQueue.filter(entry => entry.saleSynced).map(entry => (
-              <div key={entry.saleId} className="mt-2 flex flex-wrap items-center gap-3">
-                <span>{entry.billNo ?? entry.offlineBillNo} · {formatLkrFixed(entry.nayaSettlement?.amount ?? 0)}</span>
-                {orgRole === "owner" && <button type="button" className="font-bold underline" onClick={() => {
-                  if (!window.confirm(locale === "si" ? "ගෙවීම පරීක්ෂා කර අවසන් ද?" : locale === "ta" ? "கட்டணத்தைச் சரிபார்த்துவிட்டீர்களா?" : "Have you verified or recorded this payment in the customer ledger? This removes only the local reminder.")) return;
-                  if (!org.id) return;
-                  try { resolveOfflineSettlementReview(org.id, entry.saleId); setOfflineQueue(readOfflineAtomicSales(org.id)); }
-                  catch { setMessage("The local reminder could not be updated."); }
-                }}>{locale === "si" ? "පරීක්ෂා කළ බව සලකුණු කරන්න" : locale === "ta" ? "சரிபார்த்ததாகக் குறிக்கவும்" : "Mark reviewed"}</button>}
-              </div>
-            ))}
-          </aside>
-        )}
-
-        {message && (
-          <div className="mb-5 rounded-xl border border-teal-100 bg-teal-50 px-4 py-3 text-sm font-semibold text-teal-900">
-            {message}
-            {lastBillId && (
-              <Link href={`/bills/${lastBillId}`} className="ml-2 font-bold underline">
-                {t("sales.view_bill")}
-              </Link>
-            )}
-          </div>
-        )}
-
-        {groceryPos && groceryLiveMetrics ? (
-          <section className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-white/90 px-3.5 py-2 text-xs shadow-sm">
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-              <span className="font-semibold text-slate-500">
-                {grocery("todaySales")}:{" "}
-                <strong className="font-mono font-extrabold text-teal-800">
-                  {formatLkrFixed(groceryLiveMetrics.intelligence.todaySales)}
-                </strong>
-              </span>
-              <span className="font-semibold text-slate-500">
-                {grocery("billsGenerated")}:{" "}
-                <strong className="font-mono font-extrabold text-slate-900">
-                  {groceryLiveMetrics.intelligence.todayTransactions}
-                </strong>
-              </span>
-              <span className="hidden font-semibold text-slate-500 sm:inline">
-                {grocery("averageBill")}:{" "}
-                <strong className="font-mono font-extrabold text-emerald-700">
-                  {formatLkrFixed(groceryLiveMetrics.intelligence.averageBasket)}
-                </strong>
-              </span>
-              <span className="hidden font-semibold text-slate-500 md:inline">
-                {grocery("itemsSold")}:{" "}
-                <strong className="font-mono font-extrabold text-slate-900">
-                  {groceryLiveMetrics.itemsSold}
-                </strong>
-              </span>
-            </div>
-            <span className="text-[11px] font-semibold text-slate-400">
-              F2 Search · F3 Weight · F4 Hold · Del / Ctrl+Bksp Remove · F8 Cash · F9 Complete
-            </span>
-          </section>
-        ) : (
-          <section className="mt-4 grid gap-3 sm:grid-cols-3">
-            <ProStatCard
-              label={t("sales.cart_items")}
-              value={String(cartCount)}
-              hint={lines.length ? `${lines.length} ${t("sales.product_lines")}` : t("sales.no_selected")}
-              icon={<SalesIcon className="h-5 w-5" />}
-              tone="teal"
-            />
-            <ProStatCard
-              label={t("sales.gross")}
-              value={formatLkrFixed(gross)}
-              hint={discountClamped > 0 ? `${t("sales.discount")} ${formatLkrFixed(discountClamped)}` : t("sales.before_discount")}
-              icon={<BillsIcon className="h-5 w-5" />}
-              tone="slate"
-            />
-            <ProStatCard
-              label={t("common.total")}
-              value={formatLkrFixed(netTotal)}
-              hint={paymentSummaryLabel}
-              icon={<CostingIcon className="h-5 w-5" />}
-              tone="emerald"
-            />
-          </section>
-        )}
-
-
+        {(!groceryPos || inStock.length === 0) && workspaceNotices}
 
         {inStock.length === 0 ? (
           <section className="mt-6">
@@ -3015,8 +3019,14 @@ export function AtomicRetailSalesPageV2() {
             )}
           </section>
         ) : (
-          <section className={`mt-3 grid items-start gap-4 ${groceryPos ? "lg:grid-cols-[minmax(0,1fr)_408px] xl:grid-cols-[minmax(0,1fr)_432px]" : "xl:grid-cols-[1.45fr_0.85fr]"}`}>
-            <div className="min-w-0 space-y-3">
+          <section className={`mt-3 grid items-start gap-4 ${groceryPos ? "grocery-pos-workspace lg:grid-cols-[minmax(0,1fr)_408px] xl:grid-cols-[minmax(0,1fr)_432px]" : "xl:grid-cols-[1.45fr_0.85fr]"}`}>
+            <div
+              className={`min-w-0 space-y-3 ${groceryPos ? "grocery-pos-workspace-scroll" : ""}`}
+              role={groceryPos ? "region" : undefined}
+              aria-label={groceryPos ? (locale === "si" ? "භාණ්ඩ සහ බිල්පත්" : locale === "ta" ? "பொருட்கள் மற்றும் பில்கள்" : "Products and current bill") : undefined}
+              tabIndex={groceryPos ? 0 : undefined}
+            >
+              {groceryPos && workspaceNotices}
               {groceryPos ? (
                 <div className="flex min-w-0 items-center gap-2">
                   {categoryScrollState.canScrollLeft && (
@@ -3419,7 +3429,7 @@ export function AtomicRetailSalesPageV2() {
 
             <aside
               id={groceryPos ? "grocery-checkout" : undefined}
-              className="min-w-0 scroll-mt-24 space-y-3 lg:sticky lg:top-3"
+              className={`min-w-0 scroll-mt-24 space-y-3 lg:sticky lg:top-3 ${groceryPos ? "grocery-pos-checkout" : ""}`}
             >
               {!groceryPos && cartPanelNode}
               {paymentPanelNode}
@@ -3464,7 +3474,7 @@ export function AtomicRetailSalesPageV2() {
       </ProMain>
 
       {lines.length > 0 && (
-        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 p-3 shadow-sm backdrop-blur-xl safe-area-pb xl:hidden">
+        <div className={`fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 p-3 shadow-sm backdrop-blur-xl safe-area-pb xl:hidden ${groceryPos ? "grocery-pos-mobile-action" : ""}`}>
           <div className="mx-auto flex max-w-2xl items-center justify-between gap-3">
             {groceryPos ? (
               <button
@@ -3497,7 +3507,7 @@ export function AtomicRetailSalesPageV2() {
         </div>
       )}
       {mobileCartOpen && groceryPos && lines.length > 0 && (
-        <div className="fixed inset-0 z-[60] flex items-end justify-center xl:hidden">
+        <div className="grocery-pos-mobile-action fixed inset-0 z-[60] flex items-end justify-center xl:hidden">
           <button
             type="button"
             aria-label={locale === "si" ? "වසා දමන්න" : locale === "ta" ? "மூடு" : "Close cart"}

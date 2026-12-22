@@ -100,6 +100,7 @@ export function PosPaymentPanel(props: PosPaymentPanelProps) {
   const {
     locale,
     t,
+    groceryPos,
     testMode,
     canWrite,
     disabledHint,
@@ -332,31 +333,40 @@ export function PosPaymentPanel(props: PosPaymentPanelProps) {
   const canSubmit = hasLines && canWrite && !saving && !identityBlocked && netCents > 0 && !validationError;
 
   return (
-    <div className="flex flex-col rounded-2xl border border-slate-200 bg-white shadow-sm">
+    <div className={`flex flex-col rounded-2xl border border-slate-200 bg-white shadow-sm ${groceryPos ? "grocery-pos-payment-panel" : ""}`}>
       {/* Header: Checkout & Grand Total */}
-      <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-3.5 py-2.5">
+      <div className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-100 px-3.5 py-2.5">
         <div>
           <p className="text-[10px] font-bold uppercase tracking-wider text-teal-700">
             {si ? "ගෙවීම සහ අවසන් කිරීම" : ta ? "கட்டணம் & முடித்தல்" : "Payment & Checkout"}
           </p>
-          <p className="text-xs font-medium text-slate-500">
-            {selectedCustomer
-              ? selectedCustomer.name
-              : walkInName.trim() || t("sales.walk_in_label")}
-          </p>
+          {!groceryPos && (
+            <p className="text-xs font-medium text-slate-500">
+              {selectedCustomer
+                ? selectedCustomer.name
+                : walkInName.trim() || t("sales.walk_in_label")}
+            </p>
+          )}
         </div>
-        <div className="text-right">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-            {t("common.total")}
-          </p>
-          <p className="font-mono text-2xl font-extrabold tracking-tight tabular-nums text-slate-950">
-            {formatLkrFixed(netTotal)}
-          </p>
-        </div>
+        {!groceryPos && (
+          <div className="text-right">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+              {t("common.total")}
+            </p>
+            <p className="font-mono text-2xl font-extrabold tracking-tight tabular-nums text-slate-950">
+              {formatLkrFixed(netTotal)}
+            </p>
+          </div>
+        )}
       </div>
 
       {!testMode ? (
-        <div className="space-y-2.5 px-3.5 py-2.5">
+        <div
+          className={`space-y-2.5 px-3.5 py-2.5 ${groceryPos ? "grocery-pos-payment-scroll" : ""}`}
+          role={groceryPos ? "region" : undefined}
+          aria-label={groceryPos ? (si ? "ගෙවීම් විස්තර" : ta ? "கட்டண விவரங்கள்" : "Payment details") : undefined}
+          tabIndex={groceryPos ? 0 : undefined}
+        >
           {/* 1. Payment Method Selector (6 consistent buttons in 3x2 grid) */}
           <div>
             <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">
@@ -918,10 +928,12 @@ export function PosPaymentPanel(props: PosPaymentPanelProps) {
               </div>
             )}
 
-            <div className="flex items-center justify-between border-t border-slate-200 pt-1.5 text-sm font-extrabold text-slate-950">
-              <span>{si ? "මුළු එකතුව" : ta ? "மொத்த தொகை" : "Grand Total"}</span>
-              <span className="font-mono text-base">{formatLkrFixed(netTotal)}</span>
-            </div>
+            {!groceryPos && (
+              <div className="flex items-center justify-between border-t border-slate-200 pt-1.5 text-sm font-extrabold text-slate-950">
+                <span>{si ? "මුළු එකතුව" : ta ? "மொத்த தொகை" : "Grand Total"}</span>
+                <span className="font-mono text-base">{formatLkrFixed(netTotal)}</span>
+              </div>
+            )}
 
             {hasLines && paidNowCents > 0 && creditCents > 0 && (
               <div className="flex items-center justify-between text-[11px] font-semibold text-slate-600">
@@ -946,7 +958,7 @@ export function PosPaymentPanel(props: PosPaymentPanelProps) {
           </div>
 
           {/* Inline Validation Banner */}
-          {validationError && (
+          {!groceryPos && validationError && (
             <p
               role="alert"
               className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-800"
@@ -956,7 +968,7 @@ export function PosPaymentPanel(props: PosPaymentPanelProps) {
           )}
         </div>
       ) : (
-        <div className="p-4">
+        <div className={`p-4 ${groceryPos ? "grocery-pos-payment-scroll" : ""}`}>
           <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-xs font-semibold text-amber-950">
             {testCopy.noPayment}
           </div>
@@ -964,7 +976,26 @@ export function PosPaymentPanel(props: PosPaymentPanelProps) {
       )}
 
       {/* Primary Action Footer */}
-      <div className="border-t border-slate-100 px-3.5 py-2.5">
+      <div className="grocery-pos-payment-footer shrink-0 rounded-b-2xl border-t border-slate-200 bg-white px-3.5 py-2.5">
+        {groceryPos && (
+          <div className="mb-2 space-y-1.5">
+            {validationError && (
+              <p role="alert" className="rounded-lg bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-800">
+                {validationError}
+              </p>
+            )}
+            <div className="flex flex-wrap items-baseline justify-between gap-x-2 text-sm font-extrabold text-slate-950">
+              <span>{si ? "මුළු එකතුව" : ta ? "மொத்த தொகை" : "Grand Total"}</span>
+              <span className="font-mono text-xl tracking-tight tabular-nums">{formatLkrFixed(netTotal)}</span>
+            </div>
+            {hasLines && hasCashComponent && cashReceived !== "" && cashValidation.valid && cashValidation.changeDue > 0 && (
+              <div className="flex items-center justify-between gap-2 text-xs font-bold text-emerald-700">
+                <span>{t("sales.change_due")}</span>
+                <span className="font-mono tabular-nums">{formatLkrFixed(cashValidation.changeDue)}</span>
+              </div>
+            )}
+          </div>
+        )}
         <div className="flex items-center gap-2">
           <button
             type="button"
@@ -989,7 +1020,7 @@ export function PosPaymentPanel(props: PosPaymentPanelProps) {
             disabled={!canSubmit}
             title={!canWrite ? (disabledHint ?? undefined) : validationError ?? "F9"}
             onClick={onCompleteSale}
-            className={`h-11 flex-1 rounded-xl px-4 text-sm font-extrabold text-white transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 ${
+            className={`min-h-11 min-w-0 flex-1 rounded-xl px-3 py-2 text-sm font-extrabold leading-tight text-white transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 ${
               testMode ? "bg-amber-700 hover:bg-amber-800" : "bg-teal-700 hover:bg-teal-800"
             }`}
           >

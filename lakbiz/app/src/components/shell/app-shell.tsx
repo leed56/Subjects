@@ -15,9 +15,9 @@ import { MobileNav } from "@/components/shell/mobile-nav";
  * dimensional so white operational cards read as surfaces rather than a
  * continuous white sheet; page-level components still own the hierarchy.
  */
-export function AppShell({ children }: { children: ReactNode }) {
+export function AppShell({ children, groceryPosViewport = false }: { children: ReactNode; groceryPosViewport?: boolean }) {
   return (
-    <div data-hvac={useSubscription().org.sector==="ac_hvac"?"":undefined} className="flex min-h-dvh items-start bg-[radial-gradient(circle_at_18%_0%,rgba(20,184,166,0.055),transparent_28rem),radial-gradient(circle_at_95%_12%,rgba(56,189,248,0.035),transparent_26rem),linear-gradient(180deg,#f5f8fc_0%,#edf3f8_100%)] text-slate-950">
+    <div data-hvac={useSubscription().org.sector==="ac_hvac"?"":undefined} className={`flex min-h-dvh items-start bg-[radial-gradient(circle_at_18%_0%,rgba(20,184,166,0.055),transparent_28rem),radial-gradient(circle_at_95%_12%,rgba(56,189,248,0.035),transparent_26rem),linear-gradient(180deg,#f5f8fc_0%,#edf3f8_100%)] text-slate-950 ${groceryPosViewport ? "grocery-pos-viewport" : ""}`}>
       {/* A prior version hid this with a CSS transform (-translate-y-full,
           revealed via focus:translate-y-0). That box was still laid out
           at top-3 before the transform, and a translateY(-100%) only
@@ -42,13 +42,24 @@ export function AppShell({ children }: { children: ReactNode }) {
         Skip to content / අන්තර්ගතයට යන්න / உள்ளடக்கத்திற்குச் செல்ல
       </a>
       <Sidebar />
-      <div className="flex min-h-dvh min-w-0 flex-1 flex-col">
+      <div className={`flex min-h-dvh min-w-0 flex-1 flex-col ${groceryPosViewport ? "grocery-pos-viewport-body" : ""}`}>
         <MobileNav />
-        <TrialBanner />
-        <OfflineBanner />
-        <CloudSyncBanner />
-        <SectorWorkspaceAutoBanner />
-        <div id="main-content" tabIndex={-1} className="min-w-0 flex-1 pb-20 lg:pb-0">{children}</div>
+        {groceryPosViewport ? (
+          <div className="grocery-pos-shell-banners">
+            <TrialBanner />
+            <OfflineBanner />
+            <CloudSyncBanner />
+            <SectorWorkspaceAutoBanner />
+          </div>
+        ) : (
+          <>
+            <TrialBanner />
+            <OfflineBanner />
+            <CloudSyncBanner />
+            <SectorWorkspaceAutoBanner />
+          </>
+        )}
+        <div id="main-content" tabIndex={-1} className={`min-w-0 flex-1 pb-20 lg:pb-0 ${groceryPosViewport ? "grocery-pos-viewport-content" : ""}`}>{children}</div>
       </div>
     </div>
   );

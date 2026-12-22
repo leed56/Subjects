@@ -10,3 +10,94 @@
 section[class~="xl:grid-cols-[1.45fr_0.85fr]"] > * {
   min-width: 0;
 }
+
+
+/* Grocery counter only: the shell supplies the available viewport height,
+ * the product/cart workspace and payment fields scroll independently, and
+ * the payment total/actions stay in normal flex layout (never an overlay).
+ * Short desktop windows and phones retain normal document scrolling. */
+@media screen and (min-width: 1024px) and (min-height: 600px) {
+  .grocery-pos-viewport {
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .grocery-pos-viewport-body {
+    height: 100%;
+    min-height: 0;
+  }
+
+  .grocery-pos-shell-banners {
+    flex: 0 0 auto;
+    max-height: 22dvh;
+    overflow-y: auto;
+  }
+
+  .grocery-pos-viewport-content {
+    display: flex;
+    min-height: 0;
+    flex-direction: column;
+  }
+
+  .grocery-pos-viewport .grocery-pos-main {
+    display: flex;
+    min-height: 0;
+    flex: 1 1 0%;
+    flex-direction: column;
+    padding: 0.75rem;
+  }
+
+  .grocery-pos-viewport .grocery-pos-toolbar {
+    flex: 0 0 auto;
+  }
+
+  .grocery-pos-viewport .grocery-pos-held-bills {
+    flex-wrap: nowrap;
+    max-height: 4rem;
+    overflow-x: auto;
+  }
+
+  .grocery-pos-viewport .grocery-pos-held-bills > * {
+    flex-shrink: 0;
+  }
+
+  .grocery-pos-viewport .grocery-pos-workspace {
+    flex: 1 1 0%;
+    min-height: 0;
+    align-items: stretch;
+  }
+
+  .grocery-pos-viewport .grocery-pos-workspace-scroll,
+  .grocery-pos-viewport .grocery-pos-payment-scroll {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    scrollbar-width: thin;
+    scrollbar-gutter: stable;
+  }
+
+  .grocery-pos-viewport .grocery-pos-checkout {
+    position: static;
+    display: flex;
+    min-height: 0;
+    flex-direction: column;
+  }
+
+  .grocery-pos-viewport .grocery-pos-payment-panel {
+    flex: 1 1 0%;
+    min-height: 0;
+  }
+
+  .grocery-pos-viewport .grocery-pos-payment-scroll {
+    flex: 1 1 0%;
+  }
+
+  .grocery-pos-viewport .grocery-pos-payment-footer {
+    flex: 0 0 auto;
+  }
+
+  .grocery-pos-viewport .grocery-pos-mobile-action {
+    display: none;
+  }
+}
