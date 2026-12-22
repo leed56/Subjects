@@ -57,9 +57,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (sessionUser) {
         clearDemoSessionArtifacts();
         setUser((prev) => (prev?.id === sessionUser?.id ? prev : sessionUser));
+        // Offline-first startup: unblock the UI immediately with the local session
+        // user instead of hanging on "Loading your workspace..." while offline or
+        // waiting on a slow network roundtrip. Server verification still runs below
+        // whenever the browser is online.
+        setLoading(false);
       }
     } catch {
       /* ignore local session read failure */
+    }
+    if (sessionUser && typeof navigator !== "undefined" && navigator.onLine === false) {
+      return;
     }
     try {
       const {

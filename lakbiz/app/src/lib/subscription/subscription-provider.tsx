@@ -247,28 +247,47 @@ export function SubscriptionProvider({
       return true;
     };
 
-    void loadFromCloud()
-      .then(async (loaded) => {
+    // Offline-first startup: immediately hydrate from the verified IndexedDB
+    // workspace licence (takes ~2ms) so opening the app offline or restarting
+    // the PC NEVER hangs on "Loading your workspace...". When online, cloud
+    // verification still runs immediately in the background to refresh or revoke.
+    void (async () => {
+      const restored = await restoreFromOfflineLicense();
+      if (cancelled) return;
+      if (restored) {
+        setReady(true);
+      }
+
+      if (typeof navigator !== "undefined" && navigator.onLine === false) {
+        if (!restored) {
+          setOrg((prev) =>
+            prev.isAuthenticated && prev.id
+              ? prev
+              : { id: null, name: "Workspace unavailable", sector: "grocery", isAuthenticated: true, role: "cashier" },
+          );
+          setSubscription((prev) =>
+            !prev.isDemo && prev.status !== "read_only" ? prev : unavailableSubscription,
+          );
+          setReady(true);
+        }
+        return;
+      }
+
+      try {
+        const loaded = await loadFromCloud();
         if (cancelled) return;
-        if (!loaded) {
-          const restored = await restoreFromOfflineLicense();
-          if (cancelled) return;
-          if (!restored) {
-            setOrg((prev) =>
-              prev.isAuthenticated && prev.id
-                ? prev
-                : { id: null, name: "Workspace unavailable", sector: "grocery", isAuthenticated: true, role: "cashier" },
-            );
-            setSubscription((prev) =>
-              !prev.isDemo && prev.status !== "read_only" ? prev : unavailableSubscription,
-            );
-          }
+        if (!loaded && !restored) {
+          setOrg((prev) =>
+            prev.isAuthenticated && prev.id
+              ? prev
+              : { id: null, name: "Workspace unavailable", sector: "grocery", isAuthenticated: true, role: "cashier" },
+          );
+          setSubscription((prev) =>
+            !prev.isDemo && prev.status !== "read_only" ? prev : unavailableSubscription,
+          );
         }
         setReady(true);
-      })
-      .catch(async () => {
-        if (cancelled) return;
-        const restored = await restoreFromOfflineLicense();
+      } catch {
         if (cancelled) return;
         if (!restored) {
           setOrg((prev) =>
@@ -281,7 +300,8 @@ export function SubscriptionProvider({
           );
         }
         setReady(true);
-      });
+      }
+    })();
 
     return () => {
       cancelled = true;
