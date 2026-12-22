@@ -97,6 +97,10 @@ export default function JobsPage() {
   const { toast } = useToast();
 
   const [formOpen, setFormOpen] = useState(false);
+  const jobFormRef = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (formOpen) jobFormRef.current?.parentElement?.scrollTo({ top: 0 });
+  }, [formOpen]);
   const [editing, setEditing] = useState<ACJob | null>(null);
   const [filter, setFilter] = useState<ACJobStatus | "all">("all");
   const [typeFilter, setTypeFilter] = useState<ACJobType | "all">("all");
@@ -633,6 +637,35 @@ export default function JobsPage() {
         title={editing ? `${t("jobs.edit_job")} ${editing.jobNo}` : t("jobs.new_job")}
         size="lg"
         unsavedChanges={formDirty}
+        toolbar={
+          <nav aria-label={w("Jump to section", "කොටසට යන්න", "பகுதிக்குச் செல்")} className="hv-job-section-nav">
+            {[
+              ["schedule", t("jobs.section_schedule")],
+              ["customer", t("jobs.section_customer_site")],
+              ["equipment", t("jobs.section_equipment")],
+              ...(canSeeFinancials ? [["commercial", t("jobs.section_commercial")]] : []),
+              ["work", t("jobs.section_work_details")],
+            ].map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                aria-controls={"job-section-" + id}
+                className="hv-job-section-link"
+                onClick={() => {
+                  const section = document.getElementById("job-section-" + id);
+                  const scrollBody = jobFormRef.current?.parentElement;
+                  if (!section || !scrollBody) return;
+                  scrollBody.scrollTo({
+                    top: scrollBody.scrollTop + section.getBoundingClientRect().top - scrollBody.getBoundingClientRect().top - 10,
+                    behavior: "auto",
+                  });
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </nav>
+        }
         footer={
           <DrawerFooter
             onCancel={() => setFormOpen(false)}
@@ -644,10 +677,7 @@ export default function JobsPage() {
           />
         }
       >
-        <form id="job-form" onSubmit={handleJobSubmit} className="space-y-4 hv-job-form">
-          <nav aria-label={w("Jump to section","කොටසට යන්න","பகுதிக்குச் செல்")} className="sticky top-0 z-10 -mx-2 flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-white p-2 shadow-sm">
-            {[["schedule",t("jobs.section_schedule")],["customer",t("jobs.section_customer_site")],["equipment",t("jobs.section_equipment")],...(canSeeFinancials?[["commercial",t("jobs.section_commercial")]]:[]),["work",t("jobs.section_work_details")]].map(([id,label])=><button key={id} type="button" className="rounded-lg px-2 py-2 text-xs font-semibold text-teal-800 hover:bg-teal-50" onClick={()=>document.getElementById("job-section-"+id)?.scrollIntoView({block:"start",behavior:"smooth"})}>{label}</button>)}
-          </nav>
+        <form ref={jobFormRef} id="job-form" onSubmit={handleJobSubmit} className="space-y-4 hv-job-form">
           <FormSection id="job-section-schedule" title={t("jobs.section_schedule")}>
             <div className="grid grid-cols-2 gap-3">
               <FormField label={t("common.status")}>

@@ -97,6 +97,7 @@ fixture.acJobs = fixture.customers.map((c, i) => ({
   jobType: ["installation", "repair", "service", "installation"][i],
   customerId: c.id,
   customerName: c.name,
+  phone: c.phone,
   address: ["Colombo 03", "Mount Lavinia", "Dehiwala", "Nugegoda"][i],
   date: today,
   scheduledDate: i === 2 ? "2026-01-05" : i === 3 ? offsetDay(2) : offsetDay(-1),
@@ -207,6 +208,31 @@ try {
       });
       count++;
     }
+    async function checkMenu(trigger, direction) {
+      await trigger.click();
+      const menu = page.getByRole("menu");
+      await menu.waitFor({ state: "visible" });
+      const bounds = await menu.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const viewport = window.visualViewport;
+        return {
+          top: r.top, bottom: r.bottom, left: r.left, right: r.right,
+          viewportTop: viewport?.offsetTop ?? 0,
+          viewportLeft: viewport?.offsetLeft ?? 0,
+          viewportHeight: viewport?.height ?? innerHeight,
+          viewportWidth: viewport?.width ?? innerWidth,
+          scrollHeight: el.scrollHeight, clientHeight: el.clientHeight,
+          onTop: el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + 12)),
+        };
+      });
+      assert.ok(bounds.top >= bounds.viewportTop + 7 && bounds.bottom <= bounds.viewportTop + bounds.viewportHeight - 7, JSON.stringify(bounds));
+      assert.ok(bounds.left >= bounds.viewportLeft + 7 && bounds.right <= bounds.viewportLeft + bounds.viewportWidth - 7, JSON.stringify(bounds));
+      assert.ok(bounds.onTop, "Menu should be above other page content");
+      const triggerBounds = await trigger.boundingBox();
+      if (direction === "above") assert.ok(bounds.bottom <= triggerBounds.y - 6, "Menu should open upward near the bottom");
+      if (direction === "below") assert.ok(bounds.top >= triggerBounds.y + triggerBounds.height + 6, "Menu should open downward when space is available");
+      return { menu, bounds };
+    }
     if (role !== "owner") {
       await open("dashboard");
       assert.equal(await page.locator('a[href*="/bills?due"]').count(), 0);
@@ -279,6 +305,65 @@ try {
             await billed.getByText("Partially paid", { exact: true }).waitFor();
             assert.match(await billed.locator(".hv-card-amounts").innerText(), /4,000/);
             assert.equal(await billed.locator('a[href$="#payment"]').count(), 1);
+            await page.setViewportSize({ width: 1364, height: 640 });
+            const lastCard = page.locator(".hv-job-card").last();
+            const lastMenu = lastCard.getByRole("button", { name: "More", exact: true });
+            await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+            const desktop = await checkMenu(lastMenu, "above");
+            assert.ok(desktop.bounds.scrollHeight <= desktop.bounds.clientHeight + 1, "Every desktop option should fit");
+            await shot("menu-bottom", 1364, 640);
+            await page.keyboard.press("Escape");
+            await desktop.menu.waitFor({ state: "hidden" });
+            assert.equal(await lastMenu.getAttribute("aria-expanded"), "false");
+
+            await page.setViewportSize({ width: 390, height: 560 });
+            await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+            const mobile = await checkMenu(lastMenu, "above");
+            await shot("menu-bottom", 390, 560);
+            await page.keyboard.press("Escape");
+            await mobile.menu.waitFor({ state: "hidden" });
+
+            await page.setViewportSize({ width: 1364, height: 240 });
+            await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+            const compact = await checkMenu(lastMenu, "above");
+            assert.ok(compact.bounds.scrollHeight > compact.bounds.clientHeight, "A short viewport should have a scrollable menu");
+            await compact.menu.getByRole("menuitem", { name: "Edit", exact: true }).click();
+            await page.locator("#job-form").waitFor();
+            for (const [width, height] of [[1364, 640], [390, 640]]) {
+              await page.setViewportSize({ width, height });
+              const nav = page.getByRole("navigation", { name: "Jump to section" });
+              for (const label of ["Schedule & status", "Customer & site", "Equipment", "Commercial", "Work details"]) {
+                const link = nav.getByRole("button", { name: label, exact: true });
+                const id = await link.getAttribute("aria-controls");
+                await link.click();
+                const geometry = await page.locator("#" + id).evaluate((section) => {
+                  const form = section.closest("form");
+                  const body = form.parentElement;
+                  const heading = section.querySelector("h3").getBoundingClientRect();
+                  const toolbar = document.querySelector(".hv-job-section-nav").getBoundingClientRect();
+                  const viewport = body.getBoundingClientRect();
+                  return { headingTop: heading.top, headingBottom: heading.bottom, toolbarBottom: toolbar.bottom, bodyTop: viewport.top, bodyBottom: viewport.bottom, scrollTop: body.scrollTop };
+                });
+                assert.ok(geometry.headingTop >= geometry.bodyTop - 1 && geometry.headingBottom <= geometry.bodyBottom + 1, label + " " + JSON.stringify(geometry));
+                assert.ok(geometry.toolbarBottom <= geometry.bodyTop, "Section navigation must never overlap the form");
+              }
+              await shot("job-form-work", width, height);
+            }
+            await page.setViewportSize({ width: 1364, height: 686 });
+            await page.getByRole("button", { name: "Cancel", exact: true }).click();
+
+            await lastCard.getByRole("button", { name: "Open", exact: true }).click();
+            const drawer = page.locator('[role="dialog"]:visible');
+            const drawerMenu = drawer.getByRole("button", { name: "More", exact: true });
+            const inside = await checkMenu(drawerMenu);
+            await shot("menu-drawer");
+            await page.keyboard.press("Escape");
+            await inside.menu.waitFor({ state: "hidden" });
+            assert.equal(await drawer.count(), 1, "Escape should close only the open menu");
+            await page.keyboard.press("Escape");
+            await drawer.waitFor({ state: "hidden" });
+
+            await page.evaluate(() => window.scrollTo(0, 0));
           }
           await shot(name, 390, 844);
           await shot(name);
@@ -302,6 +387,13 @@ try {
         await page.locator("#hv-stock-metrics").waitFor({ state: "hidden" });
       }
       if (path === "customers" && locale === "en") {
+        await page.setViewportSize({ width: 1364, height: 640 });
+        const tableMenu = page.locator('main tbody button[aria-haspopup="menu"]').last();
+        await tableMenu.scrollIntoViewIfNeeded();
+        const table = await checkMenu(tableMenu);
+        await shot("menu-table", 1364, 640);
+        await page.keyboard.press("Escape");
+        await table.menu.waitFor({ state: "hidden" });
         await page
           .getByRole("button", { name: /Maya Fernando/ })
           .first()

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { ChevronDownIcon, MoreIcon, SearchIcon, FilterIcon } from "@/components/ui/icons";
 
@@ -389,83 +389,95 @@ export type ActionMenuItem = {
   disabled?: boolean;
 };
 
-const ACTION_MENU_WIDTH = 192; // px, matches the menu's w-48
+const ACTION_MENU_WIDTH = 192;
+const ACTION_MENU_GAP = 8;
+const ACTION_MENU_MARGIN = 8;
 
-/**
- * Reported: opening the "..." menu on Customers (and, by the same shared
- * component, Bills/Stock/Jobs/Banking/Teams/Assets/Dashboard) did nothing
- * visible -- the click *was* registering (aria-expanded flipped) but the
- * menu itself never appeared. Root cause: this component used to render
- * its dropdown as `position: absolute` inside the row it belongs to, and
- * every one of those rows sits inside a table wrapper with
- * `overflow-x-auto` (DataTable's own scroll container, sometimes a second
- * one on the row itself). Setting overflow-x to a non-visible value forces
- * the browser to also compute overflow-y as auto, per the CSS Overflow
- * spec -- so that ancestor became a real (if invisible, scrollbar-less at
- * a glance) scroll clipping box, and the dropdown's painted content past
- * the row's own height got clipped by it instead of floating over the
- * table like it was designed to.
- *
- * Fixed by rendering the dropdown through a portal straight onto
- * document.body, positioned with `fixed` coordinates read off the trigger
- * button's own getBoundingClientRect() -- it now floats above every
- * ancestor's overflow/clipping and stacking context entirely, the same
- * pattern any table-safe popover needs.
- *
- * That first pass still shipped this menu at z-50, which is exactly the
- * bug again one layer up: ActionMenu is also opened *from inside* the
- * Job Detail Drawer (Drawer/Dialog render at z-[80], overlay.tsx), so the
- * portal painted the dropdown correctly but stacked underneath the
- * drawer's own panel -- same symptom the reporter saw ("nothing appears")
- * for a different reason. z-[110] clears every overlay in the app today
- * (Drawer/Dialog 80, sync-conflict 70, MessageComposer/mobile nav 60,
- * global-search/toast 100), so this menu now always wins regardless of
- * what it was opened from.
+/** Portals keep row menus above scrollable tables and drawers.
+ * Position against the visible viewport, opening upward when space below
+ * the trigger is insufficient. Long menus scroll within the available space.
  */
 export function ActionMenu({ items, label = "Actions" }: { items: ActionMenuItem[]; label?: string }) {
   const [open, setOpen] = useState(false);
-  const [coords, setCoords] = useState<{ top: number; left: number } | null>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open) return;
+    const button = buttonRef.current;
+    const menu = menuRef.current;
+    if (!button || !menu) return;
 
+    const viewport = window.visualViewport;
     const updatePosition = () => {
-      const rect = buttonRef.current?.getBoundingClientRect();
-      if (!rect) return;
-      setCoords({
-        top: rect.bottom + 8,
-        left: Math.min(
-          Math.max(8, rect.right - ACTION_MENU_WIDTH),
-          window.innerWidth - ACTION_MENU_WIDTH - 8,
-        ),
-      });
+      const rect = button.getBoundingClientRect();
+      const viewportTop = viewport?.offsetTop ?? 0;
+      const viewportLeft = viewport?.offsetLeft ?? 0;
+      const viewportHeight = viewport?.height ?? document.documentElement.clientHeight;
+      const viewportWidth = viewport?.width ?? document.documentElement.clientWidth;
+      const viewportBottom = viewportTop + viewportHeight;
+      const viewportRight = viewportLeft + viewportWidth;
+
+      if (rect.bottom <= viewportTop || rect.top >= viewportBottom ||
+          rect.right <= viewportLeft || rect.left >= viewportRight) {
+        setOpen(false);
+        return;
+      }
+
+      const topLimit = viewportTop + ACTION_MENU_MARGIN;
+      const bottomLimit = viewportBottom - ACTION_MENU_MARGIN;
+      const leftLimit = viewportLeft + ACTION_MENU_MARGIN;
+      const rightLimit = viewportRight - ACTION_MENU_MARGIN;
+      const width = Math.min(ACTION_MENU_WIDTH, Math.max(0, rightLimit - leftLimit));
+
+      // Measure at the actual width, including wrapped labels and the
+      // full scrollable content if a previous placement was height-limited.
+      menu.style.width = width + "px";
+      const naturalHeight = menu.scrollHeight + menu.offsetHeight - menu.clientHeight;
+      const below = Math.max(0, bottomLimit - rect.bottom - ACTION_MENU_GAP);
+      const above = Math.max(0, rect.top - ACTION_MENU_GAP - topLimit);
+      const opensAbove = naturalHeight > below && above > below;
+      const space = opensAbove ? above : below;
+      const availableHeight = space >= 44 ? space : Math.max(0, bottomLimit - topLimit);
+      const height = Math.min(naturalHeight, availableHeight);
+      const preferredTop = opensAbove ? rect.top - ACTION_MENU_GAP - height : rect.bottom + ACTION_MENU_GAP;
+
+      menu.style.maxHeight = height + "px";
+      menu.style.top = Math.max(topLimit, Math.min(preferredTop, bottomLimit - height)) + "px";
+      menu.style.left = Math.max(leftLimit, Math.min(rect.right - width, rightLimit - width)) + "px";
+      menu.style.visibility = "visible";
     };
     updatePosition();
 
-    const onClick = (e: MouseEvent) => {
+    const onPointerDown = (e: PointerEvent) => {
       const target = e.target as Node;
-      if (buttonRef.current?.contains(target) || menuRef.current?.contains(target)) return;
+      if (button.contains(target) || menu.contains(target)) return;
       setOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        setOpen(false);
+        button.focus({ preventScroll: true });
+      }
     };
-    document.addEventListener("mousedown", onClick);
+    document.addEventListener("pointerdown", onPointerDown);
     document.addEventListener("keydown", onKey);
-    // capture:true -- a table's own overflow-x-auto wrapper is a common
-    // ancestor scroll container, and only capture-phase scroll listeners
-    // fire for scrolling inside it (it doesn't bubble like window scroll).
+    // Capture scroll events from table and drawer scroll containers as well.
     window.addEventListener("scroll", updatePosition, true);
     window.addEventListener("resize", updatePosition);
+    viewport?.addEventListener("resize", updatePosition);
+    viewport?.addEventListener("scroll", updatePosition);
     return () => {
-      document.removeEventListener("mousedown", onClick);
+      document.removeEventListener("pointerdown", onPointerDown);
       document.removeEventListener("keydown", onKey);
       window.removeEventListener("scroll", updatePosition, true);
       window.removeEventListener("resize", updatePosition);
+      viewport?.removeEventListener("resize", updatePosition);
+      viewport?.removeEventListener("scroll", updatePosition);
     };
-  }, [open]);
+  }, [open, items]);
 
   return (
     <>
@@ -480,13 +492,13 @@ export function ActionMenu({ items, label = "Actions" }: { items: ActionMenuItem
       >
         <MoreIcon className="h-4.5 w-4.5" />
       </button>
-      {open && coords && typeof document !== "undefined"
+      {open && typeof document !== "undefined"
         ? createPortal(
             <div
               ref={menuRef}
               role="menu"
-              style={{ top: coords.top, left: coords.left, width: ACTION_MENU_WIDTH }}
-              className="fixed z-[110] overflow-hidden rounded-xl border border-slate-200 bg-white py-1.5 shadow-[0_18px_50px_rgba(15,23,42,0.14)]"
+              style={{ top: 0, left: 0, width: ACTION_MENU_WIDTH, visibility: "hidden" }}
+              className="fixed z-[110] overflow-x-hidden overflow-y-auto overscroll-contain rounded-xl border border-slate-200 bg-white py-1.5 shadow-[0_18px_50px_rgba(15,23,42,0.14)]"
             >
               {items.map((item) => (
                 <button
@@ -498,7 +510,7 @@ export function ActionMenu({ items, label = "Actions" }: { items: ActionMenuItem
                     setOpen(false);
                     item.onSelect();
                   }}
-                  className={`block min-h-11 w-full px-3.5 py-2.5 text-left text-sm transition disabled:opacity-40 ${
+                  className={`block min-h-11 w-full break-words px-3.5 py-2.5 text-left text-sm transition disabled:opacity-40 ${
                     item.tone === "danger"
                       ? "text-rose-600 hover:bg-rose-50"
                       : "text-slate-700 hover:bg-slate-50 hover:text-slate-950"

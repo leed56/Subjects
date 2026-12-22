@@ -572,11 +572,37 @@
   outline-offset: 2px;
 }
 
+.hv-job-section-nav {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.hv-job-section-link {
+  flex: 0 0 auto;
+  padding: 7px 9px;
+  border-radius: 7px;
+  color: #006960;
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.4;
+}
+.hv-job-section-link:hover,
+.hv-job-section-link:focus-visible {
+  background: #edf8f6;
+}
 .hv-job-form section[id] {
-  scroll-margin-top: 116px;
+  scroll-margin-top: 10px;
 }
 .hv-job-form section {
   padding-top: 14px;
+}
+.hv-job-form section:first-child {
+  padding-top: 0;
+}
+@media (max-width: 650px) {
+  .hv-job-section-nav { flex-wrap: nowrap; overflow-x: auto; }
+  .hv-job-section-link { min-height: 40px; white-space: nowrap; }
 }
 .hv-strip {
   grid-template-columns: repeat(auto-fit, minmax(122px, 1fr));

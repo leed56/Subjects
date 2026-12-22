@@ -135,6 +135,8 @@ type DrawerProps = PropsWithChildren<{
   description?: string;
   /** Optional status pill rendered next to the title (e.g. job status). */
   statusBadge?: ReactNode;
+  /** Optional navigation or controls fixed between the title and scrollable content. */
+  toolbar?: ReactNode;
   footer?: ReactNode;
   /** sm/md/lg/xl preset width. Ignored if `widthClassName` is passed
    * (kept for the handful of existing call sites with a bespoke width). */
@@ -152,6 +154,7 @@ export function Drawer({
   title,
   description,
   statusBadge,
+  toolbar,
   footer,
   size = "md",
   widthClassName,
@@ -215,7 +218,8 @@ export function Drawer({
             <CloseIcon className="h-5 w-5" />
           </button>
         </div>
-        <div className="flex-1 overflow-y-auto px-5 py-4">{children}</div>
+        {toolbar && <div className="shrink-0 border-b border-slate-200 bg-white px-5 py-2">{toolbar}</div>}
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>
         {footer && (
           <div className="shrink-0 border-t border-slate-200 px-5 py-3.5 safe-area-pb">{footer}</div>
         )}
