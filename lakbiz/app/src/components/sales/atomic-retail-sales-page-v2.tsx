@@ -48,6 +48,7 @@ import { effectiveUnitPrice } from "@/lib/company-pricing";
 import { formatLkrFixed, fromMinorUnits, toMinorUnits } from "@/lib/format";
 import { PosCartPanel } from "@/components/sales/pos-cart-panel";
 import { PosPaymentPanel, type DiscountMode } from "@/components/sales/pos-payment-panel";
+import { slDayKey } from "@/lib/reports/sales-summary";
 import { buildRetailDashboardIntelligence } from "@/lib/dashboard/retail-intelligence";
 import { buildQuoteTextFromLines, whatsappShareUrl } from "@/lib/invoice";
 import { sendApiWhatsApp } from "@/lib/messaging";
@@ -625,10 +626,10 @@ export function AtomicRetailSalesPageV2() {
     if (!groceryPos || !data) return null;
     const referenceDate = new Date();
     const intelligence = buildRetailDashboardIntelligence(data, "grocery", canSeeFinancials, [], referenceDate, "7d");
-    const todayKey = referenceDate.toISOString().slice(0, 10);
+    const todayKey = slDayKey(referenceDate.toISOString());
     const itemsSold = data.sales
-      .filter((sale) => sale.date.startsWith(todayKey))
-      .reduce((total, sale) => total + sale.lines.reduce((lineTotal, line) => lineTotal + line.qty, 0), 0);
+      .filter((sale) => (/^\d{4}-\d{2}-\d{2}$/.test(sale.date) ? sale.date : slDayKey(sale.date)) === todayKey)
+      .reduce((total, sale) => total + sale.lines.length, 0);
     return { intelligence, itemsSold };
   }, [canSeeFinancials, data, groceryPos]);
   const lines = useMemo(() => {
@@ -712,6 +713,7 @@ export function AtomicRetailSalesPageV2() {
     enabled: Boolean(ready && data && canWrite && !barcodeScannerOpen && !draftDialogOpen && !cashShiftOpen && !grindingOpen && !weightDialogProduct && !completedReceipt),
     allowInsideInputIds: ["grocery-pos-search"],
     onScan: (code) => {
+      if (groceryPos && document.querySelector("#grocery-pos-customer-dialog[open]")) return;
       setSearch("");
       setLastHardwareScan(code);
       window.setTimeout(() => {
@@ -2557,7 +2559,7 @@ export function AtomicRetailSalesPageV2() {
                 </strong>
               </span>
               <span className="hidden font-semibold text-slate-500 md:inline">
-                {grocery("itemsSold")}:{" "}
+                {locale === "si" ? "විකුණු භාණ්ඩ පේළි" : locale === "ta" ? "விற்ற பொருள் வரிகள்" : "Product lines sold"}:{" "}
                 <strong className="font-mono font-extrabold text-slate-900">
                   {groceryLiveMetrics.itemsSold}
                 </strong>
@@ -2741,54 +2743,22 @@ export function AtomicRetailSalesPageV2() {
                   );
                 })()}
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  if (isDesktopPc) {
-                    setPcScannerBannerOpen((prev) => !prev);
-                  } else {
-                    setBarcodeScannerOpen(true);
-                  }
-                }}
-                className={`inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-xl border px-3 text-xs font-bold transition focus:outline-none focus:ring-4 focus:ring-emerald-100 ${
-                  lastHardwareScan
-                    ? "border-emerald-500 bg-emerald-600 text-white shadow-sm"
-                    : "border-emerald-200 bg-emerald-50 text-emerald-800 hover:border-emerald-300 hover:bg-emerald-100"
-                }`}
-                aria-label={
-                  isDesktopPc
-                    ? locale === "si"
-                      ? "USB ආදානය සවන් දෙමින්"
-                      : locale === "ta"
-                        ? "USB உள்ளீடு காத்திருக்கிறது"
-                        : "Listening for USB scanner input"
-                    : locale === "si"
-                      ? "Barcode ස්කෑන් කරන්න"
-                      : locale === "ta"
-                        ? "பார்கோடை ஸ்கேன் செய்"
-                        : "Scan barcode with camera"
-                }
-              >
-                {isDesktopPc ? (
-                  <>
-                    <span className={`h-2 w-2 rounded-full ${lastHardwareScan ? "bg-white" : "bg-emerald-500"}`} />
-                    {lastHardwareScan
-                      ? `✓ ${lastHardwareScan}`
-                      : locale === "si"
-                        ? "USB ආදානය"
-                        : locale === "ta"
-                          ? "USB உள்ளீடு"
-                          : "USB input"}
-                  </>
-                ) : (
-                  <>
-                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" className="h-4 w-4" stroke="currentColor" strokeWidth="1.8">
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M4 7V5a1 1 0 0 1 1-1h2m10 0h2a1 1 0 0 1 1 1v2M4 17v2a1 1 0 0 0 1 1h2m10 0h2a1 1 0 0 0 1-1v-2M8 8v8m3-8v8m3-8v8m3-8v8" />
-                    </svg>
-                    {locale === "si" ? "ස්කෑන්" : locale === "ta" ? "ஸ்கேன்" : "Scan"}
-                  </>
-                )}
-              </button>
+              {!isDesktopPc && (
+                <button
+                  type="button"
+                  onClick={() => setBarcodeScannerOpen(true)}
+                  className="inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 text-xs font-bold text-emerald-800 transition hover:bg-emerald-100 focus-visible:ring-2 focus-visible:ring-emerald-500"
+                  aria-label={locale === "si" ? "Barcode ස්කෑන් කරන්න" : locale === "ta" ? "பார்கோடை ஸ்கேன் செய்" : "Scan barcode with camera"}
+                >
+                  <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" className="h-4 w-4" stroke="currentColor" strokeWidth="1.8">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M4 7V5a1 1 0 0 1 1-1h2m10 0h2a1 1 0 0 1 1 1v2M4 17v2a1 1 0 0 0 1 1h2m10 0h2a1 1 0 0 0 1-1v-2M8 8v8m3-8v8m3-8v8m3-8v8" />
+                  </svg>
+                  {locale === "si" ? "ස්කෑන්" : locale === "ta" ? "ஸ்கேன்" : "Scan"}
+                </button>
+              )}
+              <span className="sr-only" role="status" aria-live="polite">
+                {lastHardwareScan ? (locale === "si" ? "ස්කෑන් කළ කේතය: " : locale === "ta" ? "ஸ்கேன் செய்த குறியீடு: " : "Scanner input: ") + lastHardwareScan : ""}
+              </span>
               </div>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 <button type="button" onClick={() => void startNewGroceryBill()} disabled={draftSaving || !canWrite} title={!canWrite ? disabledHint ?? undefined : undefined} className="inline-flex min-h-12 min-w-0 items-center justify-center gap-1 rounded-xl bg-teal-700 px-2 py-2 text-center text-xs font-semibold leading-tight text-white transition hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-60"><span aria-hidden="true" className="shrink-0 text-base">＋</span><span>{grocery("newBill")}</span></button>
@@ -2820,6 +2790,19 @@ export function AtomicRetailSalesPageV2() {
                     <span>{locale === "si" ? "තවත්" : locale === "ta" ? "மேலும்" : "More"}</span>
                   </summary>
                   <div className="absolute right-0 top-full z-40 mt-2 flex w-56 flex-col gap-1 rounded-xl border border-slate-200 bg-white p-2 shadow-xl">
+                    {isDesktopPc && (
+                      <button
+                        type="button"
+                        aria-expanded={pcScannerBannerOpen}
+                        onClick={(event) => {
+                          setPcScannerBannerOpen((previous) => !previous);
+                          event.currentTarget.closest("details")?.removeAttribute("open");
+                        }}
+                        className="inline-flex min-h-11 items-center rounded-xl px-3 text-left text-xs font-bold text-slate-700 transition hover:bg-slate-50"
+                      >
+                        {locale === "si" ? "තීරු කේත ස්කෑනරය" : locale === "ta" ? "பார்கோடு ஸ்கேனர்" : "Barcode scanner"}
+                      </button>
+                    )}
                     {testMode && (
                       <button
                         type="button"
@@ -2878,13 +2861,14 @@ export function AtomicRetailSalesPageV2() {
                       ? "USB ස්කෑනරයේ ආදානය සඳහා බලා සිටී. භාණ්ඩයක් ස්කෑන් කර ප්‍රතිඵලය පරීක්ෂා කරන්න."
                       : locale === "ta"
                         ? "USB ஸ்கேனர் உள்ளீட்டிற்காகக் காத்திருக்கிறது. ஒரு பொருளை ஸ்கேன் செய்து முடிவைச் சரிபார்க்கவும்."
-                        : "Listening for keyboard-style USB scanner input. Scan an item to verify it works."}
+                        : "USB scanners in keyboard mode are ready to use. Scan a product or enter its barcode and press Enter."}
                   </span>
                 </div>
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
                     onClick={() => setPcScannerBannerOpen(false)}
+                    aria-label={locale === "si" ? "වසන්න" : locale === "ta" ? "மூடு" : "Close scanner help"}
                     className="rounded-lg px-2 py-1 text-[11px] font-bold text-emerald-700 hover:bg-emerald-100"
                   >
                     ✕
@@ -2948,7 +2932,7 @@ export function AtomicRetailSalesPageV2() {
                     {locale === "si" ? "ස්කෑන් කළ භාණ්ඩ" : locale === "ta" ? "ஸ்கேன் செய்த பொருட்கள்" : "Latest scanned items"}
                   </p>
                   <p className="mt-1 text-sm font-extrabold text-slate-950">
-                    {cartCount} {locale === "si" ? "භාණ්ඩ" : locale === "ta" ? "பொருட்கள்" : cartCount === 1 ? "item" : "items"} · {formatLkrFixed(netTotal)}
+                    {lines.length} {locale === "si" ? "භාණ්ඩ" : locale === "ta" ? "பொருட்கள்" : lines.length === 1 ? "item" : "items"} · {formatLkrFixed(netTotal)}
                   </p>
                 </div>
                 <button
@@ -3038,7 +3022,7 @@ export function AtomicRetailSalesPageV2() {
                       aria-label={locale === "si" ? "පෙර කාණ්ඩ" : locale === "ta" ? "முந்தைய வகைகள்" : "Previous categories"}
                       title={locale === "si" ? "පෙර කාණ්ඩ" : locale === "ta" ? "முந்தைய வகைகள்" : "Previous categories"}
                       aria-controls="grocery-pos-category-strip"
-                      onClick={() => categoryScrollerRef.current?.scrollBy({ left: -240, behavior: "smooth" })}
+                      onClick={() => categoryScrollerRef.current?.scrollBy({ left: -Math.max(120, categoryScrollerRef.current.clientWidth - 80), behavior: "smooth" })}
                       className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-sm font-bold text-teal-700 transition hover:bg-teal-50 focus:outline-none focus:ring-2 focus:ring-teal-200"
                     >
                       <span aria-hidden="true">←</span>
@@ -3064,6 +3048,7 @@ export function AtomicRetailSalesPageV2() {
                         key={category.name}
                         type="button"
                         aria-pressed={categoryFilter === category.name}
+                        title={groceryCategoryLabel(category.name, locale)}
                         onClick={() => { setSearch(""); setGroceryBrowseRequested(true); setCategoryFilter(category.name); setResultLimit(30); }}
                         className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-2 text-xs font-semibold transition ${categoryFilter === category.name ? "border border-teal-700 bg-teal-700 text-white" : "border border-slate-200 bg-white text-slate-600 hover:border-teal-400"}`}
                       >
@@ -3078,7 +3063,7 @@ export function AtomicRetailSalesPageV2() {
                       aria-label={locale === "si" ? "තවත් කාණ්ඩ" : locale === "ta" ? "மேலும் வகைகள்" : "More categories"}
                       title={locale === "si" ? "තවත් කාණ්ඩ" : locale === "ta" ? "மேலும் வகைகள்" : "More categories"}
                       aria-controls="grocery-pos-category-strip"
-                      onClick={() => categoryScrollerRef.current?.scrollBy({ left: 240, behavior: "smooth" })}
+                      onClick={() => categoryScrollerRef.current?.scrollBy({ left: Math.max(120, categoryScrollerRef.current.clientWidth - 80), behavior: "smooth" })}
                       className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-sm font-bold text-teal-700 transition hover:bg-teal-50 focus:outline-none focus:ring-2 focus:ring-teal-200"
                     >
                       <span aria-hidden="true">→</span>
@@ -3356,7 +3341,7 @@ export function AtomicRetailSalesPageV2() {
                     </span>
                   </button>
                   {recentSalesOpen && (
-                    <div className="overflow-x-auto border-t border-slate-100">
+                    <div className="max-h-64 overflow-auto overscroll-contain border-t border-slate-100">
                       <table className="w-full text-left text-xs">
                         <thead className="border-b border-slate-100 bg-slate-50 text-[10px] font-bold uppercase tracking-wide text-slate-500">
                           <tr>
@@ -3487,7 +3472,7 @@ export function AtomicRetailSalesPageV2() {
                 className="min-w-0 flex-1 rounded-xl py-1 text-left transition hover:bg-slate-50 active:scale-[0.99]"
               >
                 {lines[0] && <p className="max-w-[52vw] truncate text-[11px] font-bold text-slate-600">{groceryProductLabel(lines[0].product, locale)}</p>}
-                <p className="text-xs font-bold uppercase tracking-wide text-slate-400">{cartCount} {locale === "si" ? "භාණ්ඩ" : locale === "ta" ? "பொருட்கள்" : cartCount === 1 ? "item" : "items"} · {locale === "si" ? "භාණ්ඩ බලන්න" : locale === "ta" ? "பொருட்களைப் பார்க்க" : "View items"}</p>
+                <p className="text-xs font-bold uppercase tracking-wide text-slate-400">{lines.length} {locale === "si" ? "භාණ්ඩ" : locale === "ta" ? "பொருட்கள்" : lines.length === 1 ? "item" : "items"} · {locale === "si" ? "භාණ්ඩ බලන්න" : locale === "ta" ? "பொருட்களைப் பார்க்க" : "View items"}</p>
                 <p className="text-lg font-bold text-slate-950">{formatLkrFixed(netTotal)}</p>
                 {splitPayment && <p className="text-[10px] font-bold tracking-wide text-teal-600">{si ? "බෙදා ගෙවීම" : "Split payment"}</p>}
               </button>
@@ -3532,7 +3517,7 @@ export function AtomicRetailSalesPageV2() {
                     {locale === "si" ? "භාණ්ඩ ලැයිස්තුව" : locale === "ta" ? "பொருள் பட்டியல்" : "Your items"}
                   </h2>
                   <p className="mt-1 text-sm font-semibold text-slate-500">
-                    {cartCount} {locale === "si" ? "භාණ්ඩ" : locale === "ta" ? "பொருட்கள்" : cartCount === 1 ? "item" : "items"} · {formatLkrFixed(netTotal)}
+                    {lines.length} {locale === "si" ? "භාණ්ඩ" : locale === "ta" ? "பொருட்கள்" : lines.length === 1 ? "item" : "items"} · {formatLkrFixed(netTotal)}
                   </p>
                 </div>
                 <button

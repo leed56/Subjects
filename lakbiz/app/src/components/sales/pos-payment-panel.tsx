@@ -456,6 +456,107 @@ export function PosPaymentPanel(props: PosPaymentPanelProps) {
     </div>
   );
 
+  const cashTenderFields = hasCashComponent && netCents > 0 && (
+    <div className={`space-y-1.5 rounded-xl border border-slate-200 bg-slate-50/70 ${groceryPos ? "p-2" : "p-2.5"}`} data-testid="pos-cash-tender">
+      <div className="flex items-center justify-between gap-2">
+        <label htmlFor="pos-cash-received" className="text-xs font-bold text-slate-700">
+          {splitPayment
+            ? si ? "ලැබුණු මුදල් (Cash කොටස)" : ta ? "பெற்ற பணம் (பணப் பகுதி)" : `Cash received (${formatLkrFixed(cashTenderAmount)})`
+            : t("sales.cash_received")}
+        </label>
+        <input
+          id="pos-cash-received"
+          type="number"
+          min={0}
+          step="0.01"
+          placeholder={cashTenderAmount.toFixed(2)}
+          value={cashReceived}
+          onChange={(e) =>
+            onCashReceivedChange(e.target.value === "" ? "" : Number(e.target.value))
+          }
+          className={`${groceryPos ? "h-8" : "h-9"} w-32 shrink-0 rounded-lg border border-slate-300 bg-white px-2.5 text-right font-mono text-sm font-extrabold text-slate-950 outline-none [appearance:textfield] focus:border-teal-500 focus:ring-2 focus:ring-teal-100 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none`}
+        />
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5">
+        <button
+          type="button"
+          onClick={() => onCashReceivedChange(cashTenderAmount)}
+          className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
+            cashReceived !== "" && toMinorUnits(Number(cashReceived)) === cashCents
+              ? "border-teal-700 bg-teal-700 text-white"
+              : "border-teal-200 bg-teal-50 text-teal-800 hover:bg-teal-100"
+          }`}
+        >
+          {si ? "නිවැරදි" : ta ? "சரி" : "Exact"}
+        </button>
+        {DENOMINATIONS.map((note) => (
+          <button
+            key={note}
+            type="button"
+            onClick={() => onCashReceivedChange(note)}
+            className={`rounded-lg border px-2 py-1 font-mono text-[11px] font-bold transition ${
+              cashReceived !== "" && toMinorUnits(Number(cashReceived)) === note * 100
+                ? "border-slate-900 bg-slate-900 text-white"
+                : "border-slate-200 bg-white text-slate-700 hover:border-teal-300 hover:bg-teal-50"
+            }`}
+          >
+            {note.toLocaleString()}
+          </button>
+        ))}
+        {cashReceived !== "" && (
+          <button
+            type="button"
+            onClick={() => onCashReceivedChange("")}
+            className="ml-auto text-[11px] font-semibold text-slate-500 hover:text-slate-800"
+          >
+            {si ? "මකන්න" : ta ? "அழி" : "Clear"}
+          </button>
+        )}
+      </div>
+      {!groceryPos && cashReceived !== "" && (
+        <div
+          className={`flex items-center justify-between rounded-lg px-2.5 py-1.5 text-xs font-bold ${
+            cashValidation.valid
+              ? "bg-emerald-50 text-emerald-900"
+              : "bg-rose-50 text-rose-800"
+          }`}
+        >
+          <span>
+            {cashValidation.valid
+              ? t("sales.change_due")
+              : si ? "අඩු මුදල" : ta ? "குறைவு" : "Shortfall"}
+          </span>
+          <span className="font-mono text-sm font-extrabold">
+            {formatLkrFixed(
+              cashValidation.valid ? cashValidation.changeDue : cashValidation.shortfall,
+            )}
+          </span>
+        </div>
+      )}
+
+      {/* Optional: apply cash overpayment to previous customer credit */}
+      {!splitPayment &&
+        selectedCustomer &&
+        selectedCustomer.creditBalance > 0 &&
+        cashValidation.valid &&
+        cashValidation.changeDue > 0 && (
+          <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50/70 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-950">
+            <input
+              type="checkbox"
+              checked={applyExtraToOldCredit}
+              onChange={(e) => onApplyExtraToOldCreditChange(e.target.checked)}
+              className="h-3.5 w-3.5 accent-emerald-600"
+            />
+            <span>
+              {si
+                ? `අමතර ${formatLkrFixed(Math.min(cashValidation.changeDue, selectedCustomer.creditBalance))} පෙර ණයෙන් අඩු කරන්න`
+                : `Apply ${formatLkrFixed(Math.min(cashValidation.changeDue, selectedCustomer.creditBalance))} extra toward previous credit`}
+            </span>
+          </label>
+        )}
+    </div>
+  );
+
   return (
     <div className={`flex flex-col rounded-2xl border border-slate-200 bg-white shadow-sm ${groceryPos ? "grocery-pos-payment-panel" : ""}`}>
       {/* Header: Checkout & Grand Total */}
@@ -596,115 +697,91 @@ export function PosPaymentPanel(props: PosPaymentPanelProps) {
 
           {/* 3. Split Payment Allocation Panel (ONLY when Split is selected) */}
           {splitPayment && (
-            <div className="space-y-2.5 rounded-xl border border-teal-200 bg-teal-50/40 p-3">
-              <div className="flex items-center justify-between text-xs font-bold text-teal-950">
+            <div className={`rounded-xl border border-teal-200 bg-teal-50/40 ${groceryPos ? "space-y-1.5 p-2" : "space-y-2.5 p-3"}`} data-testid="pos-split-allocation">
+              <div className="flex flex-wrap items-center justify-between gap-x-2 text-xs font-bold text-teal-950">
                 <span>{si ? "ගෙවීම් බෙදා වෙන් කිරීම" : ta ? "கட்டணப் பிரிவு" : "Split Payment Allocation"}</span>
-                <span className="font-mono">{formatLkrFixed(netTotal)}</span>
+                <span className="font-mono tabular-nums">{formatLkrFixed(netTotal)}</span>
               </div>
 
-              {/* Payment 1 */}
-              <div className="grid grid-cols-[1fr_116px] items-center gap-2">
-                <div>
-                  <label className="mb-0.5 block text-[10px] font-bold uppercase tracking-wide text-slate-500">
-                    {si ? "ගෙවීම 1" : ta ? "கட்டணம் 1" : "Payment 1"}
-                  </label>
-                  <select
-                    aria-label="Payment 1 method"
-                    value={payment}
-                    onChange={(e) => onChangeSplitPrimaryMethod(e.target.value as CheckoutTenderKind)}
-                    className="h-9 w-full rounded-lg border border-slate-200 bg-white px-2 text-xs font-bold text-slate-900 outline-none focus:border-teal-500"
-                  >
-                    {(PAYMENT_OPTIONS as CheckoutTenderKind[]).map((m) => (
-                      <option key={m} value={m}>
-                        {paymentLabel(t, m)}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <div className="mb-0.5 flex items-center justify-between">
-                    <label htmlFor="pos-split-amount-1" className="text-[10px] font-bold uppercase tracking-wide text-slate-500">
-                      Rs.
+              {([
+                {
+                  slot: "primary",
+                  index: 1,
+                  label: si ? "ගෙවීම 1" : ta ? "கட்டணம் 1" : "Payment 1",
+                  method: payment,
+                  amount: primaryAmount,
+                  setMethod: onChangeSplitPrimaryMethod,
+                  setAmount: onChangeSplitPrimaryAmount,
+                  methods: PAYMENT_OPTIONS as CheckoutTenderKind[],
+                },
+                {
+                  slot: "secondary",
+                  index: 2,
+                  label: si ? "ගෙවීම 2" : ta ? "கட்டணம் 2" : "Payment 2",
+                  method: secondaryPayment,
+                  amount: secondaryAmount,
+                  setMethod: onChangeSplitSecondaryMethod,
+                  setAmount: onChangeSplitSecondaryAmount,
+                  methods: (PAYMENT_OPTIONS as CheckoutTenderKind[]).filter((method) => method !== payment),
+                },
+              ] as const).map(({ slot, index, label, method, amount, setMethod, setAmount, methods }) => (
+                <div key={slot} className="grid grid-cols-[minmax(0,1fr)_minmax(0,116px)] items-center gap-2">
+                  <div className={groceryPos ? "grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-1.5" : "min-w-0"}>
+                    <label htmlFor={`pos-split-method-${index}`} className={`text-[10px] font-bold text-slate-500 ${groceryPos ? "max-w-[5rem] leading-tight" : "mb-0.5 block uppercase tracking-wide"}`}>
+                      {label}
                     </label>
-                    {remainingCents > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => onFillSplitRemaining("primary")}
-                        className="text-[10px] font-bold text-teal-700 hover:underline"
-                      >
-                        {si ? "ඉතිරිය" : ta ? "மீதி" : "Fill"}
-                      </button>
-                    )}
-                  </div>
-                  <input
-                    id="pos-split-amount-1"
-                    type="number"
-                    min={0}
-                    step="0.01"
-                    placeholder="0.00"
-                    value={primaryAmount}
-                    onChange={(e) =>
-                      onChangeSplitPrimaryAmount(e.target.value === "" ? "" : Number(e.target.value))
-                    }
-                    className="h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-right font-mono text-xs font-bold text-slate-950 outline-none [appearance:textfield] focus:border-teal-500 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-                  />
-                </div>
-              </div>
-
-              {/* Payment 2 */}
-              <div className="grid grid-cols-[1fr_116px] items-center gap-2">
-                <div>
-                  <label className="mb-0.5 block text-[10px] font-bold uppercase tracking-wide text-slate-500">
-                    {si ? "ගෙවීම 2" : ta ? "கட்டணம் 2" : "Payment 2"}
-                  </label>
-                  <select
-                    aria-label="Payment 2 method"
-                    value={secondaryPayment}
-                    onChange={(e) => onChangeSplitSecondaryMethod(e.target.value as CheckoutTenderKind)}
-                    className="h-9 w-full rounded-lg border border-slate-200 bg-white px-2 text-xs font-bold text-slate-900 outline-none focus:border-teal-500"
-                  >
-                    {(PAYMENT_OPTIONS as CheckoutTenderKind[])
-                      .filter((m) => m !== payment)
-                      .map((m) => (
-                        <option key={m} value={m}>
-                          {paymentLabel(t, m)}
-                        </option>
+                    <select
+                      id={`pos-split-method-${index}`}
+                      aria-label={`${label} ${si ? "ක්‍රමය" : ta ? "முறை" : "method"}`}
+                      value={method}
+                      onChange={(event) => setMethod(event.target.value as CheckoutTenderKind)}
+                      className={`${groceryPos ? "h-8" : "h-9"} w-full min-w-0 rounded-lg border border-slate-200 bg-white px-2 text-xs font-bold text-slate-900 outline-none focus:border-teal-500`}
+                    >
+                      {methods.map((option) => (
+                        <option key={option} value={option}>{paymentLabel(t, option)}</option>
                       ))}
-                  </select>
-                </div>
-                <div>
-                  <div className="mb-0.5 flex items-center justify-between">
-                    <label htmlFor="pos-split-amount-2" className="text-[10px] font-bold uppercase tracking-wide text-slate-500">
-                      Rs.
-                    </label>
-                    {remainingCents > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => onFillSplitRemaining("secondary")}
-                        className="text-[10px] font-bold text-teal-700 hover:underline"
-                      >
-                        {si ? "ඉතිරිය" : ta ? "மீதி" : "Fill"}
-                      </button>
-                    )}
+                    </select>
                   </div>
-                  <input
-                    id="pos-split-amount-2"
-                    type="number"
-                    min={0}
-                    step="0.01"
-                    placeholder="0.00"
-                    value={secondaryAmount}
-                    onChange={(e) =>
-                      onChangeSplitSecondaryAmount(e.target.value === "" ? "" : Number(e.target.value))
-                    }
-                    className="h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-right font-mono text-xs font-bold text-slate-950 outline-none [appearance:textfield] focus:border-teal-500 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-                  />
+                  <div className={groceryPos ? "min-w-0" : ""}>
+                    <div className={groceryPos ? "sr-only" : "mb-0.5 flex items-center justify-between"}>
+                      <label htmlFor={`pos-split-amount-${index}`} className="text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                        {groceryPos ? `${label} ${si ? "මුදල" : ta ? "தொகை" : "amount"} (Rs.)` : "Rs."}
+                      </label>
+                      {!groceryPos && remainingCents > 0 && (
+                        <button type="button" onClick={() => onFillSplitRemaining(slot)} className="text-[10px] font-bold text-teal-700 hover:underline">
+                          {si ? "ඉතිරිය" : ta ? "மீதி" : "Fill"}
+                        </button>
+                      )}
+                    </div>
+                    <div className="flex min-w-0 items-center gap-1">
+                      <input
+                        id={`pos-split-amount-${index}`}
+                        type="number"
+                        min={0}
+                        step="0.01"
+                        placeholder="0.00"
+                        value={amount}
+                        onChange={(event) => setAmount(event.target.value === "" ? "" : Number(event.target.value))}
+                        className={`${groceryPos ? "h-8" : "h-9"} min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2 text-right font-mono text-xs font-bold text-slate-950 outline-none [appearance:textfield] focus:border-teal-500 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none`}
+                      />
+                      {groceryPos && remainingCents > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => onFillSplitRemaining(slot)}
+                          aria-label={`${si ? "ඉතිරිය" : ta ? "மீதி" : "Fill remaining"} · ${label}`}
+                          className="shrink-0 text-[10px] font-bold text-teal-700 hover:underline"
+                        >
+                          {si ? "ඉතිරිය" : ta ? "மீதி" : "Fill"}
+                        </button>
+                      )}
+                    </div>
+                  </div>
                 </div>
-              </div>
+              ))}
 
-              {/* Allocation Summary Strip */}
-              <div className="space-y-1 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs">
-                <div className="flex items-center justify-between">
+              {/* The allocated value and outstanding allocation remain explicit. */}
+              <div className={groceryPos ? "grid grid-cols-2 gap-2 border-t border-teal-200/60 pt-1.5 text-[11px]" : "space-y-1 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs"}>
+                <div className={groceryPos ? "flex min-w-0 flex-col" : "flex items-center justify-between"}>
                   <span className="font-medium text-slate-600">
                     {si ? "වෙන් කළ මුළු මුදල" : ta ? "ஒதுக்கிய மொத்தம்" : "Total allocated"}
                   </span>
@@ -712,19 +789,13 @@ export function PosPaymentPanel(props: PosPaymentPanelProps) {
                     {formatLkrFixed(fromMinorUnits(allocatedCents))}
                   </span>
                 </div>
-                <div className="flex items-center justify-between">
+                <div className={groceryPos ? "flex min-w-0 flex-col text-right" : "flex items-center justify-between"}>
                   <span className="font-medium text-slate-600">
                     {remainingCents < 0
                       ? si ? "වැඩිපුර වෙන් කළ" : ta ? "அதிகம்" : "Over-allocated"
                       : si ? "වෙන් කිරීමට ඉතිරි" : ta ? "ஒதுக்க மீதி" : "Remaining to allocate"}
                   </span>
-                  <span
-                    className={`font-mono font-extrabold ${
-                      remainingCents === 0
-                        ? "text-emerald-700"
-                        : "text-rose-700"
-                    }`}
-                  >
+                  <span className={`font-mono font-extrabold ${remainingCents === 0 ? "text-emerald-700" : "text-rose-700"}`}>
                     {formatLkrFixed(fromMinorUnits(Math.abs(remainingCents)))}
                   </span>
                 </div>
@@ -732,107 +803,9 @@ export function PosPaymentPanel(props: PosPaymentPanelProps) {
             </div>
           )}
 
-          {/* 4. Cash Received & Change (ONLY when Cash component > 0) */}
-          {hasCashComponent && netCents > 0 && (
-            <div className={`space-y-1.5 rounded-xl border border-slate-200 bg-slate-50/70 ${groceryPos ? "p-2" : "p-2.5"}`}>
-              <div className="flex items-center justify-between gap-2">
-                <label htmlFor="pos-cash-received" className="text-xs font-bold text-slate-700">
-                  {splitPayment
-                    ? si ? "ලැබුණු මුදල් (Cash කොටස)" : ta ? "பெற்ற பணம் (பணப் பகுதி)" : `Cash received (${formatLkrFixed(cashTenderAmount)})`
-                    : t("sales.cash_received")}
-                </label>
-                <input
-                  id="pos-cash-received"
-                  type="number"
-                  min={0}
-                  step="0.01"
-                  placeholder={cashTenderAmount.toFixed(2)}
-                  value={cashReceived}
-                  onChange={(e) =>
-                    onCashReceivedChange(e.target.value === "" ? "" : Number(e.target.value))
-                  }
-                  className={`${groceryPos ? "h-8" : "h-9"} w-32 rounded-lg border border-slate-300 bg-white px-2.5 text-right font-mono text-sm font-extrabold text-slate-950 outline-none [appearance:textfield] focus:border-teal-500 focus:ring-2 focus:ring-teal-100 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none`}
-                />
-              </div>
-              <div className="flex flex-wrap items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => onCashReceivedChange(cashTenderAmount)}
-                  className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
-                    cashReceived !== "" && toMinorUnits(Number(cashReceived)) === cashCents
-                      ? "border-teal-700 bg-teal-700 text-white"
-                      : "border-teal-200 bg-teal-50 text-teal-800 hover:bg-teal-100"
-                  }`}
-                >
-                  {si ? "නිවැරදි" : ta ? "சரி" : "Exact"}
-                </button>
-                {DENOMINATIONS.map((note) => (
-                  <button
-                    key={note}
-                    type="button"
-                    onClick={() => onCashReceivedChange(note)}
-                    className={`rounded-lg border px-2 py-1 font-mono text-[11px] font-bold transition ${
-                      cashReceived !== "" && toMinorUnits(Number(cashReceived)) === note * 100
-                        ? "border-slate-900 bg-slate-900 text-white"
-                        : "border-slate-200 bg-white text-slate-700 hover:border-teal-300 hover:bg-teal-50"
-                    }`}
-                  >
-                    {note.toLocaleString()}
-                  </button>
-                ))}
-                {cashReceived !== "" && (
-                  <button
-                    type="button"
-                    onClick={() => onCashReceivedChange("")}
-                    className="ml-auto text-[11px] font-semibold text-slate-500 hover:text-slate-800"
-                  >
-                    {si ? "මකන්න" : ta ? "அழி" : "Clear"}
-                  </button>
-                )}
-              </div>
-              {!groceryPos && cashReceived !== "" && (
-                <div
-                  className={`flex items-center justify-between rounded-lg px-2.5 py-1.5 text-xs font-bold ${
-                    cashValidation.valid
-                      ? "bg-emerald-50 text-emerald-900"
-                      : "bg-rose-50 text-rose-800"
-                  }`}
-                >
-                  <span>
-                    {cashValidation.valid
-                      ? t("sales.change_due")
-                      : si ? "අඩු මුදල" : ta ? "குறைவு" : "Shortfall"}
-                  </span>
-                  <span className="font-mono text-sm font-extrabold">
-                    {formatLkrFixed(
-                      cashValidation.valid ? cashValidation.changeDue : cashValidation.shortfall,
-                    )}
-                  </span>
-                </div>
-              )}
-
-              {/* Optional: apply cash overpayment to previous customer credit */}
-              {!splitPayment &&
-                selectedCustomer &&
-                selectedCustomer.creditBalance > 0 &&
-                cashValidation.valid &&
-                cashValidation.changeDue > 0 && (
-                  <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50/70 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-950">
-                    <input
-                      type="checkbox"
-                      checked={applyExtraToOldCredit}
-                      onChange={(e) => onApplyExtraToOldCreditChange(e.target.checked)}
-                      className="h-3.5 w-3.5 accent-emerald-600"
-                    />
-                    <span>
-                      {si
-                        ? `අමතර ${formatLkrFixed(Math.min(cashValidation.changeDue, selectedCustomer.creditBalance))} පෙර ණයෙන් අඩු කරන්න`
-                        : `Apply ${formatLkrFixed(Math.min(cashValidation.changeDue, selectedCustomer.creditBalance))} extra toward previous credit`}
-                    </span>
-                  </label>
-                )}
-            </div>
-          )}
+          {/* Cash tender stays in the body for ordinary cash payments.
+              Split cash is rendered once in the grocery checkout footer. */}
+          {(!groceryPos || !splitPayment) && cashTenderFields}
 
           {/* 5. Credit Balance Breakdown (ONLY when Credit component is active) */}
           {hasCreditComponent && (
@@ -1028,6 +1001,7 @@ export function PosPaymentPanel(props: PosPaymentPanelProps) {
       <div className="grocery-pos-payment-footer shrink-0 rounded-b-2xl border-t border-slate-200 bg-white px-3.5 py-2.5">
         {groceryPos && (
           <div className="mb-2 space-y-1.5">
+            {!testMode && splitPayment && cashTenderFields}
             {validationError && (
               <p role="alert" className="rounded-lg bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-800">
                 {validationError}
@@ -1067,6 +1041,7 @@ export function PosPaymentPanel(props: PosPaymentPanelProps) {
           <button
             type="button"
             disabled={!canSubmit}
+            data-testid="pos-complete-sale"
             title={!canWrite ? (disabledHint ?? undefined) : validationError ?? "F9"}
             onClick={onCompleteSale}
             className={`min-h-11 min-w-0 flex-1 rounded-xl px-3 py-2 text-sm font-extrabold leading-tight text-white transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 ${

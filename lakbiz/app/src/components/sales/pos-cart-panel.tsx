@@ -6,6 +6,7 @@ import { formatLkrFixed } from "@/lib/format";
 import {
   groceryProductLabel,
   groceryProductQuantityLabel,
+  groceryUnitLabel,
   type GroceryUiKey,
 } from "@/lib/grocery-localization";
 import type { Locale } from "@/lib/i18n/translations";
@@ -85,6 +86,15 @@ export function PosCartPanel(props: PosCartPanelProps) {
   const si = locale === "si";
   const ta = locale === "ta";
 
+  // Quantities across unlike selling units must never be added together.
+  const uniformUnit = lines.length > 0 && lines.every(line => productSellingUnit(line.product) === productSellingUnit(lines[0].product))
+    ? productSellingUnit(lines[0].product)
+    : null;
+  const quantitySuffix = cartCount > 0 && cartCount !== lines.length
+    ? !groceryPos ? ` · ${Math.round(cartCount * 1000) / 1000}`
+      : uniformUnit ? ` · ${Math.round(cartCount * 1000) / 1000} ${groceryUnitLabel(uniformUnit, locale)}` : ""
+    : "";
+
   return (
     <section
       aria-label={groceryPos ? grocery("cart") : t("sales.cart_title")}
@@ -98,12 +108,12 @@ export function PosCartPanel(props: PosCartPanelProps) {
           </h2>
           <span className="rounded-full bg-teal-50 px-2 py-0.5 font-mono text-xs font-bold text-teal-800">
             {lines.length} {lines.length === 1 ? (si ? "අයිතමය" : ta ? "பொருள்" : "item") : (si ? "අයිතම" : ta ? "பொருட்கள்" : "items")}
-            {cartCount > 0 && cartCount !== lines.length ? ` · ${Math.round(cartCount * 1000) / 1000}` : ""}
+            {quantitySuffix}
           </span>
         </div>
         {lines.length > 0 && (
           <span className="hidden text-[11px] font-medium text-slate-400 sm:inline">
-            {si ? "↑↓ තෝරන්න · +/- ප්‍රමාණය · Del ඉවත්" : "↑↓ Select · +/- Qty · Del Remove"}
+            {si ? "↑↓ තෝරන්න · +/- ප්‍රමාණය · Del ඉවත්" : ta ? "↑↓ தேர்வு · +/- அளவு · Del நீக்கு" : "↑↓ Select · +/- Qty · Del Remove"}
           </span>
         )}
       </div>
@@ -150,12 +160,12 @@ export function PosCartPanel(props: PosCartPanelProps) {
                 key={line.product.id}
                 onClick={() => onSelectLine(line.product.id)}
                 className={`px-3.5 py-2.5 transition ${
-                  isLineActive ? "border-l-[3px] border-l-teal-600 bg-teal-50/35" : "hover:bg-slate-50/70"
+                  isLineActive ? "border-l-[3px] border-l-teal-600 bg-teal-50/35" : groceryPos ? "border-l-[3px] border-l-transparent hover:bg-slate-50/70" : "hover:bg-slate-50/70"
                 }`}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   {/* Product Name + Unit + Package Size */}
-                  <div className="min-w-0 flex-1 basis-[200px]">
+                  <div className={`min-w-0 flex-1 ${groceryPos ? "basis-[160px]" : "basis-[200px]"}`}>
                     <div className="flex items-center gap-1.5">
                       {isLatestLine && (
                         <span className="shrink-0 rounded bg-teal-100 px-1.5 py-0.5 text-[10px] font-bold uppercase text-teal-800">
@@ -171,7 +181,7 @@ export function PosCartPanel(props: PosCartPanelProps) {
                           className="w-full min-w-0 rounded border border-transparent bg-transparent px-1 py-0.5 text-sm font-bold text-slate-950 outline-none hover:border-slate-200 hover:bg-white focus:border-teal-500 focus:bg-white"
                         />
                       ) : (
-                        <p className="truncate text-sm font-bold text-slate-950">
+                        <p title={groceryPos ? groceryProductLabel(line.product, locale) : line.product.name} className="truncate text-sm font-bold text-slate-950">
                           {groceryPos ? groceryProductLabel(line.product, locale) : line.product.name}
                         </p>
                       )}
@@ -192,10 +202,24 @@ export function PosCartPanel(props: PosCartPanelProps) {
                           ({Math.round(line.product.stockQty * 1000) / 1000} {unitLabel} avail)
                         </span>
                       )}
+                      {/* Weight button ONLY for weight-based (kg/g) products */}
+                      {groceryPos && weightEligible && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onOpenWeightDialog(line.product);
+                          }}
+                          title="F3"
+                          className="inline-flex min-h-7 shrink-0 items-center rounded-md border border-teal-200 bg-teal-50 px-2 text-[11px] font-bold text-teal-800 transition hover:bg-teal-100"
+                        >
+                          {si ? "ග්‍රෑම් / රු." : ta ? "கிராம் / ரூ." : "g / kg / Rs"}
+                        </button>
+                      )}
                     </div>
                   </div>
 
-                  {/* Controls: Qty + Unit Price + Weight (only if weight-based!) + Line Total + Remove */}
+                  {/* Controls: matching quantity, unit price, total and remove columns. */}
                   <div className="flex flex-wrap items-center gap-2">
                     {/* Quantity Stepper */}
                     <div className="inline-flex items-center overflow-hidden rounded-lg border border-slate-200 bg-white">
@@ -251,21 +275,6 @@ export function PosCartPanel(props: PosCartPanelProps) {
                         +
                       </button>
                     </div>
-
-                    {/* Weight button ONLY for weight-based (kg/g) products */}
-                    {groceryPos && weightEligible && (
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onOpenWeightDialog(line.product);
-                        }}
-                        title="F3"
-                        className="h-8 rounded-lg border border-teal-200 bg-teal-50 px-2.5 text-[11px] font-bold text-teal-800 transition hover:bg-teal-100"
-                      >
-                        {si ? "ග්‍රෑම් / රු." : ta ? "கிராம் / ரூ." : "g / kg / Rs"}
-                      </button>
-                    )}
 
                     {/* Unit Price */}
                     {canOverridePosPrice ? (

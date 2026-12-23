@@ -30,7 +30,7 @@ try {
       const products = mode === "empty" ? [] : Array.from({ length: 813 }, (_, i) => ({
         id: "dashboard-qa-" + i, name: "QA item " + i, sku: String(1000000000000 + i),
         category: categories[i % categories.length], sectorId: "grocery", condition: "new",
-        buyPrice: 80, sellPrice: 100, stockQty: mode === "busy" && i === 0 ? 0 : 50,
+        buyPrice: mode === "quiet" && i === 0 ? 0 : 80, sellPrice: 100, stockQty: mode === "busy" && i === 0 ? 0 : 50,
         active: true, reorderLevel: 5, customFields: { unit: "piece" },
       }));
       const sales = mode === "empty" ? [] : Array.from({ length: mode === "quiet" ? 2 : 8 }, (_, i) => {
@@ -77,11 +77,13 @@ try {
       const gap = viewport.height - bottom;
       assert.ok(gap >= -2 && gap <= 26, `${scenario}: bottom margin ${gap}px at ${viewport.width}x${viewport.height}`);
       assert.ok(Math.abs(inventory.y + inventory.height - recent.y - recent.height) <= 2, "Bottom panels must align");
-      assert.ok(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight + 2), "Desktop dashboard unexpectedly scrolls");
+      const dimensions = await page.evaluate(() => ({ scrollHeight: document.documentElement.scrollHeight, innerHeight, overflowing: [...document.querySelectorAll("body *")].filter(el => { const b = el.getBoundingClientRect(); return b.bottom > innerHeight + 2 && b.height > 0 && getComputedStyle(el).position !== "fixed"; }).slice(0, 8).map(el => ({ tag: el.tagName, id: el.id, text: el.textContent?.slice(0, 80), bottom: el.getBoundingClientRect().bottom })) }));
+      assert.ok(dimensions.scrollHeight <= dimensions.innerHeight + 2, "Desktop dashboard unexpectedly scrolls: " + JSON.stringify(dimensions));
       console.log(`PASS ${scenario} ${viewport.width}x${viewport.height}, bottom margin: ${gap.toFixed(1)}px`);
     };
     if (scenario === "quiet") {
       await salePanel.getByText("No invoice revenue in the selected period.").waitFor();
+      await page.locator("#grocery-dashboard-inventory").getByText("Incomplete", { exact: true }).waitFor();
       assert.equal(await page.locator("#grocery-dashboard-recent a[href*='/bills/dashboard-sale-']").count(), 2);
       for (const viewport of [{ width: 1366, height: 606 }, { width: 1366, height: 696 }, { width: 1280, height: 720 }, { width: 1440, height: 900 }]) {
         await page.setViewportSize(viewport);
@@ -90,12 +92,12 @@ try {
         if (screenshotDir) await page.screenshot({ path: screenshotDir + `/quiet-${viewport.width}x${viewport.height}.png`, fullPage: true });
       }
       await salePanel.getByRole("combobox", { name: "Sales period" }).selectOption("30d");
-      await salePanel.getByText("Rs. 1,800", { exact: true }).first().waitFor();
+      await salePanel.getByText("Rs. 1,800.00", { exact: true }).first().waitFor();
       assert.equal(await salePanel.getByText("No invoice revenue in the selected period.").count(), 0);
       console.log("PASS empty current period and accurate 30-day history");
     }
     if (scenario === "busy") {
-      await salePanel.getByText("Rs. 21,600", { exact: true }).first().waitFor();
+      await salePanel.getByText("Rs. 21,600.00", { exact: true }).first().waitFor();
       for (const viewport of [{ width: 1366, height: 606 }, { width: 1366, height: 696 }, { width: 1280, height: 720 }, { width: 1440, height: 900 }]) {
         await page.setViewportSize(viewport);
         if (screenshotDir) await page.screenshot({ path: screenshotDir + `/busy-${viewport.width}x${viewport.height}.png`, fullPage: true });

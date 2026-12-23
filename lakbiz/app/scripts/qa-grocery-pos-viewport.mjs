@@ -37,6 +37,11 @@ try {
         active: true,
         customFields: { unit: "piece" },
       }));
+      products.push({
+        id: "qa-weight", name: "QA weighted sugar", sku: "9876543210123",
+        sectorId: "grocery", category: "Rice, Flour & Dry Goods", stockQty: 20,
+        buyPrice: 150, sellPrice: 200, active: true, condition: "new", customFields: { unit: "kg" },
+      });
       const customers = Array.from({ length: 35 }, (_, i) => ({
         id: "pos-customer-" + i, name: "QA customer " + String(i).padStart(2, "0"),
         contactType: "individual", phone: "07000000" + String(i).padStart(2, "0"),
@@ -82,10 +87,31 @@ try {
     await assertVisible("#grocery-pos-search");
     await assertVisible(".grocery-pos-payment-footer");
     await assertVisible('.grocery-pos-payment-panel [role="group"]');
-    await assertVisible(".grocery-pos-payment-footer button:last-child");
+    await assertVisible('.grocery-pos-payment-footer button[data-testid="pos-complete-sale"]');
   };
 
-  for (let i = 0; i < 16; i++) {
+  assert.equal(await page.getByRole("button", { name: "Listening for USB scanner input" }).count(), 0);
+  await page.getByLabel("More tools").click();
+  await page.getByRole("button", { name: "Barcode scanner", exact: true }).click();
+  await page.getByText(/USB scanners in keyboard mode/).waitFor();
+  await page.getByRole("button", { name: "Close scanner help" }).click();
+  // Hardware keyboard-wedge scan, without enabling a scanner button.
+  await page.getByRole("button", { name: /All Products 17/ }).waitFor();
+  await search.focus();
+  // Dispatch a deterministic keyboard-wedge burst in the browser so the
+  // scanner timing threshold isn't affected by remote Playwright scheduling.
+  await search.evaluate(input => {
+    for (const key of [..."1000000000000", "Enter"]) {
+      input.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+    }
+  });
+  await footer.getByText(/100\.00/).first().waitFor();
+  assert.equal(await search.inputValue(), "");
+  const cart = page.getByRole("region", { name: "Cart", exact: true });
+  await cart.getByText("1 item", { exact: true }).waitFor();
+  // Searching by name crosses category boundaries.
+  await page.getByRole("button", { name: /Rice, Flour & Dry Goods/ }).first().click();
+  for (let i = 1; i < 16; i++) {
     await search.fill("Viewport QA item " + String(i).padStart(2, "0"));
     const option = page.getByRole("option", { name: /Viewport QA item/ }).first();
     await option.waitFor();
@@ -151,6 +177,54 @@ try {
   await assertDesktop();
   await page.locator("#pos-cash-received").fill("");
   console.log("PASS compact cash checkout, customer dialog, search, quote, credit and guarded keyboard shortcuts");
+  await page.setViewportSize({ width: 1366, height: 696 });
+  await search.fill("QA weighted sugar");
+  await page.getByRole("option", { name: /QA weighted sugar/ }).waitFor();
+  await search.press("Enter");
+  await page.getByRole("button", { name: "750g", exact: true }).click();
+  await page.getByRole("button", { name: /Add to Bill/ }).click();
+  await cart.getByText("17 items", { exact: true }).waitFor();
+  await footer.getByText("Rs. 1,750.00", { exact: true }).first().waitFor();
+  const weighted = cart.getByRole("spinbutton", { name: /Qty QA weighted sugar/i });
+  const packaged = cart.getByRole("spinbutton", { name: /Qty Viewport QA item 15/i });
+  assert.equal(await weighted.inputValue(), "0.75");
+  const weightBox = await weighted.boundingBox();
+  const pieceBox = await packaged.boundingBox();
+  assert.ok(Math.abs(weightBox.x - pieceBox.x) <= 2, "Weight and piece quantity controls must align");
+  await cart.getByRole("button", { name: "g / kg / Rs", exact: true }).click();
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByRole("button", { name: "Split", exact: true }).click();
+  await page.locator("#pos-split-method-2").selectOption("card");
+  await page.locator("#pos-split-amount-1").fill("1000");
+  assert.equal(await page.locator("#pos-split-amount-2").inputValue(), "750");
+  await page.locator("#pos-split-amount-2").fill("700");
+  const splitComplete = footer.getByRole("button", { name: "Complete Split Payment", exact: true });
+  assert.ok(await splitComplete.isDisabled(), "Unallocated amount must block completion");
+  await page.getByRole("button", { name: "Fill remaining · Payment 2", exact: true }).click();
+  assert.equal(await page.locator("#pos-split-amount-2").inputValue(), "750");
+  const cash = footer.locator("#pos-cash-received");
+  assert.equal(await cash.count(), 1, "Cash tender belongs in the pinned split footer");
+  await cash.fill("900");
+  assert.ok(await splitComplete.isDisabled(), "Insufficient split cash must block completion");
+  await cash.fill("1500");
+  await footer.getByText("Rs. 500.00", { exact: true }).waitFor();
+  assert.ok(await splitComplete.isEnabled());
+  for (const height of [696, 606]) {
+    await page.setViewportSize({ width: 1366, height });
+    await body.evaluate(el => { el.scrollTop = el.scrollHeight; });
+    await assertDesktop();
+    await assertVisible("#pos-cash-received");
+    assert.ok(await splitComplete.isEnabled());
+    if (process.env.POS_QA_SCREENSHOTS) {
+      await body.evaluate(el => { el.scrollTop = 0; });
+      await left.evaluate(el => { el.scrollTop = 0; });
+      await page.screenshot({ path: process.env.POS_QA_SCREENSHOTS + "/mixed-split-" + height + ".png" });
+    }
+  }
+  await cart.getByRole("button", { name: /Remove.*QA weighted sugar/ }).click();
+  await page.getByRole("button", { name: "Cash", exact: true }).click();
+  await page.locator("#pos-cash-received").fill("");
+  console.log("PASS scanner auto-input, cross-category search, mixed-unit cart, split allocation and pinned tender");
   for (const [width, height] of [[1280, 720], [1366, 606], [1366, 768], [1024, 600], [1920, 1080]]) {
     await page.setViewportSize({ width, height });
     await page.getByRole("button", { name: "Cash", exact: true }).click();
@@ -165,11 +239,11 @@ try {
       await page.getByRole("group", { name: "Payment", exact: true }).getByRole("button", { name: method, exact: true }).click();
       await assertDesktop();
       if (method === "Cheque" || method === "Credit") {
-        assert.ok(await footer.locator("button:last-child").isDisabled(), `${method} requires details before sale completion`);
+        assert.ok(await footer.locator('button[data-testid="pos-complete-sale"]').isDisabled(), `${method} requires details before sale completion`);
       }
       await body.evaluate((element) => { element.scrollTop = element.scrollHeight; });
-      if (method === "Split" && height <= 768) {
-        assert.ok(await body.evaluate((element) => element.scrollTop > 0), "Split payment fields must scroll independently on compact desktop screens");
+      if (method === "Split" && await body.evaluate(el => el.scrollHeight > el.clientHeight + 2)) {
+        assert.ok(await body.evaluate((element) => element.scrollTop > 0), "Overflowing split fields must scroll independently");
       }
       await assertDesktop();
       if (process.env.POS_QA_SCREENSHOTS && width === 1280 && method === "Split") {

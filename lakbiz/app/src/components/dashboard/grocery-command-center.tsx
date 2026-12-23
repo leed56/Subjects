@@ -14,7 +14,7 @@ import {
   StockIcon,
   SuppliersIcon,
 } from "@/components/ui/icons";
-import { formatLkr, formatLkrCompact } from "@/lib/format";
+import { formatLkrFixed, formatLkrCompact } from "@/lib/format";
 import {
   buildRetailDashboardIntelligence,
   type DashboardPeriod,
@@ -116,7 +116,7 @@ function SalesChart({ intel, returnsIncluded }: { intel: RetailDashboardIntellig
       <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
         <div>
           <div className="mt-0.5 flex flex-wrap items-center gap-2">
-            <p className="text-2xl font-bold tracking-[-0.055em] text-slate-950">{formatLkr(intel.periodSales)}</p>
+            <p className="text-2xl font-bold tracking-[-0.055em] text-slate-950">{formatLkrFixed(intel.periodSales)}</p>
             {intel.periodChangePct != null && (
               <span className={`rounded-full px-2 py-1 text-[10px] font-bold ${intel.periodChangePct >= 0 ? "bg-emerald-100 text-emerald-700" : "bg-rose-100 text-rose-700"}`}>
                 {intel.periodChangePct >= 0 ? "▲" : "▼"} {Math.abs(intel.periodChangePct).toFixed(0)}%
@@ -128,22 +128,23 @@ function SalesChart({ intel, returnsIncluded }: { intel: RetailDashboardIntellig
       </div>
       <p className="mb-1 text-[11px] leading-snug text-slate-500">{locale === "si" ? "තීරු මඟින් මුල් බිල්පත් පෙන්වයි. " + (returnsIncluded ? "එකතුවට ණය සටහන් ඇතුළත් වේ." : "ණය සටහන් එකතුවට ඇතුළත් වී නැත.") : locale === "ta" ? "பட்டைகள் அசல் பில்களைக் காட்டுகின்றன. " + (returnsIncluded ? "மொத்தத்தில் கடன் குறிப்புகள் அடங்கும்." : "கடன் குறிப்புகள் மொத்தத்தில் சேர்க்கப்படவில்லை.") : `Bars show invoices. ${returnsIncluded ? "The total includes issued credit notes." : "The total excludes credit notes."}`}</p>
       {intel.trend.every(point => point.revenue === 0) ? (
-        <div className="flex min-h-14 flex-1 items-center justify-center rounded-lg border border-dashed border-slate-200 bg-slate-50/80 px-3 py-2 text-center text-xs font-medium text-slate-600">
-          {locale === "si" ? "තෝරාගත් කාලය තුළ බිල්පත් ආදායමක් නැත." : locale === "ta" ? "தேர்ந்தெடுத்த காலத்தில் பில் வருவாய் இல்லை." : "No invoice revenue in the selected period."}
+        <div className="flex min-h-14 flex-1 flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-slate-200 bg-slate-50/80 px-3 py-2 text-center text-xs font-medium text-slate-600">
+          <span>{locale === "si" ? "තෝරාගත් කාලය තුළ බිල්පත් ආදායමක් නැත." : locale === "ta" ? "தேர்ந்தெடுத்த காலத்தில் பில் வருவாய் இல்லை." : "No invoice revenue in the selected period."}</span>
+          {intel.trend.length > 0 && <span className="text-[10px] tabular-nums text-slate-500">{intel.trend[0].key} – {intel.trend[intel.trend.length - 1].key}</span>}
         </div>
       ) : <div className="flex min-w-0 flex-1 gap-3">
         <div className="flex shrink-0 flex-col justify-between pb-5 text-right text-[10px] tabular-nums text-slate-500" aria-hidden="true">
-          {[0, 1, 2].map(index => <span key={index}>{formatLkr(max - span * index / 2)}</span>)}
+          {[0, 1, 2].map(index => <span key={index}>{formatLkrFixed(max - span * index / 2)}</span>)}
         </div>
         <div className="flex min-w-0 flex-1 flex-col overflow-x-auto pb-1">
           <div className="flex flex-1 gap-2" style={{ minWidth: intel.trend.length * 44 }}>
             {intel.trend.map(point => (
               <div key={point.key} className="group flex min-w-0 flex-1 flex-col items-center gap-1">
-                <div tabIndex={0} title={formatLkr(point.revenue)} aria-label={`${weekdayLabel(point.key)}: ${formatLkr(point.revenue)}`} className="relative flex min-h-[68px] w-full flex-1 items-end justify-center border-b border-slate-200 focus-visible:ring-2 focus-visible:ring-teal-500">
+                <div tabIndex={0} title={formatLkrFixed(point.revenue)} aria-label={`${weekdayLabel(point.key)}: ${formatLkrFixed(point.revenue)}`} className="relative flex min-h-[68px] w-full flex-1 items-end justify-center border-b border-slate-200 focus-visible:ring-2 focus-visible:ring-teal-500">
                   <div className="pointer-events-none absolute inset-0 flex flex-col justify-between" aria-hidden="true">{[0,1,2].map(line => <span key={line} className="border-t border-slate-100" />)}</div>
                   <div className="absolute left-0 right-0 border-t border-slate-400" style={{ bottom: `${zeroPosition}%` }} />
                   <div className="absolute w-full max-w-12 bg-teal-600" style={{ bottom: `${(Math.min(0, point.revenue) - min) / span * 100}%`, height: `${Math.abs(point.revenue) / span * 100}%` }} />
-                  <span className="absolute top-1 z-10 hidden whitespace-nowrap rounded bg-slate-900 px-2 py-1 text-[10px] text-white group-hover:block group-focus-within:block">{formatLkr(point.revenue)}</span>
+                  <span className="absolute top-1 z-10 hidden whitespace-nowrap rounded bg-slate-900 px-2 py-1 text-[10px] text-white group-hover:block group-focus-within:block">{formatLkrFixed(point.revenue)}</span>
                 </div>
                 <span className="whitespace-nowrap text-[10px] text-slate-500">{weekdayLabel(point.key)}</span>
               </div>
@@ -175,7 +176,7 @@ function CategoryRing({ intel, historyAvailable }: { intel: RetailDashboardIntel
           <div className="absolute inset-[13%] flex flex-col items-center justify-center rounded-full bg-white px-1 text-center shadow-inner">
             {visible.length ? (
               <>
-                <span className="whitespace-nowrap text-[11px] font-bold tracking-tight text-slate-950" title={formatLkr(visible.reduce((sum, item) => sum + item.value, 0))}>{formatLkrCompact(visible.reduce((sum, item) => sum + item.value, 0))}</span>
+                <span className="whitespace-nowrap text-[11px] font-bold tracking-tight text-slate-950" title={formatLkrFixed(visible.reduce((sum, item) => sum + item.value, 0))}>{formatLkrCompact(visible.reduce((sum, item) => sum + item.value, 0))}</span>
                 <span className="mt-0.5 text-[9px] font-semibold leading-tight text-slate-500">{locale === "si" ? "එකතුව" : locale === "ta" ? "மொத்தம்" : "Items total"}</span>
               </>
             ) : (
@@ -220,7 +221,7 @@ function RecentTransactions({ data }: { data: AppData }) {
                 <span className="block truncate text-sm font-bold text-slate-800">{sale.customerName || (locale === "si" ? "සාමාන්‍ය ගනුදෙනුකරු" : locale === "ta" ? "நடைப்பயண வாடிக்கையாளர்" : "Walk-in customer")}</span>
                 <span className="mt-0.5 block truncate text-[11px] text-slate-500">{sale.billNo ?? sale.id.slice(0, 8)} · {new Date(sale.date).toLocaleString(locale === "si" ? "si-LK" : locale === "ta" ? "ta-LK" : "en-LK")}</span>
               </span>
-              <span className="shrink-0 tabular-nums text-sm font-bold text-slate-950">{formatLkr(sale.total)}</span>
+              <span className="shrink-0 tabular-nums text-sm font-bold text-slate-950">{formatLkrFixed(sale.total)}</span>
             </Link>
           ))}
         </div>
@@ -253,7 +254,7 @@ function InventorySnapshot({ intel, canSeeFinancials, data }: { intel: RetailDas
           <span className="text-xs font-bold tabular-nums text-emerald-700">{ready}% {text("readyToSell")}</span>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-          <p className="text-[11px] text-slate-600">{locale === "si" ? "සිල්ලර වටිනාකම" : locale === "ta" ? "சில்லறை மதிப்பு" : "Retail value"} {formatLkr(intel.inventorySellValue)}{canSeeFinancials && <> · {locale === "si" ? "පිරිවැය" : locale === "ta" ? "செலவு மதிப்பு" : "Cost value"} {intel.inventoryCostValue == null ? "—" : formatLkr(intel.inventoryCostValue)}</>}</p>
+          <p className="text-[11px] text-slate-600">{locale === "si" ? "සිල්ලර වටිනාකම" : locale === "ta" ? "சில்லறை மதிப்பு" : "Retail value"} {formatLkrFixed(intel.inventorySellValue)}{canSeeFinancials && <> · {locale === "si" ? "පිරිවැය" : locale === "ta" ? "செலவு மதிப்பு" : "Cost value"} {intel.inventoryCostValue == null ? <span title={locale === "si" ? "තොග ඇති භාණ්ඩ කිහිපයක මිලදී ගැනීමේ මිල අස්ථානගත වී ඇත." : locale === "ta" ? "சில கையிருப்புப் பொருட்களுக்கு கொள்முதல் விலை இல்லை." : "One or more in-stock products have no purchase cost."}>{locale === "si" ? "අසම්පූර්ණයි" : locale === "ta" ? "முழுமையில்லை" : "Incomplete"}</span> : formatLkrFixed(intel.inventoryCostValue)}</>}</p>
           {intel.lowStockCount + intel.outOfStockCount > 0 ? (
             <Link href="/stock?filter=low-stock" className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-800 hover:underline">
               <AlertTriangleIcon className="h-3.5 w-3.5 shrink-0" /> {text("shelfAlerts")} · {text("viewStock")} →
@@ -325,11 +326,11 @@ export function GroceryCommandCenter({ data }: { data: AppData }) {
               <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-700"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />{org.isAuthenticated ? text("liveStoreData") : locale === "si" ? "නියැදි දත්ත" : locale === "ta" ? "மாதிரி தரவு" : "Demo data"}</span>
             </div>
             <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-medium text-slate-600">
-              <span>{locale === "si" ? "අද සාමාන්‍ය බිල් අගය" : locale === "ta" ? "இன்றைய சராசரி பில்" : "Avg. bill today"} <strong className="whitespace-nowrap tabular-nums text-slate-950">{formatLkr(intel.averageBasket)}</strong></span>
-              {intel.outstandingCredit != null && <Link href="/customers" className="hover:text-teal-800 hover:underline">{locale === "si" ? "හිඟ ණය" : locale === "ta" ? "நிலுவைக் கடன்" : "Outstanding credit"} <strong className="whitespace-nowrap tabular-nums text-slate-950">{formatLkr(intel.outstandingCredit)}</strong></Link>}
+              <span>{locale === "si" ? "අද සාමාන්‍ය බිල් අගය" : locale === "ta" ? "சராசரி பில் இன்று" : "Avg. bill today"} <strong className="whitespace-nowrap tabular-nums text-slate-950">{formatLkrFixed(intel.averageBasket)}</strong></span>
+              {intel.outstandingCredit != null && <Link href="/customers" className="hover:text-teal-800 hover:underline">{locale === "si" ? "හිඟ ණය" : locale === "ta" ? "கடன் நிலுவை" : "Outstanding credit"} <strong className="whitespace-nowrap tabular-nums text-slate-950">{formatLkrFixed(intel.outstandingCredit)}</strong></Link>}
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-1.5 sm:flex sm:flex-wrap xl:justify-end">
+          <div className={`grid grid-cols-2 gap-1.5 sm:flex sm:flex-wrap xl:justify-end ${locale === "en" ? "" : "xl:grid xl:w-[58%] xl:shrink-0 xl:grid-cols-5"}`}>
             <Link href="/sales" className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg bg-teal-700 px-3.5 py-2 text-center text-xs font-extrabold text-white hover:bg-teal-800 focus-visible:ring-2 focus-visible:ring-teal-500"><PlusIcon className="h-4 w-4 shrink-0" />{text("newBill")}</Link>
             <Link href="/returns" className={actionStyle}><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 shrink-0"><path d="m9 10-5 5 5 5M4 15h11a5 5 0 0 0 0-10h-3" /></svg>{text("return")}</Link>
             <Link href="/stock" className={actionStyle}><StockIcon className="h-4 w-4 shrink-0" />{locale === "si" ? "තොගය යාවත්කාලීන" : locale === "ta" ? "சரக்கைப் புதுப்பி" : "Stock update"}</Link>
@@ -351,10 +352,10 @@ export function GroceryCommandCenter({ data }: { data: AppData }) {
       </section>
 
       <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
-        <StatCard label={text("todaySales")} value={formatLkr(intel.todaySales)} hint={intel.todaySalesChangePct == null ? `${intel.todayTransactions} ${locale === "si" ? "අද බිල්පත්" : locale === "ta" ? "இன்றைய பில்கள்" : "bills today"}` : <><span className={intel.todaySalesChangePct >= 0 ? "text-emerald-600" : "text-rose-600"}>{intel.todaySalesChangePct >= 0 ? "▲" : "▼"} {Math.abs(intel.todaySalesChangePct).toFixed(0)}%</span> {locale === "si" ? "ඊයේට වඩා" : locale === "ta" ? "நேற்றை விட" : "vs yesterday"}</>} icon={<SalesIcon className="h-5 w-5" />} href="/sales" />
+        <StatCard label={text("todaySales")} value={formatLkrFixed(intel.todaySales)} hint={intel.todaySalesChangePct == null ? `${intel.todayTransactions} ${locale === "si" ? "අද බිල්පත්" : locale === "ta" ? "இன்றைய பில்கள்" : "bills today"}` : <><span className={intel.todaySalesChangePct >= 0 ? "text-emerald-600" : "text-rose-600"}>{intel.todaySalesChangePct >= 0 ? "▲" : "▼"} {Math.abs(intel.todaySalesChangePct).toFixed(0)}%</span> {locale === "si" ? "ඊයේට වඩා" : locale === "ta" ? "நேற்றை விட" : "vs yesterday"}</>} icon={<SalesIcon className="h-5 w-5" />} href="/sales" />
         <StatCard label={locale === "si" ? "මෙම මාසයේ බිල්පත්" : locale === "ta" ? "இந்த மாத பில்கள்" : "Bills this month"} value={monthIntel.periodTransactions.toLocaleString("en-LK")} hint={locale === "si" ? "සම්පූර්ණ කළ බිල්පත්" : locale === "ta" ? "முடிக்கப்பட்ட பில்கள்" : "Completed bills"} icon={<BillsIcon className="h-5 w-5" />} href="/bills" />
-        <StatCard label={locale === "si" ? "මෙම මාසයේ ආදායම" : locale === "ta" ? "இந்த மாத வருவாய்" : "Revenue this month"} value={formatLkr(monthIntel.periodSales)} hint={locale === "si" ? "සම්පූර්ණ කළ ගෙවීම් ආදායම" : locale === "ta" ? "முடிக்கப்பட்ட checkout வருவாய்" : "Completed checkout revenue"} icon={<CartIcon className="h-5 w-5" />} href="/reports" />
-        <StatCard label={locale === "si" ? "මෙම මාසයේ ලාභය" : locale === "ta" ? "இந்த மாத லாபம்" : "Profit this month"} value={canSeeFinancials && returnsIncluded && monthIntel.periodProfit != null ? formatLkr(monthIntel.periodProfit) : "—"} hint={canSeeFinancials ? (returnsIncluded ? (locale === "si" ? "සම්පූර්ණ කළ බිල්පත් වලින්" : locale === "ta" ? "முடிக்கப்பட்ட பில்களிலிருந்து" : "From completed bills") : (locale === "si" ? "ණය සටහන් තවම නොලැබේ" : locale === "ta" ? "கடன் குறிப்புகள் கிடைக்கவில்லை" : "Credit notes unavailable")) : (locale === "si" ? "හිමිකරුට පමණි" : locale === "ta" ? "உரிமையாளருக்கு மட்டும்" : "Owner-only metric")} icon={<SuppliersIcon className="h-5 w-5" />} href="/reports" />
+        <StatCard label={locale === "si" ? "මෙම මාසයේ ආදායම" : locale === "ta" ? "இந்த மாத வருவாய்" : "Revenue this month"} value={formatLkrFixed(monthIntel.periodSales)} hint={locale === "si" ? "සම්පූර්ණ කළ ගෙවීම් ආදායම" : locale === "ta" ? "முடிக்கப்பட்ட checkout வருவாய்" : "Completed checkout revenue"} icon={<CartIcon className="h-5 w-5" />} href="/reports" />
+        <StatCard label={locale === "si" ? "මෙම මාසයේ ලාභය" : locale === "ta" ? "இந்த மாத லாபம்" : "Profit this month"} value={canSeeFinancials && returnsIncluded && monthIntel.periodProfit != null ? formatLkrFixed(monthIntel.periodProfit) : "—"} hint={canSeeFinancials ? (returnsIncluded ? (locale === "si" ? "සම්පූර්ණ කළ බිල්පත් වලින්" : locale === "ta" ? "முடிக்கப்பட்ட பில்களிலிருந்து" : "From completed bills") : (locale === "si" ? "ණය සටහන් තවම නොලැබේ" : locale === "ta" ? "கடன் குறிப்புகள் கிடைக்கவில்லை" : "Credit notes unavailable")) : (locale === "si" ? "හිමිකරුට පමණි" : locale === "ta" ? "உரிமையாளருக்கு மட்டும்" : "Owner-only metric")} icon={<SuppliersIcon className="h-5 w-5" />} href="/reports" />
       </div>
       {org.isAuthenticated && currentAccounting !== null && !currentAccounting.returnsAvailable && <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">{locale === "si" ? "බිල් එකතුව පෙන්වයි. ණය සටහන් ඇතුළත් වී නැත." : locale === "ta" ? "பில் மொத்தம் காட்டப்படுகிறது. கடன் குறிப்புகள் சேர்க்கப்படவில்லை." : "Showing invoice totals. Credit note adjustments are currently unavailable."}</p>}
 
