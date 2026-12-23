@@ -1,8 +1,8 @@
 /* Only public static assets and tenant-free static app shells are cached.
  * Tenant API responses, /admin, and /login remain strictly network-only. */
-const VERSION = 'lakbiz-pos-v17';
+const VERSION = 'lakbiz-pos-v18';
 // An already-open checkout may still need immutable chunks from the previous build.
-const PREVIOUS_STATIC = 'lakbiz-pos-v16-static';
+const PREVIOUS_STATIC = 'lakbiz-pos-v17-static';
 const STATIC = VERSION + '-static';
 const SHELLS = VERSION + '-shells';
 const BASE = self.location.pathname.replace(/\/sw\.js$/, '');

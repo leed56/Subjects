@@ -69,7 +69,24 @@ try {
   await page.locator("#language").selectOption("en");
   await page.locator("#search").fill("12345678");
   await page.locator("#search").press("Enter");
+  await page.locator("#cash-received").fill("99.99");
+  assert.equal(await page.locator("#save").isDisabled(), true, "Short cash must block offline checkout");
+  assert.equal(await page.locator("#cash-shortfall").isVisible(), true);
+  await page.locator("#cash-received").fill("100");
+  // Fail receipt rendering after durable persistence, then recover the same
+  // bill from Last bill. The cart must not permit a duplicate checkout.
+  await page.evaluate(() => {
+    const body = document.getElementById("receipt-body");
+    const original = body.replaceChildren;
+    body.replaceChildren = function (...args) {
+      body.replaceChildren = original;
+      throw new Error("QA simulated receipt rendering failure");
+    };
+  });
   await page.locator("#save").click();
+  await page.getByText("Sale saved. Reopen the last bill if needed. Do not collect cash again.", { exact: true }).waitFor();
+  assert.equal(await page.locator("#save").isDisabled(), true);
+  await page.locator("#last-bill").click();
   await page.locator("#receipt").waitFor({ state: "visible" });
   assert.match(await page.locator("#receipt-body").innerText(), /Provisional offline receipt|Pending cloud sync/);
   await page.reload();
@@ -166,7 +183,7 @@ try {
   });
   assert.deepEqual(retained, { count: 1, snapshot: false, otherCache: true });
   await context.close();
-  console.log("PWA offline startup, cash sale, reload, private-route protection and lock passed.");
+  console.log("PWA offline startup, short-cash guard, receipt recovery, cash sale, reload, private-route protection and lock passed.");
 } finally {
   if (browser) await browser.close();
   server.close();

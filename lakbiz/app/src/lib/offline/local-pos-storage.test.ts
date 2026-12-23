@@ -1,7 +1,7 @@
 import "fake-indexeddb/auto";
 import { describe, expect, it } from "vitest";
 import { acknowledgeSale, blockSale, clearSnapshot, clearSnapshotForOtherUser, enqueueSale,
-  countPendingSales, listSales, readSnapshot, retrySale, saveSnapshot, type PosSnapshot } from "../../../public/pos-offline-db.js";
+  countPendingSales, listSales, readSnapshot, readSnapshotRevision, retrySale, saveSnapshot, type PosSnapshot } from "../../../public/pos-offline-db.js";
 
 let counter = 0;
 function fixture() {
@@ -68,4 +68,53 @@ it("counts every pending or blocked bill for the shop before shift close", async
   expect(await countPendingSales(f.orgId)).toBe(1);
   await acknowledgeSale(f.entry("a").id, "B-1");
   expect(await countPendingSales(f.orgId)).toBe(0);
+});
+it("rejects stale cloud stock fetched before enqueue/acknowledgement", async () => {
+  const f = fixture();
+  await saveSnapshot(f.snapshot);
+  const revision = await readSnapshotRevision();
+  await enqueueSale(f.entry("a"));
+  await acknowledgeSale(f.entry("a").id, "LB-a");
+  expect(await saveSnapshot(f.snapshot, revision)).toBe(false);
+  expect((await readSnapshot())?.products[0].stockQty).toBe(1);
+  const freshRevision = await readSnapshotRevision();
+  expect(await saveSnapshot({ ...f.snapshot, products: [{ ...f.snapshot.products[0], stockQty: 1 }] }, freshRevision)).toBe(true);
+});
+
+it("does not replace an uncertain stock baseline under a different login", async () => {
+  const f = fixture();
+  await saveSnapshot(f.snapshot);
+  await enqueueSale(f.entry("a"));
+  await clearSnapshot();
+  expect(await saveSnapshot({ ...f.snapshot, userId: "new-login" })).toBe(false);
+  expect(await readSnapshot()).toBeUndefined();
+  expect(await countPendingSales(f.orgId)).toBe(1);
+  await acknowledgeSale(f.entry("a").id, "B-a");
+  expect(await saveSnapshot({ ...f.snapshot, userId: "new-login" })).toBe(true);
+});
+
+it("invalidates a catalogue response fetched before device lock", async () => {
+  const f = fixture();
+  await saveSnapshot(f.snapshot);
+  const revision = await readSnapshotRevision();
+  await clearSnapshot();
+  expect(await saveSnapshot(f.snapshot, revision)).toBe(false);
+  expect(await readSnapshot()).toBeUndefined();
+});
+
+it("requires the exact to-the-cent tender and rounds each weighted line", async () => {
+  const f = fixture();
+  await saveSnapshot({ ...f.snapshot, products: [
+    { id: "p1", name: "Rice", sellPrice: 100.01, stockQty: 2 },
+    { id: "p2", name: "Sugar", sellPrice: 100.01, stockQty: 2 },
+  ] });
+  const weighted = f.entry("weighted");
+  const payload = { ...weighted.payload, lines: [
+    { productId: "p1", qty: .5, unitPrice: 100.01 },
+    { productId: "p2", qty: .5, unitPrice: 100.01 },
+  ], tenders: [{ id: "weighted-tender", kind: "cash" as const, amount: 100.01 }] };
+  await expect(enqueueSale({ ...weighted, payload })).rejects.toThrow("does not match");
+  payload.tenders[0].amount = 100.02;
+  await enqueueSale({ ...weighted, payload });
+  expect(await countPendingSales(f.orgId)).toBe(1);
 });

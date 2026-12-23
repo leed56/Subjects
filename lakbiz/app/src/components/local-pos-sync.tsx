@@ -6,10 +6,10 @@ import { useLocale } from "@/lib/i18n/locale-provider";
 import { useSubscription } from "@/lib/subscription/subscription-provider";
 import { useAppStore } from "@/lib/store/use-app-store";
 import { finalizeSaleWithTenders } from "@/lib/supabase/sale-tender-client";
-import { isLikelyOfflineOrNetworkError } from "@/lib/offline/atomic-sale-queue";
+import { drainLocalPosQueue } from "@/lib/offline/local-pos-drain";
 import { notifyLocalPosChanged, POS_CHANGED, refreshLocalPosSnapshot, verifyLocalPosAccess } from "@/lib/offline/local-pos";
 import { canUseLocalGroceryPos, OFFLINE_CASH_POS_SECTORS } from "@/lib/offline/local-pos-access";
-import { acknowledgeSale, blockSale, countPendingSales, listSales, retrySale, type PosSale } from "../../public/pos-offline-db.js";
+import { countPendingSales, listSales, retrySale, type PosSale } from "../../public/pos-offline-db.js";
 
 export function LocalPosSync() {
   const { user } = useAuth();
@@ -52,28 +52,19 @@ export function LocalPosSync() {
         if (pending.length) {
           const access = await verifyLocalPosAccess(userId, orgId);
           if (!access || cancelled) return;
-          for (const sale of pending) {
-            if (cancelled || sale.status !== "pending") continue;
-            const response = await finalizeSaleWithTenders(orgId, sale.payload, sale.createdAt);
-            if (cancelled) return;
-            if (response.ok && response.saleId) {
-              const billNo = response.billNo ?? response.saleId;
-              applySyncedPosSale(sale, billNo, response.total);
-              await acknowledgeSale(sale.id, billNo);
-              notifyLocalPosChanged();
-            } else {
-              const error = response.error ?? "Sale could not be synced.";
-              if (isLikelyOfflineOrNetworkError(error)) break;
-              await blockSale(sale.id, error);
-            }
-          }
+          await drainLocalPosQueue({
+            orgId, userId, finalize: finalizeSaleWithTenders,
+            cancelled: () => cancelled,
+            onAcknowledged: applySyncedPosSale,
+            onChanged: notifyLocalPosChanged,
+          });
           await read();
         }
-        if (!refreshing && Date.now() - lastSnapshot > 5 * 60 * 1000) {
+        if (!refreshing && Date.now() - lastSnapshot > 5 * 60 * 1000 && await countPendingSales(orgId) === 0) {
           refreshing = true;
           try {
-            await refreshLocalPosSnapshot(userId, orgId);
-            lastSnapshot = Date.now();
+            const saved = await refreshLocalPosSnapshot(userId, orgId);
+            if (saved) lastSnapshot = Date.now();
           } finally { refreshing = false; }
         }
       } catch {

@@ -341,3 +341,5 @@ body {
   .receipt-modal { max-width: 76mm !important; max-height: none !important; box-shadow: none !important; border-radius: 0 !important; }
   .receipt-paper { padding: 4mm 3mm !important; overflow: visible !important; }
 }
+
+.cash-shortfall:not([hidden]) { display: block; color: #b91c1c; font-size: 12px; font-weight: 600; margin: 4px 0 0; }

@@ -7,7 +7,7 @@ import { groceryProductLabel } from "@/lib/grocery-localization";
 import { canAccessShopRoute } from "@/lib/org-role/permissions";
 import { resolveSubscriptionStatus } from "@/lib/subscription/can";
 import { OFFLINE_CASH_POS_SECTORS } from "@/lib/offline/local-pos-access";
-import { saveSnapshot, type PosSnapshot } from "../../../public/pos-offline-db.js";
+import { readSnapshotRevision, saveSnapshot, type PosSnapshot } from "../../../public/pos-offline-db.js";
 
 export const POS_CHANGED = "lakbiz-local-pos-changed";
 const MAX_OFFLINE_MS = 24 * 60 * 60 * 1000;
@@ -47,6 +47,7 @@ type ProductRow = {
 };
 
 export async function refreshLocalPosSnapshot(userId: string, orgId: string) {
+  const revision = await readSnapshotRevision();
   const access = await verifyLocalPosAccess(userId, orgId);
   const client = createBrowserClient();
   if (!access || !client) return false;
@@ -82,7 +83,8 @@ export async function refreshLocalPosSnapshot(userId: string, orgId: string) {
       };
     }),
   };
-  const saved = await saveSnapshot(snapshot);
+  // Reject a response fetched before a local sale, acknowledgement or lock.
+  const saved = await saveSnapshot(snapshot, revision);
   if (saved) notifyLocalPosChanged();
   return saved;
 }

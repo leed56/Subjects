@@ -48,20 +48,31 @@ async function transaction(mode, fn) {
 export function readSnapshot() {
   return transaction('readonly', state => result(state.get('active')));
 }
-export function saveSnapshot(snapshot) {
+export function readSnapshotRevision() {
+  return transaction('readonly', async state => (await result(state.get('revision'))) || 0);
+}
+async function bumpRevision(state) {
+  const old = (await result(state.get('revision'))) || 0;
+  await result(state.put(old + 1, 'revision'));
+}
+export function saveSnapshot(snapshot, expectedRevision) {
   return transaction('readwrite', async (state, sales) => {
-    const previous = await result(state.get('active'));
+    const revision = (await result(state.get('revision'))) || 0;
+    if (expectedRevision !== undefined && revision !== expectedRevision) return false;
     const records = await result(sales.index('orgId').getAll(snapshot.orgId));
-    if (previous && previous.orgId === snapshot.orgId && previous.userId === snapshot.userId && records.some(sale => sale.status !== 'synced')) {
-      // Keep the original stock baseline and expiry until the queue is resolved.
+    if (records.some(sale => sale.status !== 'synced')) {
+      // A fresh cloud snapshot might already include an unacknowledged sale.
+      // Keep the known baseline (or no access) until all shop bills are resolved,
+      // including bills from another login.
       return false;
     }
     await result(state.put(snapshot, 'active'));
+    await bumpRevision(state);
     return true;
   });
 }
 export function clearSnapshot() {
-  return transaction('readwrite', state => result(state.delete('active')));
+  return transaction('readwrite', async state => { await result(state.delete('active')); await bumpRevision(state); });
 }
 export function listSales(orgId, userId) {
   return transaction('readonly', async (_state, sales) => {
@@ -70,6 +81,7 @@ export function listSales(orgId, userId) {
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   });
 }
+function moneyCents(value) { return Math.round((value + Number.EPSILON) * 100); }
 function validateSnapshot(snapshot, orgId, userId, now) {
   if (!snapshot || snapshot.orgId !== orgId || snapshot.userId !== userId ||
       !Number.isFinite(snapshot.expiresAt) || snapshot.expiresAt <= now) {
@@ -79,8 +91,8 @@ function validateSnapshot(snapshot, orgId, userId, now) {
 export function enqueueSale(entry, now = Date.now()) {
   return transaction('readwrite', async (state, sales) => {
     const snapshot = await result(state.get('active'));
-    validateSnapshot(snapshot, entry.orgId, entry.userId, now);
     const existing = await result(sales.get(entry.id));
+    validateSnapshot(snapshot, entry.orgId, entry.userId, now);
     if (existing) {
       if (existing.orgId !== entry.orgId || existing.userId !== entry.userId) throw new Error('Sale ID is already in use.');
       if (JSON.stringify(existing.payload) !== JSON.stringify(entry.payload)) throw new Error('This sale ID already has a different bill.');
@@ -97,7 +109,7 @@ export function enqueueSale(entry, now = Date.now()) {
       for (const line of sale.payload.lines) reserved.set(line.productId, (reserved.get(line.productId) || 0) + line.qty);
     }
     const products = new Map(snapshot.products.map(product => [product.id, product]));
-    let total = 0;
+    let grossCents = 0;
     for (const line of payload.lines) {
       const product = products.get(line.productId);
       if (!product) throw new Error('This product requires online checkout or a refreshed catalogue.');
@@ -109,24 +121,31 @@ export function enqueueSale(entry, now = Date.now()) {
       const quantity = (reserved.get(line.productId) || 0) + line.qty;
       if (quantity > product.stockQty + 0.000001) throw new Error('Insufficient locally available stock.');
       reserved.set(line.productId, quantity);
-      total += line.qty * line.unitPrice;
+      grossCents += moneyCents(line.qty * line.unitPrice);
     }
-    const discount = payload.discount || 0;
-    if (!Number.isFinite(discount) || discount < 0 || discount > total ||
-        Math.abs(total - discount - payload.tenders[0].amount) > 0.01) {
+    const discount = payload.discount ?? 0;
+    const discountCents = moneyCents(discount);
+    const tenderCents = moneyCents(payload.tenders[0].amount);
+    if (!Number.isFinite(discount) || discount < 0 || discountCents > grossCents ||
+        !Number.isSafeInteger(grossCents) || grossCents - discountCents !== tenderCents || tenderCents <= 0) {
       throw new Error('Cash amount does not match the bill.');
     }
     const saved = { ...entry, status: 'pending' };
     await result(sales.add(saved));
+    await bumpRevision(state);
     return saved;
   });
 }
 export function acknowledgeSale(id, billNo) {
   return transaction('readwrite', async (state, sales) => {
     const sale = await result(sales.get(id));
-    if (!sale || sale.status === 'synced') return;
+    if (!sale || sale.status === 'synced') return false;
     const snapshot = await result(state.get('active'));
-    if (snapshot && snapshot.orgId === sale.orgId) {
+    if (snapshot && snapshot.orgId === sale.orgId && snapshot.userId !== sale.userId) {
+      // A previous version could refresh the same shop under a different user
+      // while this bill was pending. Its stock baseline is ambiguous.
+      await result(state.delete('active'));
+    } else if (snapshot && snapshot.orgId === sale.orgId) {
       const quantities = new Map();
       for (const line of sale.payload.lines) quantities.set(line.productId, (quantities.get(line.productId) || 0) + line.qty);
       snapshot.products = snapshot.products.map(product => ({
@@ -134,7 +153,9 @@ export function acknowledgeSale(id, billNo) {
       }));
       await result(state.put(snapshot, 'active'));
     }
-    await result(sales.put({ ...sale, status: 'synced', billNo }));
+    await result(sales.put({ ...sale, status: 'synced', billNo, error: undefined }));
+    await bumpRevision(state);
+    return true;
   });
 }
 export function blockSale(id, error) {
@@ -153,7 +174,7 @@ export function retrySale(id) {
 export function clearSnapshotForOtherUser(userId) {
   return transaction('readwrite', async state => {
     const snapshot = await result(state.get('active'));
-    if (snapshot && snapshot.userId !== userId) await result(state.delete('active'));
+    if (snapshot && snapshot.userId !== userId) { await result(state.delete('active')); await bumpRevision(state); }
   });
 }
 

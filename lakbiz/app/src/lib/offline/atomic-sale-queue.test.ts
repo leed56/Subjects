@@ -45,7 +45,7 @@ describe("atomic-sale-queue", () => {
 
     expect(readOfflineAtomicSales("org-1")).toHaveLength(2);
 
-    const finalize = vi.fn().mockResolvedValue({ ok: true, saleId: "ok" });
+    const finalize = vi.fn(async (_org, input) => ({ ok: true, saleId: input.saleId }));
     const res = await flushOfflineAtomicSales("org-1", finalize);
 
     expect(res.syncedCount).toBe(2);
@@ -94,4 +94,20 @@ describe("atomic-sale-queue", () => {
   resolveOfflineSettlementReview("org-1", "sale-1");
   expect(readOfflineAtomicSales("org-1")).toHaveLength(0);
 });
+
+  it("retries uncertain responses but leaves explicit conflicts for manual review", async () => {
+    enqueueOfflineAtomicSale("org-1", makeEntry("sale-1"));
+    enqueueOfflineAtomicSale("org-1", makeEntry("sale-2"));
+    const finalize = vi.fn()
+      .mockResolvedValueOnce({ ok: false, error: "Insufficient stock" })
+      .mockResolvedValueOnce({ ok: false, retryable: true, error: "503" })
+      .mockResolvedValueOnce({ ok: true, saleId: "sale-2" });
+    await flushOfflineAtomicSales("org-1", finalize, false);
+    expect(readOfflineAtomicSales("org-1")).toMatchObject([
+      { saleId: "sale-1", retryable: false }, { saleId: "sale-2", retryable: true },
+    ]);
+    await flushOfflineAtomicSales("org-1", finalize, false);
+    expect(finalize).toHaveBeenCalledTimes(3);
+    expect(readOfflineAtomicSales("org-1")).toMatchObject([{ saleId: "sale-1" }]);
+  });
 });

@@ -26,6 +26,8 @@ export type FinalizeSaleWithTendersInput = {
 export type FinalizeSaleWithTendersResult = {
   ok: boolean;
   replayed?: boolean;
+  /** Transport or acknowledgement uncertainty: retry the identical sale ID. */
+  retryable?: boolean;
   saleId?: string;
   billNo?: string;
   total?: number;
@@ -134,7 +136,7 @@ export async function finalizeSaleWithTenders(
   if (!input.lines.length) return { ok: false, error: "Add at least one sale item" };
   if (!input.tenders.length) return { ok: false, error: "Add at least one payment tender" };
 
-  const { data, error } = await supabase.rpc(offlineOccurredAt ? "finalize_offline_cash_sale_v1" : "finalize_sale_with_private_tenders_v3", {
+  const { data, error, status } = await supabase.rpc(offlineOccurredAt ? "finalize_offline_cash_sale_v1" : "finalize_sale_with_private_tenders_v3", {
     p_organization_id: organizationId,
     p_sale_id: input.saleId,
     ...(offlineOccurredAt ? { p_occurred_at: offlineOccurredAt } : {
@@ -168,15 +170,25 @@ export async function finalizeSaleWithTenders(
     })),
   });
 
-  if (error) return { ok: false, error: error.message };
-  const row = (data ?? {}) as Record<string, unknown>;
+  if (error) return { ok: false, error: error.message, retryable: status === 0 || status === 408 || status === 429 || status >= 500 };
+  return decodeSaleFinalization(data, input.saleId);
+}
+
+/** Never manufacture a success/ID when an RPC response is missing or malformed. */
+export function decodeSaleFinalization(data: unknown, expectedSaleId: string): FinalizeSaleWithTendersResult {
+  const row = data && typeof data === "object" && !Array.isArray(data) ? data as Record<string, unknown> : null;
+  if (row?.ok === false) return { ok: false, error: typeof row.error === "string" ? row.error : "Sale was rejected." };
+  if (!row || row.ok !== true || row.sale_id !== expectedSaleId || typeof row.bill_no !== "string" || !row.bill_no.trim() ||
+      (typeof row.total !== "number" && typeof row.total !== "string") || !Number.isFinite(Number(row.total)) || Number(row.total) <= 0) {
+    return { ok: false, retryable: true, error: "Sale confirmation incomplete. Retry the same bill; do not collect payment again." };
+  }
   return {
-    ok: row.ok !== false,
-    replayed: Boolean(row.replayed),
-    saleId: row.sale_id ? String(row.sale_id) : input.saleId,
-    billNo: row.bill_no ? String(row.bill_no) : undefined,
-    total: row.total == null ? undefined : Number(row.total),
-    paymentMethod: row.payment_method ? String(row.payment_method) : undefined,
+    ok: true,
+    replayed: row.replayed === true,
+    saleId: expectedSaleId,
+    billNo: row.bill_no,
+    total: Number(row.total),
+    paymentMethod: typeof row.payment_method === "string" ? row.payment_method : undefined,
     creditAmount: row.credit_amount == null ? undefined : Number(row.credit_amount),
     tenderCount: row.tender_count == null ? undefined : Number(row.tender_count),
   };

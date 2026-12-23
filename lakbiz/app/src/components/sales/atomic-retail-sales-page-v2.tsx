@@ -451,13 +451,15 @@ export function AtomicRetailSalesPageV2() {
   const data = useMemo(() => {
     if (!storeData || !localPending.length) return storeData;
     const reserved = new Map<string, number>();
-    for (const entry of localPending) for (const line of entry.payload.lines) {
-      reserved.set(line.productId, (reserved.get(line.productId) ?? 0) + line.qty);
+    const posted = new Set(storeData.sales.map(sale => sale.id));
+    for (const entry of localPending) {
+      if (entry.orgId !== org.id || entry.userId !== user?.id || posted.has(entry.id)) continue;
+      for (const line of entry.payload.lines) reserved.set(line.productId, (reserved.get(line.productId) ?? 0) + line.qty);
     }
     return { ...storeData, products: storeData.products.map(product => ({
       ...product, stockQty: Math.max(0, product.stockQty - (reserved.get(product.id) ?? 0)),
     })) };
-  }, [storeData, localPending]);
+  }, [storeData, localPending, org.id, user?.id]);
   const [offlineQueue, setOfflineQueue] = useState<OfflineAtomicSaleEntry[]>([]);
   const postSaleDrainLockRef = useRef(false);
 
@@ -485,6 +487,7 @@ export function AtomicRetailSalesPageV2() {
       });
   }, [ready, data, org.id, isOnline, recordCustomerPaymentToCloud]);
   const [syncingOfflineQueue, setSyncingOfflineQueue] = useState(false);
+  const legacySyncLock = useRef(false);
   const closeHeldBills = useCallback(() => setDraftDialogOpen(false), []);
 
   useEffect(() => {
@@ -493,19 +496,21 @@ export function AtomicRetailSalesPageV2() {
     setOfflineQueue(org.id ? readOfflineAtomicSales(org.id) : []);
   }, [org.id]);
 
-  const syncOfflineQueueNow = useCallback(async () => {
-    if (!org.id || syncingOfflineQueue) return;
+  const syncOfflineQueueNow = useCallback(async (retryBlocked = true) => {
+    if (!org.id || legacySyncLock.current) return;
     if (typeof navigator !== "undefined" && !navigator.onLine) return;
     const queued = readOfflineAtomicSales(org.id);
     if (queued.length === 0) return;
+    legacySyncLock.current = true;
     setSyncingOfflineQueue(true);
     let res;
     try {
-      res = await flushOfflineAtomicSales(org.id, finalizeSaleWithTenders);
+      res = await flushOfflineAtomicSales(org.id, finalizeSaleWithTenders, retryBlocked);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Offline bills could not be checked.");
       return;
     } finally {
+      legacySyncLock.current = false;
       setSyncingOfflineQueue(false);
       setOfflineQueue(readOfflineAtomicSales(org.id));
     }
@@ -522,13 +527,16 @@ export function AtomicRetailSalesPageV2() {
     } else if (res.firstError) {
       setMessage(res.firstError);
     }
-  }, [data, locale, org.id, syncingOfflineQueue]);
+  }, [data, locale, org.id]);
 
+  const retryableLegacySales = offlineQueue.some(entry => !entry.saleSynced &&
+    (!entry.lastError || entry.retryable || isLikelyOfflineOrNetworkError(entry.lastError)));
   useEffect(() => {
-    if (isOnline && org.id && offlineQueue.some(entry => !entry.saleSynced && !entry.lastError) && !syncingOfflineQueue) {
-      void syncOfflineQueueNow();
-    }
-  }, [isOnline, org.id, offlineQueue, syncingOfflineQueue, syncOfflineQueueNow]);
+    if (!isOnline || !org.id || !retryableLegacySales) return;
+    void syncOfflineQueueNow(false);
+    const timer = window.setInterval(() => void syncOfflineQueueNow(false), 15000);
+    return () => window.clearInterval(timer);
+  }, [isOnline, org.id, retryableLegacySales, syncOfflineQueueNow]);
 
   useEffect(() => {
     const update = () => setIsDesktopPc(isDesktopHardwareScannerPreferred());
@@ -1986,31 +1994,37 @@ export function AtomicRetailSalesPageV2() {
         // Continue through the online transaction when local storage or the catalogue is unavailable.
       }
       if (savedLocally) {
-      const billNo = "LOCAL-" + saleId;
-      const retailPriceByProductId: Record<string, number> = {};
-      const sinhalaNameByProductId: Record<string, string> = {};
-      for (const line of lines) {
-        const mrp = Number(line.product.customFields.mrp);
-        retailPriceByProductId[line.product.id] = Number.isFinite(mrp) && mrp > 0 ? mrp : line.product.sellPrice;
-        sinhalaNameByProductId[line.product.id] = groceryProductLabel(line.product, "si");
-      }
-      setCompletedReceipt({
-        sale: {
-          id: saleId, billNo, date: createdAt,
-          lines: lines.map(line => ({ productId: line.product.id, productName: line.product.name,
-            qty: line.qty, unitPrice: line.unitPrice, buyPrice: line.product.buyPrice })),
-          discount: discountClamped, total: netTotal,
-          profit: lines.reduce((sum, line) => sum + (line.unitPrice - line.product.buyPrice) * line.qty, 0) - discountClamped,
-          paymentMethod: "cash", creditAmount: 0, tenders: [{ kind: "cash", amount: netTotal }],
-        },
-        cashReceived: cashReceived === "" ? null : Number(cashReceived),
-        changeDue: cashReceived === "" ? null : changeDue,
-        retailPriceByProductId, sinhalaNameByProductId,
-      });
-      resetBill();
-      setMessage("Saved on this device. Pending cloud sync · " + billNo);
-      notifyLocalPosChanged();
-      return;
+        const billNo = "LOCAL-" + saleId;
+        // The transaction is durable; retire the editable cart before touching
+        // any receipt state. A failed presentation must not allow a second sale.
+        resetBill();
+        setMessage("Saved on this device. Pending cloud sync · " + billNo);
+        notifyLocalPosChanged();
+        try {
+          const retailPriceByProductId: Record<string, number> = {};
+          const sinhalaNameByProductId: Record<string, string> = {};
+          for (const line of lines) {
+            const mrp = Number(line.product.customFields.mrp);
+            retailPriceByProductId[line.product.id] = Number.isFinite(mrp) && mrp > 0 ? mrp : line.product.sellPrice;
+            sinhalaNameByProductId[line.product.id] = groceryProductLabel(line.product, "si");
+          }
+          setCompletedReceipt({
+            sale: {
+              id: saleId, billNo, date: createdAt,
+              lines: lines.map(line => ({ productId: line.product.id, productName: line.product.name,
+                qty: line.qty, unitPrice: line.unitPrice, buyPrice: line.product.buyPrice })),
+              discount: discountClamped, total: netTotal,
+              profit: lines.reduce((sum, line) => sum + (line.unitPrice - line.product.buyPrice) * line.qty, 0) - discountClamped,
+              paymentMethod: "cash", creditAmount: 0, tenders: [{ kind: "cash", amount: netTotal }],
+            },
+            cashReceived: cashReceived === "" ? null : Number(cashReceived),
+            changeDue: cashReceived === "" ? null : changeDue,
+            retailPriceByProductId, sinhalaNameByProductId,
+          });
+        } catch {
+          setMessage("Sale saved on this device. Receipt could not be displayed; do not collect cash again. Review Sync Status or the bill history after synchronization.");
+        }
+        return;
       }
     }
     if (typeof navigator !== "undefined" && !navigator.onLine) {
@@ -2032,7 +2046,7 @@ export function AtomicRetailSalesPageV2() {
     }
 
     if (!result.ok || !result.saleId) {
-      if (isLikelyOfflineOrNetworkError(result.error)) {
+      if (result.retryable || isLikelyOfflineOrNetworkError(result.error)) {
         setMessage("Connection lost. Keep this bill open and retry with the same payment when online.");
         return;
       }

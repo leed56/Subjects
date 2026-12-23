@@ -24,6 +24,8 @@ const copy = {
     itemsTotal: 'භාණ්ඩ එකතුව',
     discountShort: 'වට්ටම',
     cashReceived: 'ලැබුණු මුදල',
+    cashShortfall: 'ලැබුණු මුදල බිල්පත් වටිනාකමට වඩා අඩුයි.',
+    savedReceiptWarning: 'බිල්පත සුරකින ලදී. අවසන් බිලෙන් නැවත බලන්න. මුදල් නැවත ලබා නොගන්න.',
     changeLabel: 'ඉතිරි මුදල',
     save: 'ගෙවීම සම්පූර්ණ කරන්න (F9)',
     previewBill: 'බිල බලන්න',
@@ -80,6 +82,8 @@ const copy = {
     itemsTotal: 'பொருட்கள் மொத்தம்',
     discountShort: 'தள்ளுபடி',
     cashReceived: 'பெற்ற பணம்',
+    cashShortfall: 'பெற்ற பணம் பில் தொகையை விடக் குறைவு.',
+    savedReceiptWarning: 'பில் சேமிக்கப்பட்டது. கடைசி பில்லை மீண்டும் பார்க்கவும். பணத்தை மறுபடியும் பெற வேண்டாம்.',
     changeLabel: 'மீதி',
     save: 'கட்டணத்தை முடிக்கவும் (F9)',
     previewBill: 'பில் பார்',
@@ -136,6 +140,8 @@ const copy = {
     itemsTotal: 'Items total',
     discountShort: 'Discount',
     cashReceived: 'Cash received',
+    cashShortfall: 'Cash received is below the bill total.',
+    savedReceiptWarning: 'Sale saved. Reopen the last bill if needed. Do not collect cash again.',
     changeLabel: 'Balance',
     save: 'Complete payment (F9)',
     previewBill: 'Invoice',
@@ -192,6 +198,7 @@ let activeCategory = '__all__';
 const label = product => (lang === 'si' ? product.nameSi : lang === 'ta' ? product.nameTa : '') || product.name;
 const money = value => 'Rs. ' + Number(value || 0).toLocaleString('en-LK', { maximumFractionDigits: 2 });
 const num2 = value => Number(value || 0).toFixed(2);
+const cents = value => Math.round((value + Number.EPSILON) * 100);
 const qtyFmt = value => (Number.isInteger(value) ? String(value) : Number(value).toFixed(3));
 
 function el(tag, text, className) {
@@ -226,24 +233,32 @@ function updateReserved() {
 const available = product => Math.max(0, product.stockQty - (reserved.get(product.id) || 0));
 
 function total() {
-  let gross = 0;
+  let grossCents = 0;
   let mrpSavings = 0;
   for (const [id, qty] of cart) {
     const prod = products.get(id);
     if (!prod) continue;
-    gross += prod.sellPrice * qty;
+    grossCents += cents(prod.sellPrice * qty);
     if (prod.mrp && prod.mrp > prod.sellPrice) {
       mrpSavings += (prod.mrp - prod.sellPrice) * qty;
     }
   }
-  const discount = Math.max(0, Math.min(gross, Number($('discount').value) || 0));
-  const net = Math.round((gross - discount) * 100) / 100;
-  const cashIn = Math.max(0, Number($('cash-received').value) || 0);
-  const change = cashIn >= net && net > 0 ? Math.round((cashIn - net) * 100) / 100 : 0;
-  return { gross, discount, net, cashIn, change, savings: Math.round((mrpSavings + discount) * 100) / 100 };
+  const gross = grossCents / 100;
+  const discount = Math.max(0, Math.min(grossCents, cents(Number($('discount').value) || 0))) / 100;
+  const net = (grossCents - cents(discount)) / 100;
+  const cashRaw = $('cash-received').value.trim();
+  const cashNumber = Number(cashRaw);
+  // Blank means exact cash, consistent with the main POS; explicit short
+  // tender must never be recorded as fully paid.
+  const cashValid = !$('cash-received').validity.badInput &&
+    (cashRaw === '' || (Number.isFinite(cashNumber) && cashNumber >= 0 && cents(cashNumber) >= cents(net)));
+  const cashIn = cashRaw === '' ? net : Math.max(0, cents(cashNumber) / 100);
+  const change = cashValid && net > 0 ? Math.max(0, cents(cashIn) - cents(net)) / 100 : 0;
+  return { gross, discount, net, cashIn, cashValid, change, savings: Math.round((mrpSavings + discount) * 100) / 100 };
 }
 
 function add(product) {
+  if (saving) return;
   const current = cart.get(product.id) || 0;
   const increment = Math.min(1, available(product) - current);
   if (increment <= 0) {
@@ -377,6 +392,7 @@ function renderCart() {
     const stepper = el('div', null, 'qty-stepper');
     const minus = el('button', '−', 'qty-btn');
     minus.type = 'button';
+    minus.disabled = saving;
     minus.onclick = () => {
       const step = product.unit === 'kg' ? 0.25 : 1;
       const next = Math.round((qty - step) * 1000) / 1000;
@@ -385,6 +401,7 @@ function renderCart() {
     };
     const input = el('input', null, 'qty-input');
     input.type = 'number';
+    input.disabled = saving;
     input.min = '0';
     input.step = 'any';
     input.max = String(available(product));
@@ -397,6 +414,7 @@ function renderCart() {
     };
     const plus = el('button', '+', 'qty-btn');
     plus.type = 'button';
+    plus.disabled = saving;
     plus.onclick = () => {
       const step = product.unit === 'kg' ? 0.25 : 1;
       const next = Math.min(available(product), Math.round((qty + step) * 1000) / 1000);
@@ -408,6 +426,7 @@ function renderCart() {
     const right = el('div', null, 'line-right');
     const remove = el('button', '✕', 'remove-btn');
     remove.type = 'button';
+    remove.disabled = saving;
     remove.onclick = () => { cart.delete(id); render(); };
     right.append(el('span', money(product.sellPrice * qty), 'line-total'), remove);
 
@@ -420,7 +439,11 @@ function renderCart() {
   $('items-total').textContent = money(amounts.gross);
   $('total').textContent = money(amounts.net);
   $('change-amount').textContent = money(amounts.change);
-  $('save').disabled = saving || !cart.size || amounts.net <= 0 || !snapshot || Date.now() >= snapshot.expiresAt;
+  $('save').disabled = saving || !cart.size || amounts.net <= 0 || !amounts.cashValid || !snapshot || Date.now() >= snapshot.expiresAt;
+  for (const id of ['new-bill', 'lock', 'search', 'discount', 'cash-received']) $(id).disabled = saving;
+  $('cash-received').setAttribute('aria-invalid', String(!amounts.cashValid));
+  $('cash-shortfall').hidden = amounts.cashValid;
+  $('cash-shortfall').textContent = t('cashShortfall');
   $('preview-bill').disabled = !cart.size || amounts.net <= 0;
   $('last-bill').disabled = !lastReceipt && !pending.length;
 }
@@ -531,10 +554,10 @@ function openReceiptFromSale(sale, cashInOverride) {
       mrp: prod?.mrp || l.unitPrice,
     };
   });
-  const gross = lines.reduce((s, l) => s + l.qty * l.unitPrice, 0);
+  const gross = lines.reduce((s, l) => s + cents(l.qty * l.unitPrice), 0) / 100;
   const mrpSavings = lines.reduce((s, l) => s + Math.max(0, (l.mrp - l.unitPrice) * l.qty), 0);
   const discount = sale.payload.discount || 0;
-  const net = Math.round((gross - discount) * 100) / 100;
+  const net = sale.payload.tenders[0].amount;
   const cashIn = cashInOverride && cashInOverride >= net ? cashInOverride : net;
   const change = Math.round(Math.max(0, cashIn - net) * 100) / 100;
   const rcp = {
@@ -599,6 +622,7 @@ $('search').onkeydown = event => {
 };
 
 $('new-bill').onclick = () => {
+  if (saving) return;
   cart.clear();
   $('discount').value = '0';
   $('cash-received').value = '';
@@ -641,9 +665,10 @@ $('last-bill').onclick = () => {
 };
 
 $('save').onclick = async () => {
-  if (saving || !cart.size || !snapshot) return;
+  if (saving || !cart.size || !snapshot || !total().cashValid || total().net <= 0) return;
   saving = true;
   renderCart();
+  let committed = false;
   try {
     const id = 'sale-' + crypto.randomUUID();
     const createdAt = new Date().toISOString();
@@ -660,17 +685,22 @@ $('save').onclick = async () => {
       tenders: [{ id: id + '-tender-1', kind: 'cash', amount: amounts.net }],
     };
     const savedSale = await enqueueSale({ id, orgId: snapshot.orgId, userId: snapshot.userId, createdAt, payload });
-    openReceiptFromSale(savedSale, amounts.cashIn);
+    // Once IndexedDB commits, this is no longer an editable checkout.
+    // Clear before any receipt rendering, storage read or notification can fail.
+    committed = true;
     cart.clear();
     $('discount').value = '0';
     $('cash-received').value = '';
-    pending = await listSales(snapshot.orgId, snapshot.userId);
+    pending = [...pending.filter(sale => sale.id !== savedSale.id), savedSale];
     updateReserved();
+    signal();
     status();
     $('status').textContent = `${t('saved')} · ${pending.length} ${t('pending')}`;
-    signal();
+    openReceiptFromSale(savedSale, amounts.cashIn);
+    pending = await listSales(snapshot.orgId, snapshot.userId);
+    updateReserved();
   } catch (error) {
-    $('status').textContent = (error.message || '') + ' ' + t('failed');
+    $('status').textContent = committed ? t('savedReceiptWarning') : (error.message || '') + ' ' + t('failed');
   } finally {
     saving = false;
     renderCategories();
@@ -682,6 +712,7 @@ $('print').onclick = () => { window.print(); };
 $('dismiss').onclick = () => { $('receipt').hidden = true; $('search').focus(); void reconnect(); };
 
 $('lock').onclick = async () => {
+  if (saving) return;
   if (cart.size && !confirm(t('discard'))) return;
   try {
     await clearSnapshot();
@@ -719,7 +750,7 @@ async function reconnect() {
 
 window.addEventListener('online', reconnect);
 window.setInterval(() => {
-  if (snapshot && Date.now() >= snapshot.expiresAt) void load();
+  if (snapshot && Date.now() >= snapshot.expiresAt && !saving) void load();
   else void reconnect();
 }, 30000);
 
