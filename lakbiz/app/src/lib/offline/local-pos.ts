@@ -5,12 +5,12 @@ import { createBrowserClient } from "@/lib/supabase/client";
 import { fetchAllPages } from "@/lib/supabase/pagination";
 import { groceryProductLabel } from "@/lib/grocery-localization";
 import { canAccessShopRoute } from "@/lib/org-role/permissions";
+import { computeOfflineLicenseExpiry, getConfiguredOfflineLicenseHours } from "@/lib/offline/workspace-db";
 import { resolveSubscriptionStatus } from "@/lib/subscription/can";
 import { OFFLINE_CASH_POS_SECTORS } from "@/lib/offline/local-pos-access";
 import { readSnapshotRevision, saveSnapshot, type PosSnapshot } from "../../../public/pos-offline-db.js";
 
 export const POS_CHANGED = "lakbiz-local-pos-changed";
-const MAX_OFFLINE_MS = 24 * 60 * 60 * 1000;
 
 export function notifyLocalPosChanged() {
   if (typeof window === "undefined") return;
@@ -30,11 +30,12 @@ export async function verifyLocalPosAccess(userId: string, orgId: string) {
     status: sub.status, trialEndsAt: sub.trialEndsAt, currentPeriodEnd: sub.currentPeriodEnd,
   });
   if (status !== "active" && status !== "trialing") return null;
-  const end = status === "trialing" ? sub.trialEndsAt : sub.currentPeriodEnd;
+  const expiresAt = computeOfflineLicenseExpiry({ status, trialEndsAt: sub.trialEndsAt, currentPeriodEnd: sub.currentPeriodEnd }, getConfiguredOfflineLicenseHours(orgId));
+  if (!expiresAt) return null;
   return {
     shopName: verified.org.name,
     shopPhone: verified.org.phone,
-    expiresAt: Math.min(Date.now() + MAX_OFFLINE_MS, end ? Date.parse(end) : Infinity),
+    expiresAt,
   };
 }
 

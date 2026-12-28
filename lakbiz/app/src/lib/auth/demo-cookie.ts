@@ -1,4 +1,4 @@
-import { isStaleSupabaseRefreshError } from "@/lib/supabase/session-error";
+import { isConcurrentSupabaseRefreshError, isStaleSupabaseRefreshError } from "@/lib/supabase/session-error";
 
 export const DEMO_MODE_COOKIE = "lakbiz-demo-mode";
 export const DEMO_ORG_KEY = "lakbiz-org-demo";
@@ -72,7 +72,7 @@ export function clearDemoSessionArtifacts(): void {
  * flaky connections never wipe out a valid local session user.
  */
 export function isDefinitiveAuthRejection(error: unknown): boolean {
-  if (!error) return false;
+  if (!error || isConcurrentSupabaseRefreshError(error)) return false;
   if (isStaleSupabaseRefreshError(error)) return true;
   if (typeof error === "object") {
     const err = error as { name?: string; status?: number; message?: string };

@@ -41,3 +41,13 @@ export function isStaleSupabaseRefreshError(error: unknown): boolean {
 
   return false;
 }
+
+
+/** A concurrent rotation is not proof of revocation; another request or tab
+ * may already have persisted the new refresh token. */
+export function isConcurrentSupabaseRefreshError(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const candidate = error as { code?: unknown; message?: unknown };
+  return candidate.code === "refresh_token_already_used" ||
+    (typeof candidate.message === "string" && /refresh.{0,30}(already.used|already_used)/i.test(candidate.message));
+}

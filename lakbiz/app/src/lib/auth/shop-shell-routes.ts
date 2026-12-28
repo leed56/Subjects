@@ -1,0 +1,14 @@
+/** Only tenant-free, statically generated client shop shells. Never include API
+ * routes, admin pages, invoice details or server-rendered private documents. */
+const routes = new Set([
+  "/dashboard", "/sales", "/stock", "/bills", "/customers", "/suppliers", "/reports",
+  "/jobs", "/schedule", "/workforce", "/assets", "/teams", "/job-costing", "/vehicles",
+  "/expenses", "/vat", "/returns", "/banking", "/pulse", "/textile/trade-control",
+  "/textile/owner-intelligence", "/stock/rolls", "/stock/cutting", "/stock/dispatch",
+  "/stock/advanced", "/settings/shop", "/settings/sync", "/settings/plans",
+  "/settings/notifications", "/settings/team",
+]);
+export function isStaticShopShell(path: string): boolean {
+  const normalized = path.replace(/^\/lakbiz(?=\/|$)/, "").replace(/\/$/, "");
+  return routes.has(normalized);
+}

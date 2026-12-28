@@ -1,8 +1,10 @@
 /* Only public static assets and tenant-free static app shells are cached.
  * Tenant API responses, /admin, and /login remain strictly network-only. */
-const VERSION = 'lakbiz-pos-v18';
+const VERSION = 'lakbiz-pos-v20';
 // An already-open checkout may still need immutable chunks from the previous build.
-const PREVIOUS_STATIC = 'lakbiz-pos-v17-static';
+const PREVIOUS_VERSIONS = ['lakbiz-pos-v19', 'lakbiz-pos-v18'];
+const PREVIOUS_STATIC = PREVIOUS_VERSIONS.map(version => version + '-static');
+const PREVIOUS_SHELLS = PREVIOUS_VERSIONS.map(version => version + '-shells');
 const STATIC = VERSION + '-static';
 const SHELLS = VERSION + '-shells';
 const BASE = self.location.pathname.replace(/\/sw\.js$/, '');
@@ -53,7 +55,7 @@ self.addEventListener('activate', event => {
     caches.keys()
       .then(keys => Promise.all(
         keys
-          .filter(key => key.startsWith('lakbiz-') && key !== STATIC && key !== SHELLS && key !== PREVIOUS_STATIC)
+          .filter(key => key.startsWith('lakbiz-') && key !== STATIC && key !== SHELLS && !PREVIOUS_STATIC.includes(key) && !PREVIOUS_SHELLS.includes(key))
           .map(key => caches.delete(key)),
       ))
       .then(() => self.clients.claim()),
@@ -120,9 +122,12 @@ async function cachedStaticAsset(request) {
   const cached = await (await caches.open(STATIC)).match(request);
   if (cached?.ok) return cached;
   const url = new URL(typeof request === 'string' ? request : request.url, self.location.origin);
-  if (url.pathname.startsWith(BASE + '/_next/static/') && await caches.has(PREVIOUS_STATIC)) {
-    const previous = await (await caches.open(PREVIOUS_STATIC)).match(request);
-    if (previous?.ok) return previous;
+  if (url.pathname.startsWith(BASE + '/_next/static/')) {
+    for (const name of PREVIOUS_STATIC) {
+      if (!await caches.has(name)) continue;
+      const previous = await (await caches.open(name)).match(request);
+      if (previous?.ok) return previous;
+    }
   }
   return undefined;
 }
@@ -191,9 +196,11 @@ async function networkDocument(event, request, pathname, posRoute, shellRoute) {
 
   // Offline fallback 1: Serve the cached full LakBiz static app shell (same UI online & offline!)
   if (shellRoute) {
-    const shells = await caches.open(SHELLS);
-    const cachedShell = await shells.match(pathname);
-    if (cachedShell && await shellIsComplete(cachedShell)) return cachedShell;
+    for (const name of [SHELLS, ...PREVIOUS_SHELLS]) {
+      if (!await caches.has(name)) continue;
+      const cachedShell = await (await caches.open(name)).match(pathname);
+      if (cachedShell && await shellIsComplete(cachedShell)) return cachedShell;
+    }
   }
 
   // Offline fallback 2: Dedicated offline POS shell for /sales, /dashboard, /

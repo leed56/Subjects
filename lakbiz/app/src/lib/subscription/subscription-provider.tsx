@@ -6,6 +6,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { useAuth } from "@/components/auth-provider";
@@ -27,6 +28,9 @@ import {
   loadValidOfflineWorkspaceLicense,
   saveOfflineWorkspaceLicense,
 } from "@/lib/offline/workspace-db";
+import { clearSnapshot } from "../../../public/pos-offline-db.js";
+import { readRememberedSessionUser } from "@/lib/auth/remembered-session";
+import { useOnlineStatus } from "@/lib/offline/connectivity";
 import { sectorAllowsRoute } from "@/lib/sector-features";
 import { defaultTrialSubscription } from "./plans";
 import {
@@ -105,7 +109,8 @@ export function SubscriptionProvider({
 }: {
   children: React.ReactNode;
 }) {
-  const { user, loading: authLoading } = useAuth();
+  const { user, loading: authLoading, verifiedOnline } = useAuth();
+  const isOnline = useOnlineStatus();
   const [ready, setReady] = useState(false);
   const [clock, setClock] = useState(() => Date.now());
   const [subscription, setSubscription] = useState<SubscriptionState>(unavailableSubscription);
@@ -117,12 +122,26 @@ export function SubscriptionProvider({
     role: "cashier",
   });
   const [isPlatformAdmin, setIsPlatformAdmin] = useState(false);
+  const [resolvedUserId, setResolvedUserId] = useState<string | null | undefined>(undefined);
+  const [offlineExpiry, setOfflineExpiry] = useState<number | null>(null);
+  const [source, setSource] = useState<"cloud" | "offline" | "none">("none");
+  const accountScope = useRef(user?.id ?? null);
+  useEffect(() => {
+    accountScope.current = user?.id ?? null;
+    return () => { accountScope.current = null; };
+  }, [user?.id]);
 
   const loadFromCloud = useCallback(async () => {
-    if (!isSupabaseConfigured() || !user) return false;
+    if (!isSupabaseConfigured() || !user || !verifiedOnline || !isOnline) return false;
+    const isCurrent = () => accountScope.current === user.id && navigator.onLine &&
+      readRememberedSessionUser()?.id === user.id;
 
     const supabase = createBrowserClient();
     if (supabase && (await isPlatformAdminClient(supabase))) {
+      if (!isCurrent()) return false;
+      setSource("cloud");
+      setOfflineExpiry(null);
+      setResolvedUserId(user.id);
       setIsPlatformAdmin(true);
       setOrg({
         id: null,
@@ -143,13 +162,23 @@ export function SubscriptionProvider({
       return true;
     }
 
-    setIsPlatformAdmin(false);
-
     const data = await fetchUserOrg();
-    if (!data?.org) {
-      return false;
+    if (!isCurrent() || !data || data.user.id !== user.id) return false;
+    setIsPlatformAdmin(false);
+    setResolvedUserId(user.id);
+    if (!data.org) {
+      // Successful membership lookup with no membership is revocation, not
+      // a connection error. Do not resurrect the cached shop.
+      await Promise.all([clearOfflineWorkspaceLicense(user.id), clearSnapshot().catch(() => {})]);
+      if (!isCurrent()) return false;
+      setSource("none");
+      setOfflineExpiry(null);
+      setOrg({ id: null, name: "", sector: "grocery", isAuthenticated: false, role: "cashier" });
+      setSubscription(unavailableSubscription);
+      return true;
     }
 
+    setSource("cloud");
     const nextOrg: OrganizationState = {
       id: data.org.id,
       name: data.org.name,
@@ -180,8 +209,9 @@ export function SubscriptionProvider({
       canAccess(nextSubscription, "offline", nextOrg.sector)
         ? computeOfflineLicenseExpiry(nextSubscription, durationHours)
         : null;
+    setOfflineExpiry(expiresAt);
     if (expiresAt) {
-      void saveOfflineWorkspaceLicense({
+      await saveOfflineWorkspaceLicense({
         userId: user.id,
         org: nextOrg,
         subscription: nextSubscription,
@@ -190,9 +220,10 @@ export function SubscriptionProvider({
         durationHours,
         isPlatformAdmin: false,
       });
+      if (!isCurrent()) return false;
       // Warm generic static app-shell routes for this sector in the Service Worker
       // so the exact same dashboard & screens open offline even after PC restart.
-      if (typeof navigator !== "undefined" && navigator.serviceWorker?.controller) {
+      if (typeof navigator !== "undefined" && navigator.serviceWorker) {
         const sectorRoutes: Record<string, string[]> = {
           ac_hvac: ["/dashboard", "/jobs", "/schedule", "/workforce", "/assets", "/teams", "/job-costing", "/customers", "/stock", "/sales", "/bills", "/reports", "/settings/sync"],
           car_sales: ["/dashboard", "/vehicles", "/customers", "/sales", "/bills", "/expenses", "/reports", "/settings/sync"],
@@ -201,112 +232,105 @@ export function SubscriptionProvider({
         const routes = sectorRoutes[nextOrg.sector] ?? [
           "/dashboard", "/sales", "/stock", "/bills", "/customers", "/suppliers", "/reports", "/returns", "/expenses", "/settings/sync",
         ];
-        navigator.serviceWorker.controller.postMessage({ type: "WARM_SHELLS", routes });
+        const controller = navigator.serviceWorker.controller;
+        if (controller) controller.postMessage({ type: "WARM_SHELLS", routes });
+        else void navigator.serviceWorker.ready.then(registration => {
+          if (isCurrent()) registration.active?.postMessage({ type: "WARM_SHELLS", routes });
+        }).catch(() => {});
       }
     } else {
-      void clearOfflineWorkspaceLicense(user.id);
+      await clearOfflineWorkspaceLicense(user.id);
+      if (isCurrent()) await clearSnapshot().catch(() => {});
     }
     return true;
-  }, [user]);
+  }, [user, verifiedOnline, isOnline]);
 
   useEffect(() => {
     let cancelled = false;
-
-    if (authLoading) {
-      setReady(false);
-      return () => {
-        cancelled = true;
-      };
-    }
-
-    setReady(false);
-    if (!user) {
+    const userId = user?.id ?? null;
+    const unavailable = () => {
       setIsPlatformAdmin(false);
+      setSource("none");
+      setOfflineExpiry(null);
+      setSubscription(unavailableSubscription);
+      setOrg({ id: null, name: "", sector: "grocery", isAuthenticated: false, role: "cashier" });
+      setResolvedUserId(userId);
+      setReady(true);
+    };
+    if (authLoading) { setReady(false); return; }
+    if (!user) {
+      unavailable();
       if (hasExplicitDemoCookie()) {
         setSubscription(loadDemoSubscription());
         setOrg(loadDemoOrg());
-      } else {
-        // Never silently switch an unauthenticated or session-expired browser into
-        // Demo Shop unless the user explicitly opted into demo mode.
-        setSubscription(unavailableSubscription);
-        setOrg({ id: null, name: "", sector: "grocery", isAuthenticated: false, role: "cashier" });
       }
-      setReady(true);
-      return () => {
-        cancelled = true;
-      };
+      return;
     }
-
-    const restoreFromOfflineLicense = async (): Promise<boolean> => {
-      if (!user?.id) return false;
+    // Hydrate the already verified licence before any network call. No old
+    // account's workspace is retained when this account lacks a valid grant.
+    const restore = async () => {
       const license = await loadValidOfflineWorkspaceLicense(user.id);
-      if (!license || cancelled) return false;
-      setIsPlatformAdmin(license.isPlatformAdmin);
+      if (cancelled) return false;
+      if (!license) { unavailable(); return false; }
+      setIsPlatformAdmin(false); // Platform administration is never offline.
       setOrg(license.org);
       setSubscription(license.subscription);
+      setSource("offline");
+      setOfflineExpiry(license.expiresAt);
+      setResolvedUserId(user.id);
+      setReady(true);
       return true;
     };
-
-    // Offline-first startup: immediately hydrate from the verified IndexedDB
-    // workspace licence (takes ~2ms) so opening the app offline or restarting
-    // the PC NEVER hangs on "Loading your workspace...". When online, cloud
-    // verification still runs immediately in the background to refresh or revoke.
+    let checking = false;
+    const verify = async () => {
+      if (cancelled || checking) return;
+      checking = true;
+      try {
+        if (!verifiedOnline || !isOnline) { await restore(); return; }
+        const loaded = await loadFromCloud();
+        if (!cancelled && !loaded) await restore();
+      } catch { if (!cancelled) await restore(); }
+      finally { checking = false; if (!cancelled) setReady(true); }
+    };
     void (async () => {
-      const restored = await restoreFromOfflineLicense();
+      // If online verification has succeeded, restore cached licence first
+      // only when present; a Starter account can still load online normally.
+      const restored = await loadValidOfflineWorkspaceLicense(user.id);
       if (cancelled) return;
       if (restored) {
+        setOrg(restored.org);
+        setSubscription(restored.subscription);
+        setSource("offline");
+        setOfflineExpiry(restored.expiresAt);
+        setResolvedUserId(user.id);
         setReady(true);
       }
-
-      if (typeof navigator !== "undefined" && navigator.onLine === false) {
-        if (!restored) {
-          setOrg((prev) =>
-            prev.isAuthenticated && prev.id
-              ? prev
-              : { id: null, name: "Workspace unavailable", sector: "grocery", isAuthenticated: true, role: "cashier" },
-          );
-          setSubscription((prev) =>
-            !prev.isDemo && prev.status !== "read_only" ? prev : unavailableSubscription,
-          );
-          setReady(true);
-        }
-        return;
-      }
-
-      try {
-        const loaded = await loadFromCloud();
-        if (cancelled) return;
-        if (!loaded && !restored) {
-          setOrg((prev) =>
-            prev.isAuthenticated && prev.id
-              ? prev
-              : { id: null, name: "Workspace unavailable", sector: "grocery", isAuthenticated: true, role: "cashier" },
-          );
-          setSubscription((prev) =>
-            !prev.isDemo && prev.status !== "read_only" ? prev : unavailableSubscription,
-          );
-        }
-        setReady(true);
-      } catch {
-        if (cancelled) return;
-        if (!restored) {
-          setOrg((prev) =>
-            prev.isAuthenticated && prev.id
-              ? prev
-              : { id: null, name: "Workspace unavailable", sector: "grocery", isAuthenticated: true, role: "cashier" },
-          );
-          setSubscription((prev) =>
-            !prev.isDemo && prev.status !== "read_only" ? prev : unavailableSubscription,
-          );
-        }
-        setReady(true);
-      }
+      await verify();
     })();
-
+    // Renew the grant while the owner is working. Reconnect and auth changes
+    // rerun this effect; visibility/timer checks also catch changed membership.
+    const timer = window.setInterval(() => void verify(), 5 * 60 * 1000);
+    const visible = () => { if (document.visibilityState === "visible") void verify(); };
+    // Notice explicit device lock even with the same signed-in user.
+    const onLicenseChanged = () => {
+      if (!verifiedOnline || !isOnline) void restore();
+    };
+    window.addEventListener("lakbiz-offline-license-changed", onLicenseChanged);
+    const storageChanged = (event: StorageEvent) => {
+      if (event.key === "lakbiz-offline-license-changed") onLicenseChanged();
+    };
+    window.addEventListener("storage", storageChanged);
+    document.addEventListener("visibilitychange", visible);
+    navigator.serviceWorker?.addEventListener("controllerchange", visible);
     return () => {
       cancelled = true;
+      window.clearInterval(timer);
+      window.removeEventListener("lakbiz-offline-license-changed", onLicenseChanged);
+      window.removeEventListener("storage", storageChanged);
+      document.removeEventListener("visibilitychange", visible);
+      navigator.serviceWorker?.removeEventListener("controllerchange", visible);
     };
-  }, [user, authLoading, loadFromCloud]);
+  }, [user, authLoading, verifiedOnline, isOnline, loadFromCloud]);
 
   useEffect(() => {
     const refreshClock = () => setClock(Date.now());
@@ -336,14 +360,21 @@ export function SubscriptionProvider({
     setSubscription((prev) => ({ ...prev, billingCycle }));
   }, []);
 
+  const scopeReady = ready && resolvedUserId === (user?.id ?? null) && !authLoading;
+  const leaseExpired = !!user && (source === "offline" || !verifiedOnline || !isOnline) &&
+    (offlineExpiry == null || offlineExpiry <= clock);
+  const effectiveOrg = useMemo<OrganizationState>(() => scopeReady && !leaseExpired
+    ? org : { id: null, name: "", sector: "grocery", isAuthenticated: false, role: "cashier" },
+    [scopeReady, leaseExpired, org]);
   const effectiveSubscription = useMemo(() => {
+    if (!scopeReady || leaseExpired) return unavailableSubscription;
     const status = resolveSubscriptionStatus(subscription, clock);
     return status === subscription.status ? subscription : { ...subscription, status };
-  }, [subscription, clock]);
+  }, [subscription, clock, scopeReady, leaseExpired]);
 
   const can = useCallback(
-    (feature: FeatureKey) => canAccess(effectiveSubscription, feature, org.sector),
-    [effectiveSubscription, org.sector],
+    (feature: FeatureKey) => canAccess(effectiveSubscription, feature, effectiveOrg.sector),
+    [effectiveSubscription, effectiveOrg.sector],
   );
 
   const daysLeftInTrial = useMemo(() => {
@@ -352,18 +383,18 @@ export function SubscriptionProvider({
   }, [effectiveSubscription, clock]);
 
   const isReadOnly = isReadOnlyStatus(effectiveSubscription.status);
-  const orgRole = org.role;
+  const orgRole = effectiveOrg.role;
 
   const value = useMemo<SubscriptionContextValue>(
     () => ({
-      ready,
-      org,
+      ready: scopeReady,
+      org: effectiveOrg,
       subscription: effectiveSubscription,
-      isPlatformAdmin,
+      isPlatformAdmin: scopeReady && !leaseExpired && isPlatformAdmin,
       orgRole,
       canSeeFinancials: canSeeFinancials(orgRole),
       canManageTeam: canManageTeam(orgRole),
-      canAccessShopRoute: (href: string) => sectorAllowsRoute(org.sector, href) && checkShopRoute(orgRole, href),
+      canAccessShopRoute: (href: string) => sectorAllowsRoute(effectiveOrg.sector, href) && checkShopRoute(orgRole, href),
       canAccessSettingsPath: (pathname: string) => checkSettingsPath(orgRole, pathname),
       can,
       daysLeftInTrial,
@@ -373,10 +404,11 @@ export function SubscriptionProvider({
       refreshOrg: loadFromCloud,
     }),
     [
-      ready,
-      org,
+      scopeReady,
+      effectiveOrg,
       effectiveSubscription,
       isPlatformAdmin,
+      leaseExpired,
       orgRole,
       can,
       daysLeftInTrial,

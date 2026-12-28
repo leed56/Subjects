@@ -11,6 +11,7 @@
  * - Never stores passwords or raw secrets.
  */
 
+import { canAccess } from "@/lib/subscription/can";
 import type { AppData } from "@/lib/store/types";
 import type { OrganizationState, SubscriptionState } from "@/lib/subscription/types";
 
@@ -205,14 +206,24 @@ export async function loadValidOfflineWorkspaceLicense(
     const record = await reqPromise<OfflineWorkspaceLicense | undefined>(
       tx.objectStore(STORE_LICENSES).get(userId),
     );
-    if (!record) return null;
-    if (!Number.isFinite(record.expiresAt) || record.expiresAt <= now) {
+    if (!record || record.userId !== userId || !record.org?.id || !record.org.isAuthenticated ||
+        record.isPlatformAdmin || !record.subscription || !canAccess(record.subscription, "offline", record.org.sector)) return null;
+    if (!Number.isFinite(record.issuedAt) || record.issuedAt > now + 60_000 ||
+        !Number.isFinite(record.expiresAt) || record.expiresAt <= now ||
+        record.expiresAt > record.issuedAt + MAX_OFFLINE_LICENSE_HOURS * 3600_000 ||
+        record.expiresAt > (computeOfflineLicenseExpiry(record.subscription, record.durationHours, record.issuedAt) ?? 0)) {
       return null;
     }
     return record;
   } catch {
     return null;
   }
+}
+
+function signalLicenseChanged() {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new Event("lakbiz-offline-license-changed"));
+  try { localStorage.setItem("lakbiz-offline-license-changed", String(Date.now()) + Math.random()); } catch { /* noop */ }
 }
 
 export async function clearOfflineWorkspaceLicense(userId?: string | null): Promise<void> {
@@ -225,6 +236,7 @@ export async function clearOfflineWorkspaceLicense(userId?: string | null): Prom
     } else {
       await reqPromise(tx.objectStore(STORE_LICENSES).clear());
     }
+    signalLicenseChanged();
   } catch {
     /* ignore */
   }

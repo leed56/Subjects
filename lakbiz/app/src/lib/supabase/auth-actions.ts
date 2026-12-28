@@ -166,25 +166,27 @@ export async function fetchUserOrg() {
 
   try {
     const {
-      data: { user },
+      data: { user }, error: userError,
     } = await supabase.auth.getUser();
-    if (!user) return null;
+    if (userError || !user) return null;
 
-    const { data: memberRows } = await supabase
+    const { data: memberRows, error: memberError } = await supabase
       .from("org_members")
       .select("organization_id, role, organizations(id, name, name_si, phone, sector)")
       .eq("user_id", user.id)
       .limit(1);
 
+    if (memberError) return null;
     const member = memberRows?.[0];
     if (!member) return { user, org: null, subscription: null, role: null };
 
-    const { data: subscription } = await supabase
+    const { data: subscription, error: subscriptionError } = await supabase
       .from("subscriptions")
       .select("plan_id, status, billing_cycle, trial_ends_at, current_period_end")
       .eq("organization_id", member.organization_id)
       .maybeSingle();
 
+    if (subscriptionError) return null;
     const orgRaw = member.organizations;
     const orgRow = Array.isArray(orgRaw) ? orgRaw[0] : orgRaw;
 

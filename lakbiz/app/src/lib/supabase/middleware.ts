@@ -7,7 +7,8 @@ import {
 } from "@/lib/org-role/permissions";
 import type { OrgRole } from "@/lib/subscription/types";
 import { withBasePath } from "@/lib/base-path";
-import { isStaleSupabaseRefreshError } from "@/lib/supabase/session-error";
+import { isStaticShopShell } from "@/lib/auth/shop-shell-routes";
+import { isConcurrentSupabaseRefreshError, isStaleSupabaseRefreshError } from "@/lib/supabase/session-error";
 
 const DEMO_MODE_COOKIE = "lakbiz-demo-mode";
 const SUPABASE_AUTH_COOKIE_PATTERN = /^sb-.+-auth-token(?:\.\d+)?$/i;
@@ -90,18 +91,6 @@ function clearDemoModeCookie(response: NextResponse, request: NextRequest): void
   }
 }
 
-function isConcurrentRefreshRaceError(error: unknown): boolean {
-  if (!error || typeof error !== "object") return false;
-  const candidate = error as { code?: unknown; message?: unknown };
-  const code = typeof candidate.code === "string" ? candidate.code.toLowerCase() : "";
-  const msg = typeof candidate.message === "string" ? candidate.message.toLowerCase() : "";
-  return (
-    code === "refresh_token_already_used" ||
-    msg.includes("already used") ||
-    msg.includes("already_used")
-  );
-}
-
 function isClientRscNavigation(request: NextRequest): boolean {
   const fetchMode = request.headers.get("sec-fetch-mode");
   const fetchDest = request.headers.get("sec-fetch-dest");
@@ -141,13 +130,16 @@ export async function updateSession(request: NextRequest) {
   // Fast path for client-side Next.js App Router tab switches & prefetches:
   // Avoids two sequential Supabase cloud roundtrips (getUser + org_members) on
   // every sidebar click AND prevents parallel prefetch requests from racing a
-  // refresh-token rotation and wiping out a valid session. Full document loads
+  // refresh-token rotation and wiping out a valid session. Non-shell document loads
   // still run complete server-side auth + role checks below, and every data
   // query remains protected by Supabase RLS + client ShopRouteGuard.
-  if (isClientRscNavigation(request) && hasAuthCookie && !pathname.startsWith("/admin")) {
+  if (hasAuthCookie && (isStaticShopShell(pathname) ||
+      (isClientRscNavigation(request) && !pathname.startsWith("/admin")))) {
     if (demoModeEnabled) clearDemoModeCookie(supabaseResponse, request);
     return supabaseResponse;
   }
+
+  if (pathname === "/login" || pathname === "/lakbiz/login") return supabaseResponse;
 
   let userId: string | null = null;
 
@@ -183,8 +175,12 @@ export async function updateSession(request: NextRequest) {
       } = await supabase.auth.getUser();
 
       if (error) {
-        if (isStaleSupabaseRefreshError(error) && !isConcurrentRefreshRaceError(error)) {
+        if (isStaleSupabaseRefreshError(error) && !isConcurrentSupabaseRefreshError(error)) {
           clearStaleSupabaseSessionCookies(supabaseResponse, request);
+        } else if (isConcurrentSupabaseRefreshError(error) || error.name === "AuthRetryableFetchError") {
+          // A competing refresh or network interruption must never send
+          // Set-Cookie deletion headers back over a still-valid browser session.
+          supabaseResponse = NextResponse.next();
         }
       } else {
         userId = user?.id ?? null;
@@ -207,7 +203,7 @@ export async function updateSession(request: NextRequest) {
         }
       }
     } catch (error) {
-      if (isStaleSupabaseRefreshError(error) && !isConcurrentRefreshRaceError(error)) {
+      if (isStaleSupabaseRefreshError(error) && !isConcurrentSupabaseRefreshError(error)) {
         clearStaleSupabaseSessionCookies(supabaseResponse, request);
       }
       // Protected routes fail closed; demo access remains an explicit choice.
