@@ -36,8 +36,8 @@
 | **Phase 4** | **Accounting Engine (GL)** | Backend available, frontend missing | **Implemented & Verified** | Wired `/accounting` to deployed `ledger_accounts`, `journal_batches`, `journal_lines`, `initialize_general_ledger`, `post_general_ledger_journal`, and `get_general_ledger_trial_balance`. |
 | **Phase 4** | **Financial Statements** | Partially implemented | **Implemented & Verified** | Deterministic Trial Balance, Profit & Loss (Gross vs Net Profit separated), and Balance Sheet (`A = L + E + Net Profit`) in `/accounting` + unit tests. |
 | **Phase 4** | **Banking & Reconciliation** | Partially implemented | **Pending** | `/banking` & `/banking/pos-routing` handle accounts, transfers, cheques; needs bank statement import & reconciliation workflow. |
-| **Phase 5** | **Professional Quotation Management** | Partially implemented (WhatsApp quote text only) | **Pending** | Needs persisted quotations, numbering, validity, revisions, PDF/WhatsApp, convert to order/invoice. |
-| **Phase 5** | **Sales Order Management** | Missing entirely | **Pending** | Needs customer sales orders, reservation, partial fulfillment, delivery order, invoice conversion. |
+| **Phase 5** | **Professional Quotation Management** | Partially implemented (WhatsApp quote text only) | **Implemented & Verified** | `/quotations` workspace: versioned quotes (`-R2`), validity/expiry, A4 PDF print, WhatsApp share, convert to Sales Order or POS Held Bill without premature revenue. |
+| **Phase 5** | **Sales Order Management** | Missing entirely | **Implemented & Verified** | `/quotations` Sales Orders tab: confirm, track partial/full delivery quantities, cancel, and 1-click handoff to POS Held Bills for atomic invoicing. |
 | **Phase 5** | **Instalment Management** | Missing entirely | **Pending** | Needs deposit, schedules, due dates, partial payments, overdue tracking, statements. |
 | **Phase 5** | **Online Orders & COD** | Missing entirely | **Pending** | Needs order intake, courier tracking, COD reconciliation, return restock. |
 | **Phase 5** | **General Wholesale Management** | Partially implemented (textile + `customer_product_prices`) | **Pending** | Extend `customer_product_prices`, tier pricing, MOQ, unit conversions, credit terms across retail sectors. |
@@ -70,22 +70,17 @@
 - **Commit SHA:** `29564dbd473caf87e63e5ccee76d07272a1dca44`
 - **Preview URL:** https://subjects-o94fq4hgl-nexuserp.vercel.app (`dpl_BY4tUMisBjcV4ecsr1pRfw82Sage`, READY)
 
-### Phase 3 — Import & Purchase Shipments
-- **Status:** Completed & Verified (81/81 test files, 467/467 tests, 71 routes built)
-- **Files Created / Modified:**
-  - `lakbiz/app/src/lib/supabase/purchase-shipments-client.ts`
-  - `lakbiz/app/src/components/suppliers/shipments-workspace.tsx`
-  - `lakbiz/app/src/app/suppliers/shipments/page.tsx`
-  - `lakbiz/app/src/lib/nav-sections.ts` & `lakbiz/app/src/lib/auth/shop-shell-routes.ts`
-- **Database Changes:** None required (reuses deployed `purchase_shipments`, `purchase_shipment_lines`, `purchase_shipment_command`).
+### Phase 3 & Phase 4 — Import Shipments & General Ledger Statements
+- **Status:** Completed & Verified
+- **Commit SHA:** `d88fe95eb36a8f3e07d5643b0f779a552362075d`
+- **Preview URL:** https://subjects-f3bsxd4xs-nexuserp.vercel.app (`dpl_Db4eP6kxMNV9PakQk4Yffz5ySa3V`, READY)
 
-### Phase 4 — General Ledger Accounting Engine & Financial Statements
-- **Status:** Completed & Verified (81/81 test files, 467/467 tests, 71 routes built)
+### Phase 5A — Professional Quotations & Sales Orders
+- **Status:** Completed & Verified (82/82 test files, 471/471 tests, 72 routes built)
 - **Files Created / Modified:**
-  - `lakbiz/app/src/lib/general-ledger.ts` & `lakbiz/app/src/lib/general-ledger.test.ts`
-  - `lakbiz/app/src/lib/supabase/general-ledger-client.ts`
-  - `lakbiz/app/src/components/accounting/accounting-workspace.tsx`
-  - `lakbiz/app/src/app/accounting/page.tsx`
+  - `lakbiz/app/src/lib/quotations.ts` & `lakbiz/app/src/lib/quotations.test.ts`
+  - `lakbiz/app/src/components/sales/quotations-workspace.tsx`
+  - `lakbiz/app/src/app/quotations/page.tsx`
   - `lakbiz/app/src/lib/nav-sections.ts` & `lakbiz/app/src/lib/auth/shop-shell-routes.ts`
-- **Database Changes:** None required (reuses deployed `ledger_accounts`, `journal_batches`, `journal_lines`, `initialize_general_ledger`, `post_general_ledger_journal`, `get_general_ledger_trial_balance`).
-- **Next Phase to Resume From:** **Phase 5 (Quotations, Sales Orders, Instalments, Online Orders/COD & General Wholesale)**, then Phases 6–9 (Loyalty/HR/Commissions, Restaurant sector, Manufacturing, AI Business Assistant).
+- **Database Changes:** None required for POS handoff (reuses existing `sale_drafts` table so invoices commit atomically via `finalize_sale_with_private_tenders_v3` without premature revenue posting).
+- **Next Phase to Resume From:** **Phase 5B (Instalment Management & Online Orders / COD)**, then **Phase 6 (Customer Loyalty, HR Payroll & Multi-Sector Commissions)**, **Phase 7 (Restaurant Sector)**, **Phase 8 (Manufacturing)**, **Phase 9 (AI Business Assistant)**.
