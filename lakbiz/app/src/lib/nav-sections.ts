@@ -68,6 +68,13 @@ export const NAV_SECTIONS: NavSection[] = [
         labelTa: "சரக்கு கணக்கெடுப்பு",
       },
       {
+        href: "/stock/transfers",
+        labelEn: "Warehouses & transfers",
+        labelSi: "ගබඩා සහ මාරු කිරීම්",
+        labelTa: "கிடங்குகள் & மாற்றங்கள்",
+        roleOnly: ["owner", "manager", "data_entry"],
+      },
+      {
         href: "/stock/rolls",
         labelEn: "Fabric rolls",
         labelSi: "රෙදි roll තොගය",

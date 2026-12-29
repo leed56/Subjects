@@ -29,8 +29,8 @@
 | **Phase 1** | **Barcode Generation & Label Printing** | Missing entirely (only DB uniqueness trigger `products_base_org_barcode_idx` existed) | **Implemented & Verified** | `barcode.ts` (EAN-13 & Code 128, ZXing round-trip verified), `barcode-labels.ts` (thermal rolls + A4 sheets), `/stock/barcodes` studio, `ProductForm` EAN-13 generator, en/si/ta labels. |
 | **Phase 1** | **Complete Stocktaking System** | Missing entirely (backend `inventory_reconciliation_audit` & `stock_logs` exist) | **Implemented & Verified** | `stocktake.ts` + `/stock/stocktake` workspace: barcode count scanning, live concurrent-sale movement detection, safe delta adjustments (`stock_in`/`stock_out`/`write_off`), recount workflow, owner/manager approval, role-gated CSV export, en/si/ta labels. |
 | **Phase 2** | **Multi-Branch Architecture** | Missing entirely | **Pending** | Needs org-level branch entity, branch switching, branch-scoped sales/stock/expenses/numbering, preserving zero-config single-shop mode. |
-| **Phase 2** | **Multi-Warehouse Inventory** | Backend available, frontend missing | **Pending** | Live DB already has `inventory_locations`, `inventory_location_balances`, `inventory_reservations`, `get_inventory_location_reconciliation`. |
-| **Phase 2** | **Stock Transfer Workflow** | Backend available, frontend missing | **Pending** | Live DB already has `inventory_transfers`, `inventory_transfer_lines`, and RPCs `create_inventory_transfer_draft`, `dispatch_inventory_transfer`, `mark_inventory_transfer_in_transit`, `receive_inventory_transfer`, `cancel_inventory_transfer`. |
+| **Phase 2** | **Multi-Warehouse Inventory** | Backend available, frontend missing | **Implemented & Verified** | Wired `/stock/transfers` Locations & Custody Reconciliation tabs to deployed `inventory_locations`, `inventory_location_balances`, and `get_inventory_location_reconciliation`. |
+| **Phase 2** | **Stock Transfer Workflow** | Backend available, frontend missing | **Implemented & Verified** | Wired `/stock/transfers` Transfers tab to deployed `create_inventory_transfer_draft`, `dispatch_inventory_transfer`, `mark_inventory_transfer_in_transit`, `receive_inventory_transfer`, and `cancel_inventory_transfer` RPCs. |
 | **Phase 3** | **Complete Procurement Lifecycle** | Partially implemented | **Pending** | `/suppliers` + `purchase_orders` / `purchases` / `purchase_order_receipts` / `purchase_receipt_invoices` exist; needs full PR → PO → GRN → Invoice → Payment → Return UI & wiring. |
 | **Phase 3** | **Import & Shipment Management** | Backend available (general + textile), frontend textile-only | **Pending** | Live DB has `purchase_shipments`, `purchase_shipment_lines`, `purchase_shipment_command`, `get_purchase_shipment`, and `textile_import_shipments`. |
 | **Phase 4** | **Accounting Engine (GL)** | Backend available, frontend missing | **Pending** | Live DB has `ledger_accounts`, `journal_batches`, `journal_lines`, `initialize_general_ledger`, `post_general_ledger_journal`, `get_general_ledger_trial_balance`, immutability triggers. |
@@ -56,24 +56,22 @@
 ## 2. Phase Execution Log
 
 ### Phase 1A — Barcode Generation & Label Printing
-- **Status:** Completed & Verified (Preview pending push)
-- **Files Created / Modified:**
-  - `lakbiz/app/src/lib/barcode.ts` & `lakbiz/app/src/lib/barcode.test.ts`
-  - `lakbiz/app/src/lib/barcode-labels.ts` & `lakbiz/app/src/lib/barcode-labels.test.ts`
-  - `lakbiz/app/src/components/stock/barcode-label-studio.tsx`
-  - `lakbiz/app/src/app/stock/barcodes/page.tsx`
-  - `lakbiz/app/src/components/product-form.tsx` (added Generate EAN-13 button)
-  - `lakbiz/app/src/lib/nav-sections.ts` & `lakbiz/app/src/lib/auth/shop-shell-routes.ts`
-- **Database Changes:** None required (reuses `products_base.custom_fields->>'barcode'` and existing uniqueness trigger `products_base_org_barcode_idx`).
-- **Tests Performed:** Full `lint` (0 errors), `typecheck` (0 errors), `check:i18n`, `vitest` (79/79 files, 461/461 tests passed including 19 barcode/label tests with real ZXing decode round-trip), and `next build` (68 routes).
+- **Status:** Completed & Verified
+- **Commit SHA:** `e3b796701e721d96cf000ff6fad7d86c0e9ecaee`
+- **Preview URL:** https://subjects-fxba7qvpa-nexuserp.vercel.app (`dpl_Es3ET2XtUks6HqBjVwnjdfrSPHyM`, READY)
 
 ### Phase 1B — Complete Stocktaking System
-- **Status:** Completed & Verified (Preview pending push)
+- **Status:** Completed & Verified
+- **Commit SHA:** `e3b796701e721d96cf000ff6fad7d86c0e9ecaee`
+- **Preview URL:** https://subjects-fxba7qvpa-nexuserp.vercel.app (`dpl_Es3ET2XtUks6HqBjVwnjdfrSPHyM`, READY)
+
+### Phase 2 — Multi-Warehouse Inventory & Stock Transfer Workflow
+- **Status:** Completed & Verified (80/80 test files, 465/465 tests, 0 lint/type errors, 69 routes built)
 - **Files Created / Modified:**
-  - `lakbiz/app/src/lib/stocktake.ts` & `lakbiz/app/src/lib/stocktake.test.ts`
-  - `lakbiz/app/src/components/stock/stocktake-workspace.tsx`
-  - `lakbiz/app/src/app/stock/stocktake/page.tsx`
+  - `lakbiz/app/src/lib/inventory-transfers.ts` & `lakbiz/app/src/lib/inventory-transfers.test.ts`
+  - `lakbiz/app/src/lib/supabase/inventory-transfers-client.ts`
+  - `lakbiz/app/src/components/stock/transfers-workspace.tsx`
+  - `lakbiz/app/src/app/stock/transfers/page.tsx`
   - `lakbiz/app/src/lib/nav-sections.ts` & `lakbiz/app/src/lib/auth/shop-shell-routes.ts`
-- **Database Changes:** None required for delta adjustment posting (reuses audited `stock_logs` via `stockInToCloud`, `stockOutToCloud`, `writeOffStockToCloud`). Draft/history sessions currently persist per-organization in browser storage; multi-device cloud `stocktake_sessions` table can be added as a reviewed incremental migration when owner approves DB schema updates.
-- **Tests Performed:** Full `lint`, `typecheck`, `check:i18n`, `vitest` (4/4 stocktake delta/concurrent-sale/CSV-privacy tests + 461/461 suite), and `next build`.
-- **Next Phase to Resume From:** **Phase 2 — Multi-Branch, Multi-Warehouse & Stock Transfer Workflow** (wire frontend to existing deployed `inventory_locations`, `inventory_location_balances`, `inventory_transfers`, and transfer RPCs after syncing local migration mirror).
+- **Database Changes:** None required — reuses existing deployed `inventory_locations`, `inventory_location_balances`, `inventory_transfers`, `inventory_transfer_lines`, and all 6 transfer/reconciliation RPCs.
+- **Next Phase to Resume From:** **Phase 3 (Procurement & Import Shipments)** and **Phase 4 (General Ledger Accounting UI wired to deployed `ledger_accounts`, `journal_batches`, `journal_lines`, `get_general_ledger_trial_balance`)**.
