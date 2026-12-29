@@ -107,6 +107,14 @@ const PRESETS: Record<SectorId, InventoryTrackingPreset> = {
     reasonEn: "Vehicle identity is handled by the dedicated Vehicles module using chassis/engine records, not generic stock variants.",
     reasonSi: "වාහන හඳුනාගැනීම generic stock variants මගින් නොව dedicated Vehicles module හි chassis/engine වාර්තා මගින් පාලනය වේ.",
   },
+  restaurant: {
+    defaultMode: "simple",
+    allowedModes: ["simple", "lot"],
+    variantAxes: ["portion"],
+    fefo: true,
+    reasonEn: "Menu items and kitchen ingredients track simple stock or perishable expiry batches.",
+    reasonSi: "මෙනු අයිතම සහ කුස්සියේ අමුද්‍රව්‍ය සරල තොග හෝ කල් ඉකුත් වන බැච් ලෙස පාලනය කළ හැක.",
+  },
 };
 
 export function inventoryTrackingPreset(sectorId: SectorId): InventoryTrackingPreset {

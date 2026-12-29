@@ -137,6 +137,19 @@ const SECTOR_FEATURES: Record<SectorId, PlanFeatures> = {
     offline: true,
     bulk_messaging: true,
   },
+  restaurant: {
+    sales: true,
+    stock: true,
+    bills: true,
+    customers: true,
+    suppliers: true,
+    banking: true,
+    ac_jobs: false,
+    vehicles: false,
+    export: true,
+    offline: true,
+    bulk_messaging: true,
+  },
 };
 
 export function sectorFeatures(sectorId: SectorId): PlanFeatures {
@@ -156,6 +169,7 @@ const SECTOR_ROUTES: Array<{ prefixes: string[]; sectors: SectorId[] }> = [
   { prefixes: ["/stock/rolls", "/stock/cutting", "/stock/dispatch", "/textile"], sectors: ["textile"] },
   { prefixes: ["/stock/advanced"], sectors: ["pharmacy", "electronics", "mobile_shop", "footwear"] },
   { prefixes: ["/pulse"], sectors: ["textile", "pharmacy"] },
+  { prefixes: ["/restaurant"], sectors: ["restaurant"] },
 ];
 
 /** Apply to direct links as well as navigation, including anonymous demos. */

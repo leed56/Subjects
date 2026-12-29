@@ -86,6 +86,13 @@ export const BUSINESS_TEMPLATES: BusinessTemplate[] = [
     sectorId: "car_sales",
     defaultPlanId: "pro",
   },
+  {
+    id: "restaurant",
+    nameEn: "Restaurant & Café",
+    nameSi: "අවන්හල් සහ කැෆේ",
+    sectorId: "restaurant",
+    defaultPlanId: "business",
+  },
 ];
 
 export function getTemplate(id: string): BusinessTemplate | undefined {

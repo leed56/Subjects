@@ -94,10 +94,19 @@ export const sectors: SectorTemplate[] = [
     extraFields: ["chassisNo", "engineNo", "regNo", "brand", "model", "year", "mileageKm", "color", "reconditionCost", "financePartner"],
     reports: ["Stock aging 30/60/90 days", "Profit per vehicle", "Cash vs leasing mix", "Sold vs available vehicles"],
   },
+  {
+    id: "restaurant",
+    nameEn: "Restaurant & Café",
+    nameSi: "අවන්හල් සහ කැෆේ",
+    nameTa: "உணவகம் & கஃபே",
+    description: "Dine-in tables, takeaway & delivery, kitchen order tickets (KOT/KDS), modifiers, recipe costing and wastage.",
+    extraFields: ["courseCategory", "prepMinutes", "recipeCost", "kitchenStation", "allergens", "barcode"],
+    reports: ["Daily food & beverage sales", "Recipe margin & costing", "Food wastage", "Table turnover"],
+  },
 ];
 
 const SECTOR_IDS: SectorId[] = [
-  "grocery", "pharmacy", "electronics", "mobile_shop", "electricals", "spare_parts", "footwear", "textile", "ac_hvac", "car_sales",
+  "grocery", "pharmacy", "electronics", "mobile_shop", "electricals", "spare_parts", "footwear", "textile", "ac_hvac", "car_sales", "restaurant",
 ];
 
 export function parseSectorId(value: string | null | undefined): SectorId {
@@ -121,6 +130,7 @@ export function defaultCategoryForSector(sectorId: SectorId): string {
     textile: "Fabrics",
     ac_hvac: "Air Conditioning",
     car_sales: "Vehicles",
+    restaurant: "Menu Items",
   };
   return map[sectorId];
 }
@@ -134,6 +144,7 @@ const LEGACY_CATEGORY_MAP: Partial<Record<SectorId, string[]>> = {
   textile: ["Fabrics", "Cotton", "Linen", "Denim", "Rayon & Viscose", "Jersey & Knits", "Lycra & Stretch", "Chiffon & Georgette", "Suiting", "Shirting", "Uniform Fabric", "Lining", "Curtain & Upholstery", "Lace & Embroidery", "Fixed Cuts & Bundles", "Trims & Accessories", "Other"],
   ac_hvac: ["Air Conditioning", "Pipe & Accessories", "Consumables", "Service Parts", "Compressors", "Coils (Condenser & Evaporator)", "PCBs & Control Boards", "Capacitors, Relays & Contactors", "Motors & Fans", "Sensors & Thermostats", "Valves & Refrigerant Controls", "Refrigerant & Gas", "Copper Pipe & Fittings", "Insulation & Cladding", "Drain Components", "Filters", "Bearings & Mounts", "Electrical (Terminals, Breakers, Fuses, Cables)", "Brackets & Vibration Pads", "Other"],
   car_sales: ["Vehicles", "New Vehicles", "Used Vehicles", "Reconditioned Vehicles", "Accessories", "Other"],
+  restaurant: ["Menu Items", "Mains", "Rice & Curry", "Kottu & Short Eats", "Beverages", "Desserts", "Ingredients", "Other"],
 };
 
 /**

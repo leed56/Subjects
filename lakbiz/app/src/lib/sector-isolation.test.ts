@@ -5,12 +5,13 @@ import { templatesForContext } from "./messaging/templates";
 import { notificationSettingsForSector, sectorAllowsMessage } from "./messaging/sector-policy";
 import { appendNotificationLog, defaultNotificationSettings, loadNotificationLog, loadNotificationSettings, notificationStorageScope, saveNotificationSettings, setNotificationStorageScope } from "./messaging/settings";
 
-const sectors: SectorId[] = ["grocery", "pharmacy", "electronics", "mobile_shop", "electricals", "spare_parts", "footwear", "textile", "ac_hvac", "car_sales"];
+const sectors: SectorId[] = ["grocery", "pharmacy", "electronics", "mobile_shop", "electricals", "spare_parts", "footwear", "textile", "ac_hvac", "car_sales", "restaurant"];
 
 describe.each(sectors)("%s workspace boundaries", (sector) => {
   it("restricts specialty pages, nested links and team roles", () => {
     for (const path of ["/jobs", "/jobs/123/invoice", "/assets", "/schedule", "/teams", "/workforce", "/job-costing"]) expect(sectorAllowsRoute(sector, path)).toBe(sector === "ac_hvac");
     expect(sectorAllowsRoute(sector, "/vehicles")).toBe(sector === "car_sales");
+    expect(sectorAllowsRoute(sector, "/restaurant")).toBe(sector === "restaurant");
     for (const path of ["/stock/rolls", "/stock/cutting", "/stock/dispatch", "/textile/trade-control"]) expect(sectorAllowsRoute(sector, path)).toBe(sector === "textile");
     expect(sectorAllowsRoute(sector, "/stock/advanced/receive")).toBe(["pharmacy", "electronics", "mobile_shop", "footwear"].includes(sector));
     expect(sectorAllowsTeamRole(sector, "technician")).toBe(sector === "ac_hvac");

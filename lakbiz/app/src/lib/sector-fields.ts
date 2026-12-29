@@ -188,6 +188,13 @@ const FIELD_DEFS: Record<string, SectorFieldDef> = {
     labelSi: "මූල්‍ය / ලීසිං ආයතනය",
     placeholder: "LOLC, People's Leasing…",
   },
+
+  // Restaurant & Café
+  courseCategory: { key: "courseCategory", type: "text", labelEn: "Course / menu section", labelSi: "මෙනු කාණ්ඩය" },
+  prepMinutes: { key: "prepMinutes", type: "number", labelEn: "Prep time (mins)", labelSi: "සූදානම් වන කාලය (මිනිත්තු)" },
+  recipeCost: { key: "recipeCost", type: "number", labelEn: "Recipe cost (LKR)", labelSi: "වට්ටෝරු පිරිවැය (රු.)" },
+  kitchenStation: { key: "kitchenStation", type: "text", labelEn: "Kitchen station", labelSi: "කුස්සියේ අංශය" },
+  allergens: { key: "allergens", type: "text", labelEn: "Allergens", labelSi: "අසාත්මිකතා" },
 };
 
 export function sectorFormFields(sectorId: SectorId): SectorFieldDef[] {

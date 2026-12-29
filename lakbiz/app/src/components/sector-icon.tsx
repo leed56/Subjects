@@ -23,6 +23,7 @@ const SECTOR_ICON_BY_ID: Record<SectorId, (props: IconProps) => React.ReactEleme
   textile: StockIcon,
   ac_hvac: AssetIcon,
   car_sales: VehiclesIcon,
+  restaurant: ShopIcon,
 };
 
 export function SectorIcon({ sectorId, className }: { sectorId: SectorId; className?: string }) {

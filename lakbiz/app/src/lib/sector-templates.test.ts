@@ -22,6 +22,7 @@ const EXPECTED_SECTORS: SectorId[] = [
   "textile",
   "ac_hvac",
   "car_sales",
+  "restaurant",
 ];
 
 describe("business sector templates", () => {

@@ -8,7 +8,8 @@ export type SectorId =
   | "footwear"
   | "textile"
   | "ac_hvac"
-  | "car_sales";
+  | "car_sales"
+  | "restaurant";
 
 export type UserRole = "owner" | "manager" | "cashier" | "technician";
 

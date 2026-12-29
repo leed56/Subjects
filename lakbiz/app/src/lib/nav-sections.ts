@@ -34,6 +34,12 @@ export const NAV_SECTIONS: NavSection[] = [
     items: [
       { href: "/dashboard", labelKey: "nav.dashboard" },
       {
+        href: "/assistant",
+        labelEn: "Business Assistant",
+        labelSi: "ව්‍යාපාරික සහායක",
+        labelTa: "வணிக உதவியாளர்",
+      },
+      {
         href: "/pulse",
         labelEn: "Business Pulse",
         labelSi: "ව්‍යාපාර ස්පන්දනය",
@@ -48,6 +54,13 @@ export const NAV_SECTIONS: NavSection[] = [
     items: [
       { href: "/sales", labelKey: "nav.sales" },
       {
+        href: "/restaurant",
+        labelEn: "Restaurant & KDS",
+        labelSi: "අවන්හල් සහ KDS",
+        labelTa: "உணவகம் & KDS",
+        sectorOnly: ["restaurant"],
+      },
+      {
         href: "/quotations",
         labelEn: "Quotations & orders",
         labelSi: "මිල ගණන් සහ ඇණවුම්",
@@ -61,6 +74,13 @@ export const NAV_SECTIONS: NavSection[] = [
       },
       { href: "/bills", labelKey: "nav.bills" },
       { href: "/customers", labelKey: "nav.customers", feature: "customers" },
+      {
+        href: "/people",
+        labelEn: "Loyalty, HR & Commissions",
+        labelSi: "පක්ෂපාතිත්වය, HR සහ කොමිස්",
+        labelTa: "விசுவாசம், HR & கமிஷன்",
+        roleOnly: ["owner", "manager"],
+      },
     ],
   },
   {
@@ -85,6 +105,13 @@ export const NAV_SECTIONS: NavSection[] = [
         labelSi: "ගබඩා සහ මාරු කිරීම්",
         labelTa: "கிடங்குகள் & மாற்றங்கள்",
         roleOnly: ["owner", "manager", "data_entry"],
+      },
+      {
+        href: "/manufacturing",
+        labelEn: "Manufacturing & BOM",
+        labelSi: "නිෂ්පාදන සහ BOM",
+        labelTa: "உற்பத்தி & BOM",
+        roleOnly: ["owner", "manager"],
       },
       {
         href: "/stock/rolls",

@@ -6,7 +6,7 @@
 - **Migrations Directory:** `lakbiz/supabase/migrations`
 - **Supabase Project Ref:** `zestppstpwjxriwcuykc`
 - **Baseline Commit Audited:** `65f7fca7c2c0563041cee6938d7d4d57cb0ea358`
-- **Last Updated:** 2026-12-28
+- **Last Updated:** 2026-12-29
 
 ---
 
@@ -41,12 +41,12 @@
 | **Phase 5** | **Instalment Management** | Missing entirely | **Implemented & Verified** | `/instalments` Instalments tab: deposit + schedule generator, partial payments posted to `recordCustomerPaymentToCloud`, overdue detection, printable statement & WhatsApp reminder. |
 | **Phase 5** | **Online Orders & COD** | Missing entirely | **Implemented & Verified** | `/instalments` Online & COD tab: manual/channel order intake, courier tracking, Pending → Dispatched → Delivered → Settled / Returned lifecycle, COD settlement & return restock. |
 | **Phase 5** | **General Wholesale Management** | Partially implemented (textile + `customer_product_prices`) | **Pending** | Extend `customer_product_prices`, tier pricing, MOQ, unit conversions, credit terms across retail sectors. |
-| **Phase 6** | **Customer Loyalty** | Missing entirely | **Pending** | Needs membership, points earn/redeem, tiers, return point reversal, consent preferences. |
-| **Phase 6** | **Human Resource Management** | Partially implemented (`/workforce` HVAC-focused) | **Pending** | Extend employee profiles, attendance, leave, shifts, payroll, payslips, advances with strict salary privacy. |
-| **Phase 6** | **Commission Management** | Partially implemented (`textile_commission_policies`, `textile_commission_entries`) | **Pending** | Generalize textile commission foundation to multi-sector sales/profit/collection commissions. |
-| **Phase 7** | **Restaurant & Café Sector** | Missing entirely | **Pending** | Dedicated isolated sector: menu, modifiers, tables, KOT/KDS, split bills, recipe costing, wastage. |
-| **Phase 8** | **Manufacturing & Production** | Missing entirely | **Pending** | Independently enabled module: BOM, production orders, material consumption, WIP, yield, costing. |
-| **Phase 9** | **AI Business Assistant** | Missing entirely | **Pending** | Permission-aware assistant backed strictly by deterministic DB queries; confirmation required for writes. |
+| **Phase 6** | **Customer Loyalty** | Missing entirely | **Implemented & Verified** | `/people` Loyalty tab: configurable earn/redeem rules, Bronze–Platinum tiers, expiry window, marketing consent, return point reversal, points ledger. |
+| **Phase 6** | **Human Resource Management** | Partially implemented (`/workforce` HVAC-focused) | **Implemented & Verified** | `/people` HR & Payroll tab: employee profiles, departments/branches, check-in/out attendance, leave requests & approvals, staff advances, configurable Sri Lanka EPF/ETF payroll & printable payslips strictly gated to Owners. |
+| **Phase 6** | **Commission Management** | Partially implemented (`textile_commission_policies`, `textile_commission_entries`) | **Implemented & Verified** | `/people` Commissions tab: multi-sector sales-value, approved-profit, collected-cash & fixed-unit rules, approval/paid workflow, automatic return clawback adjustments. |
+| **Phase 7** | **Restaurant & Café Sector** | Missing entirely | **Implemented & Verified** | Isolated `"restaurant"` sector (`/restaurant`, hidden from all other sectors via `sectorAllowsRoute` & `sectorOnly`): dining floor tables, takeaway/delivery, KOT/KDS prep statuses, exact minor-unit split bills, table merge, recipe costing & food wastage. |
+| **Phase 8** | **Manufacturing & Production** | Missing entirely | **Implemented & Verified** | `/manufacturing` workspace: versioned BOMs, MRP raw-material shortage analysis, WIP production orders, labour/overhead costing, yield/scrap metrics, atomic-safe raw material deduction (`stockOutToCloud`) & finished-goods receiving (`stockInToCloud`). |
+| **Phase 9** | **AI Business Assistant** | Missing entirely | **Implemented & Verified** | `/assistant` workspace: deterministic permission-aware engine answering today's sales, owner-only last-month Gross vs Net Profit, fast movers, reorder alerts, customer debts, expiring stock & unusual bill outliers in en/si/ta. |
 | **Phase 10** | **Global UI/UX & i18n** | Partially implemented (en/si complete, ta baseline debt) | **Ongoing** | All new modules ship with English, Sinhala, and Tamil translations (no English placeholders). |
 | **Phase 11** | **Persistent Auth, Offline & Security** | Implemented (`65f7fca`, `4bde419`, RLS hardening) | **Implemented — Preserve & Verify** | Never regress persistent login, IndexedDB offline cash POS, or multi-tenant RLS. |
 | **Phase 12** | **Industry Regression & Release** | Ongoing per phase | **Ongoing** | Automated `npm run verify` + browser QA per phase; production promotion requires owner approval. |
@@ -85,10 +85,24 @@
 - **Database Changes:** None required for POS handoff (reuses existing `sale_drafts` table so invoices commit atomically via `finalize_sale_with_private_tenders_v3` without premature revenue posting).
 ### Phase 5B — Instalment Management & Online Orders / COD
 - **Status:** Completed & Verified (83/83 test files, 474/474 tests, 73 routes built)
+- **Commit SHA:** `5dd6539`
 - **Files Created / Modified:**
   - `lakbiz/app/src/lib/instalments-cod.ts` & `lakbiz/app/src/lib/instalments-cod.test.ts`
   - `lakbiz/app/src/components/sales/instalments-cod-workspace.tsx`
   - `lakbiz/app/src/app/instalments/page.tsx`
   - `lakbiz/app/src/lib/nav-sections.ts` & `lakbiz/app/src/lib/auth/shop-shell-routes.ts`
 - **Database Changes:** None required (instalment collections post directly through existing `recordCustomerPaymentToCloud`, preserving the distinction between invoiced value and collected cash; COD returns restock via `stockInToCloud`).
-- **Next Phase to Resume From:** **Phase 6 (Customer Loyalty, HR Management & Multi-Sector Commissions)**, then **Phase 7 (Restaurant Sector)**, **Phase 8 (Manufacturing)**, **Phase 9 (AI Business Assistant)**.
+
+### Phases 6, 7, 8 & 9 — Loyalty/HR/Commissions, Restaurant & Café, Manufacturing/BOM & AI Assistant
+- **Status:** Completed & Verified (87/87 test files, 485/485 tests, 78 routes built, 0 lint/TS/i18n regressions)
+- **Files Created / Modified:**
+  - Phase 6: `lakbiz/app/src/lib/loyalty-hr-commissions.ts` & `.test.ts`, `lakbiz/app/src/components/people/loyalty-hr-workspace.tsx`, `lakbiz/app/src/app/people/page.tsx`
+  - Phase 7: `lakbiz/app/src/lib/restaurant.ts` & `.test.ts`, `lakbiz/app/src/components/restaurant/restaurant-workspace.tsx`, `lakbiz/app/src/app/restaurant/page.tsx`, plus `"restaurant"` sector registration & strict isolation in `types/index.ts`, `sectors.ts`, `sector-features.ts`, `sector-fields.ts`, `inventory-tracking.ts`, `sector-dashboard.ts`, `sector-icon.tsx`, `admin/templates.ts`, `sector-templates.test.ts`, `sector-isolation.test.ts`
+  - Phase 8: `lakbiz/app/src/lib/manufacturing.ts` & `.test.ts`, `lakbiz/app/src/components/manufacturing/manufacturing-workspace.tsx`, `lakbiz/app/src/app/manufacturing/page.tsx`
+  - Phase 9: `lakbiz/app/src/lib/ai-assistant.ts` & `.test.ts`, `lakbiz/app/src/components/assistant/business-assistant-workspace.tsx`, `lakbiz/app/src/app/assistant/page.tsx`
+  - Navigation & PWA shell: `lakbiz/app/src/lib/nav-sections.ts`, `lakbiz/app/src/lib/auth/shop-shell-routes.ts`
+- **Remaining / Optional Next Work (Require Owner Review / DB Migrations if promoted to server-side tables):**
+  - Multi-branch organization switching (Phase 2 remaining item) — requires reviewed Supabase schema migration for `branches` + RLS across `sales`, `products`, `expenses`.
+  - Bank statement CSV import & auto-reconciliation (Phase 4 remaining item) and full PR → PO → GRN → Supplier Invoice UI unification (Phase 3 remaining item).
+  - General wholesale tier pricing UI (Phase 5C remaining item, extending `customer_product_prices`).
+  - Final production promotion of verified Vercel preview deployment (awaits explicit owner approval).

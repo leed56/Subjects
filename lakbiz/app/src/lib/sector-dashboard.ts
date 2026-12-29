@@ -147,6 +147,19 @@ const PRESETS: Record<SectorId, SectorDashboardPreset> = {
     onboardingStepsSi: ["චැසි හඳුනාගැනීම සමඟ වාහනයක් එක් කරන්න", "පාරිභෝගිකයා සහ විමසීම සටහන් කරන්න", "පළමු වාහන අලෙවිය සම්පූර්ණ කරන්න"],
     primaryAction: { href: "/vehicles", labelEn: "Add vehicle", labelSi: "වාහනයක් එක් කරන්න" },
   },
+  restaurant: {
+    titleEn: "Restaurant & Café operations",
+    titleSi: "අවන්හල් සහ කැෆේ මෙහෙයුම්",
+    subtitleEn: "Tables, KOT/KDS kitchen flow, dine-in/takeaway orders, recipe costing and wastage.",
+    subtitleSi: "මේස කළමනාකරණය, කුස්සියේ KOT ඇණවුම්, වට්ටෝරු පිරිවැය සහ නාස්තිය එකම තැනකින්.",
+    onboardingTitleEn: "Set up your dining floor and menu",
+    onboardingTitleSi: "ඔබේ අවන්හලේ මෙනුව සහ මේස සකස් කරන්න",
+    onboardingDescriptionEn: "Configure tables, add menu dishes with modifiers and recipe costs, then send your first KOT.",
+    onboardingDescriptionSi: "මේස සකසා, මෙනු අයිතම සහ වට්ටෝරු පිරිවැය එක් කර පළමු කුස්සියේ ඇණවුම යවන්න.",
+    onboardingStepsEn: ["Configure dining tables", "Add menu items and recipe costs", "Open a table order and fire KOT"],
+    onboardingStepsSi: ["මේස සකස් කරන්න", "මෙනු අයිතම සහ පිරිවැය එක් කරන්න", "මේස ඇණවුමක් විවෘත කර KOT යවන්න"],
+    primaryAction: { href: "/restaurant", labelEn: "Open Restaurant POS", labelSi: "අවන්හල් POS විවෘත කරන්න" },
+  },
 };
 
 export function sectorDashboardPreset(sectorId: SectorId): SectorDashboardPreset {
