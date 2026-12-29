@@ -109,6 +109,6 @@
   - Multi-Branch Management: `lakbiz/app/src/lib/branches.ts` & `.test.ts`, `lakbiz/app/src/components/settings/branches-workspace.tsx`, `lakbiz/app/src/app/settings/branches/page.tsx`
   - Staged SQL Migration Draft (NOT applied to production): `lakbiz/supabase/migrations/20261229100000_multi_branch_foundation_draft.sql`
   - Navigation & PWA shell: `lakbiz/app/src/lib/nav-sections.ts`, `lakbiz/app/src/lib/auth/shop-shell-routes.ts`
-- **Production Approval Requirements:**
-  1. Review and approve `lakbiz/supabase/migrations/20261229100000_multi_branch_foundation_draft.sql` before applying to production Supabase `zestppstpwjxriwcuykc`.
-  2. Explicit owner approval required before promoting the verified Vercel preview deployment to production.
+- **Production Release Status (Owner Approved 2026-12-29):**
+  1. **Database Migration Applied:** `multi_branch_foundation` applied cleanly to Supabase `zestppstpwjxriwcuykc` (`public.branches` with RLS + nullable `branch_id` on `sales_base` and `expenses` + `assigned_branch_ids` on `org_members`).
+  2. **Production Deployment Triggered:** `dpl_HDYCjAZB2ad82c1x8Zzx1yJYkqs8` (redeployed from verified preview `dpl_8YF7ux7tGUpF1Kccg921FWKC8XFB` / commit `64859c6` to `subjects-nexuserp.vercel.app`).

@@ -1,6 +1,6 @@
 -- =============================================================================
--- STAGED MIGRATION DRAFT — DO NOT APPLY TO PRODUCTION WITHOUT OWNER APPROVAL
--- Multi-Branch Organization Foundation (Backward-compatible with single-shop)
+-- Multi-Branch Organization Foundation (Applied on Owner Approval)
+-- Backward-compatible with existing single-shop organizations.
 -- =============================================================================
 
 create table if not exists public.branches (
@@ -21,25 +21,35 @@ create table if not exists public.branches (
 
 alter table public.branches enable row level security;
 
-create policy if not exists "branches_org_select"
-  on public.branches for select
-  using (organization_id in (select organization_id from public.organization_members where user_id = auth.uid()));
+do $$
+begin
+  if not exists (
+    select 1 from pg_policies where schemaname = 'public' and tablename = 'branches' and policyname = 'branches_org_select'
+  ) then
+    create policy "branches_org_select"
+      on public.branches for select
+      using (organization_id in (select organization_id from public.org_members where user_id = auth.uid()));
+  end if;
 
-create policy if not exists "branches_owner_write"
-  on public.branches for all
-  using (
-    exists (
-      select 1 from public.organization_members
-      where user_id = auth.uid()
-        and organization_id = branches.organization_id
-        and role in ('owner', 'manager')
-    )
-  );
+  if not exists (
+    select 1 from pg_policies where schemaname = 'public' and tablename = 'branches' and policyname = 'branches_owner_write'
+  ) then
+    create policy "branches_owner_write"
+      on public.branches for all
+      using (
+        exists (
+          select 1 from public.org_members
+          where user_id = auth.uid()
+            and organization_id = branches.organization_id
+            and role in ('owner', 'manager')
+        )
+      );
+  end if;
+end $$;
 
--- Optional nullable branch_id columns preserve zero-config single-shop records:
-alter table public.sales add column if not exists branch_id uuid references public.branches(id);
+alter table public.sales_base add column if not exists branch_id uuid references public.branches(id);
 alter table public.expenses add column if not exists branch_id uuid references public.branches(id);
-alter table public.organization_members add column if not exists assigned_branch_ids uuid[] not null default '{}';
+alter table public.org_members add column if not exists assigned_branch_ids uuid[] not null default '{}';
 
-create index if not exists idx_sales_org_branch on public.sales (organization_id, branch_id);
+create index if not exists idx_sales_base_org_branch on public.sales_base (organization_id, branch_id);
 create index if not exists idx_expenses_org_branch on public.expenses (organization_id, branch_id);
