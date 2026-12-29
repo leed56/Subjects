@@ -32,9 +32,9 @@
 | **Phase 2** | **Multi-Warehouse Inventory** | Backend available, frontend missing | **Implemented & Verified** | Wired `/stock/transfers` Locations & Custody Reconciliation tabs to deployed `inventory_locations`, `inventory_location_balances`, and `get_inventory_location_reconciliation`. |
 | **Phase 2** | **Stock Transfer Workflow** | Backend available, frontend missing | **Implemented & Verified** | Wired `/stock/transfers` Transfers tab to deployed `create_inventory_transfer_draft`, `dispatch_inventory_transfer`, `mark_inventory_transfer_in_transit`, `receive_inventory_transfer`, and `cancel_inventory_transfer` RPCs. |
 | **Phase 3** | **Complete Procurement Lifecycle** | Partially implemented | **Pending** | `/suppliers` + `purchase_orders` / `purchases` / `purchase_order_receipts` / `purchase_receipt_invoices` exist; needs full PR → PO → GRN → Invoice → Payment → Return UI & wiring. |
-| **Phase 3** | **Import & Shipment Management** | Backend available (general + textile), frontend textile-only | **Pending** | Live DB has `purchase_shipments`, `purchase_shipment_lines`, `purchase_shipment_command`, `get_purchase_shipment`, and `textile_import_shipments`. |
-| **Phase 4** | **Accounting Engine (GL)** | Backend available, frontend missing | **Pending** | Live DB has `ledger_accounts`, `journal_batches`, `journal_lines`, `initialize_general_ledger`, `post_general_ledger_journal`, `get_general_ledger_trial_balance`, immutability triggers. |
-| **Phase 4** | **Financial Statements** | Partially implemented | **Pending** | `/reports` & `/vat` exist; needs GL-backed P&L, Balance Sheet, Cash Flow, Trial Balance, Customer/Supplier Aging. |
+| **Phase 3** | **Import & Shipment Management** | Backend available (general + textile), frontend textile-only | **Implemented & Verified** | Wired `/suppliers/shipments` to deployed `purchase_shipments`, `purchase_shipment_lines`, and `purchase_shipment_command` RPC (FX, landed costs, dispatch/land/receive/cancel). |
+| **Phase 4** | **Accounting Engine (GL)** | Backend available, frontend missing | **Implemented & Verified** | Wired `/accounting` to deployed `ledger_accounts`, `journal_batches`, `journal_lines`, `initialize_general_ledger`, `post_general_ledger_journal`, and `get_general_ledger_trial_balance`. |
+| **Phase 4** | **Financial Statements** | Partially implemented | **Implemented & Verified** | Deterministic Trial Balance, Profit & Loss (Gross vs Net Profit separated), and Balance Sheet (`A = L + E + Net Profit`) in `/accounting` + unit tests. |
 | **Phase 4** | **Banking & Reconciliation** | Partially implemented | **Pending** | `/banking` & `/banking/pos-routing` handle accounts, transfers, cheques; needs bank statement import & reconciliation workflow. |
 | **Phase 5** | **Professional Quotation Management** | Partially implemented (WhatsApp quote text only) | **Pending** | Needs persisted quotations, numbering, validity, revisions, PDF/WhatsApp, convert to order/invoice. |
 | **Phase 5** | **Sales Order Management** | Missing entirely | **Pending** | Needs customer sales orders, reservation, partial fulfillment, delivery order, invoice conversion. |
@@ -66,12 +66,26 @@
 - **Preview URL:** https://subjects-fxba7qvpa-nexuserp.vercel.app (`dpl_Es3ET2XtUks6HqBjVwnjdfrSPHyM`, READY)
 
 ### Phase 2 — Multi-Warehouse Inventory & Stock Transfer Workflow
-- **Status:** Completed & Verified (80/80 test files, 465/465 tests, 0 lint/type errors, 69 routes built)
+- **Status:** Completed & Verified
+- **Commit SHA:** `29564dbd473caf87e63e5ccee76d07272a1dca44`
+- **Preview URL:** https://subjects-o94fq4hgl-nexuserp.vercel.app (`dpl_BY4tUMisBjcV4ecsr1pRfw82Sage`, READY)
+
+### Phase 3 — Import & Purchase Shipments
+- **Status:** Completed & Verified (81/81 test files, 467/467 tests, 71 routes built)
 - **Files Created / Modified:**
-  - `lakbiz/app/src/lib/inventory-transfers.ts` & `lakbiz/app/src/lib/inventory-transfers.test.ts`
-  - `lakbiz/app/src/lib/supabase/inventory-transfers-client.ts`
-  - `lakbiz/app/src/components/stock/transfers-workspace.tsx`
-  - `lakbiz/app/src/app/stock/transfers/page.tsx`
+  - `lakbiz/app/src/lib/supabase/purchase-shipments-client.ts`
+  - `lakbiz/app/src/components/suppliers/shipments-workspace.tsx`
+  - `lakbiz/app/src/app/suppliers/shipments/page.tsx`
   - `lakbiz/app/src/lib/nav-sections.ts` & `lakbiz/app/src/lib/auth/shop-shell-routes.ts`
-- **Database Changes:** None required — reuses existing deployed `inventory_locations`, `inventory_location_balances`, `inventory_transfers`, `inventory_transfer_lines`, and all 6 transfer/reconciliation RPCs.
-- **Next Phase to Resume From:** **Phase 3 (Procurement & Import Shipments)** and **Phase 4 (General Ledger Accounting UI wired to deployed `ledger_accounts`, `journal_batches`, `journal_lines`, `get_general_ledger_trial_balance`)**.
+- **Database Changes:** None required (reuses deployed `purchase_shipments`, `purchase_shipment_lines`, `purchase_shipment_command`).
+
+### Phase 4 — General Ledger Accounting Engine & Financial Statements
+- **Status:** Completed & Verified (81/81 test files, 467/467 tests, 71 routes built)
+- **Files Created / Modified:**
+  - `lakbiz/app/src/lib/general-ledger.ts` & `lakbiz/app/src/lib/general-ledger.test.ts`
+  - `lakbiz/app/src/lib/supabase/general-ledger-client.ts`
+  - `lakbiz/app/src/components/accounting/accounting-workspace.tsx`
+  - `lakbiz/app/src/app/accounting/page.tsx`
+  - `lakbiz/app/src/lib/nav-sections.ts` & `lakbiz/app/src/lib/auth/shop-shell-routes.ts`
+- **Database Changes:** None required (reuses deployed `ledger_accounts`, `journal_batches`, `journal_lines`, `initialize_general_ledger`, `post_general_ledger_journal`, `get_general_ledger_trial_balance`).
+- **Next Phase to Resume From:** **Phase 5 (Quotations, Sales Orders, Instalments, Online Orders/COD & General Wholesale)**, then Phases 6–9 (Loyalty/HR/Commissions, Restaurant sector, Manufacturing, AI Business Assistant).

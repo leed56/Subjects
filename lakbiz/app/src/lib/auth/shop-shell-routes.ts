@@ -3,7 +3,7 @@
 const routes = new Set([
   "/dashboard", "/sales", "/stock", "/bills", "/customers", "/suppliers", "/reports",
   "/jobs", "/schedule", "/workforce", "/assets", "/teams", "/job-costing", "/vehicles",
-  "/expenses", "/vat", "/returns", "/banking", "/pulse", "/textile/trade-control",
+  "/expenses", "/vat", "/returns", "/banking", "/accounting", "/suppliers/shipments", "/pulse", "/textile/trade-control",
   "/textile/owner-intelligence", "/stock/barcodes", "/stock/stocktake", "/stock/transfers", "/stock/rolls", "/stock/cutting", "/stock/dispatch",
   "/stock/advanced", "/settings/shop", "/settings/sync", "/settings/plans",
   "/settings/notifications", "/settings/team",

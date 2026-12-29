@@ -112,6 +112,14 @@ export const NAV_SECTIONS: NavSection[] = [
         roleOnly: ["owner", "manager"],
       },
       { href: "/suppliers", labelKey: "nav.suppliers", feature: "suppliers" },
+      {
+        href: "/suppliers/shipments",
+        labelEn: "Import shipments",
+        labelSi: "ආනයන නැව්ගත කිරීම්",
+        labelTa: "இறக்குமதி சரக்குகள்",
+        feature: "suppliers",
+        roleOnly: ["owner", "manager"],
+      },
       { href: "/vehicles", labelKey: "nav.vehicles", feature: "vehicles" },
     ],
   },
@@ -129,6 +137,14 @@ export const NAV_SECTIONS: NavSection[] = [
     labelKey: "nav.section.finance",
     items: [
       { href: "/banking", labelKey: "nav.banking", feature: "banking" },
+      {
+        href: "/accounting",
+        labelEn: "General ledger",
+        labelSi: "සාමාන්‍ය ලෙජරය",
+        labelTa: "பொதுப் பேரேடு",
+        feature: "banking",
+        roleOnly: ["owner"],
+      },
       {
         href: "/banking/pos-routing",
         labelEn: "POS payment routing",
