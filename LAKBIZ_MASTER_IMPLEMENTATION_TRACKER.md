@@ -38,8 +38,8 @@
 | **Phase 4** | **Banking & Reconciliation** | Partially implemented | **Pending** | `/banking` & `/banking/pos-routing` handle accounts, transfers, cheques; needs bank statement import & reconciliation workflow. |
 | **Phase 5** | **Professional Quotation Management** | Partially implemented (WhatsApp quote text only) | **Implemented & Verified** | `/quotations` workspace: versioned quotes (`-R2`), validity/expiry, A4 PDF print, WhatsApp share, convert to Sales Order or POS Held Bill without premature revenue. |
 | **Phase 5** | **Sales Order Management** | Missing entirely | **Implemented & Verified** | `/quotations` Sales Orders tab: confirm, track partial/full delivery quantities, cancel, and 1-click handoff to POS Held Bills for atomic invoicing. |
-| **Phase 5** | **Instalment Management** | Missing entirely | **Pending** | Needs deposit, schedules, due dates, partial payments, overdue tracking, statements. |
-| **Phase 5** | **Online Orders & COD** | Missing entirely | **Pending** | Needs order intake, courier tracking, COD reconciliation, return restock. |
+| **Phase 5** | **Instalment Management** | Missing entirely | **Implemented & Verified** | `/instalments` Instalments tab: deposit + schedule generator, partial payments posted to `recordCustomerPaymentToCloud`, overdue detection, printable statement & WhatsApp reminder. |
+| **Phase 5** | **Online Orders & COD** | Missing entirely | **Implemented & Verified** | `/instalments` Online & COD tab: manual/channel order intake, courier tracking, Pending → Dispatched → Delivered → Settled / Returned lifecycle, COD settlement & return restock. |
 | **Phase 5** | **General Wholesale Management** | Partially implemented (textile + `customer_product_prices`) | **Pending** | Extend `customer_product_prices`, tier pricing, MOQ, unit conversions, credit terms across retail sectors. |
 | **Phase 6** | **Customer Loyalty** | Missing entirely | **Pending** | Needs membership, points earn/redeem, tiers, return point reversal, consent preferences. |
 | **Phase 6** | **Human Resource Management** | Partially implemented (`/workforce` HVAC-focused) | **Pending** | Extend employee profiles, attendance, leave, shifts, payroll, payslips, advances with strict salary privacy. |
@@ -83,4 +83,12 @@
   - `lakbiz/app/src/app/quotations/page.tsx`
   - `lakbiz/app/src/lib/nav-sections.ts` & `lakbiz/app/src/lib/auth/shop-shell-routes.ts`
 - **Database Changes:** None required for POS handoff (reuses existing `sale_drafts` table so invoices commit atomically via `finalize_sale_with_private_tenders_v3` without premature revenue posting).
-- **Next Phase to Resume From:** **Phase 5B (Instalment Management & Online Orders / COD)**, then **Phase 6 (Customer Loyalty, HR Payroll & Multi-Sector Commissions)**, **Phase 7 (Restaurant Sector)**, **Phase 8 (Manufacturing)**, **Phase 9 (AI Business Assistant)**.
+### Phase 5B — Instalment Management & Online Orders / COD
+- **Status:** Completed & Verified (83/83 test files, 474/474 tests, 73 routes built)
+- **Files Created / Modified:**
+  - `lakbiz/app/src/lib/instalments-cod.ts` & `lakbiz/app/src/lib/instalments-cod.test.ts`
+  - `lakbiz/app/src/components/sales/instalments-cod-workspace.tsx`
+  - `lakbiz/app/src/app/instalments/page.tsx`
+  - `lakbiz/app/src/lib/nav-sections.ts` & `lakbiz/app/src/lib/auth/shop-shell-routes.ts`
+- **Database Changes:** None required (instalment collections post directly through existing `recordCustomerPaymentToCloud`, preserving the distinction between invoiced value and collected cash; COD returns restock via `stockInToCloud`).
+- **Next Phase to Resume From:** **Phase 6 (Customer Loyalty, HR Management & Multi-Sector Commissions)**, then **Phase 7 (Restaurant Sector)**, **Phase 8 (Manufacturing)**, **Phase 9 (AI Business Assistant)**.

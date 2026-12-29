@@ -53,6 +53,12 @@ export const NAV_SECTIONS: NavSection[] = [
         labelSi: "මිල ගණන් සහ ඇණවුම්",
         labelTa: "விலைப்புள்ளிகள் & ஆர்டர்கள்",
       },
+      {
+        href: "/instalments",
+        labelEn: "Instalments & COD",
+        labelSi: "වාරික සහ COD",
+        labelTa: "தவணைகள் & COD",
+      },
       { href: "/bills", labelKey: "nav.bills" },
       { href: "/customers", labelKey: "nav.customers", feature: "customers" },
     ],

@@ -1,7 +1,7 @@
 /** Only tenant-free, statically generated client shop shells. Never include API
  * routes, admin pages, invoice details or server-rendered private documents. */
 const routes = new Set([
-  "/dashboard", "/sales", "/quotations", "/stock", "/bills", "/customers", "/suppliers", "/reports",
+  "/dashboard", "/sales", "/quotations", "/instalments", "/stock", "/bills", "/customers", "/suppliers", "/reports",
   "/jobs", "/schedule", "/workforce", "/assets", "/teams", "/job-costing", "/vehicles",
   "/expenses", "/vat", "/returns", "/banking", "/accounting", "/suppliers/shipments", "/pulse", "/textile/trade-control",
   "/textile/owner-intelligence", "/stock/barcodes", "/stock/stocktake", "/stock/transfers", "/stock/rolls", "/stock/cutting", "/stock/dispatch",
