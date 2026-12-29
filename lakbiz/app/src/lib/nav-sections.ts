@@ -56,6 +56,18 @@ export const NAV_SECTIONS: NavSection[] = [
     items: [
       { href: "/stock", labelKey: "nav.stock" },
       {
+        href: "/stock/barcodes",
+        labelEn: "Barcodes & labels",
+        labelSi: "බාර්කෝඩ් සහ ලේබල්",
+        labelTa: "பார்கோடுகள் & லேபிள்கள்",
+      },
+      {
+        href: "/stock/stocktake",
+        labelEn: "Stocktake",
+        labelSi: "තොග ගණනය",
+        labelTa: "சரக்கு கணக்கெடுப்பு",
+      },
+      {
         href: "/stock/rolls",
         labelEn: "Fabric rolls",
         labelSi: "රෙදි roll තොගය",

@@ -18,6 +18,7 @@ import {
   possibleProductNameMatches, productMargin, validateProductDraft,
   type ProductError, type ProductField,
 } from "@/lib/product-form-validation";
+import { generateInternalBarcode, normalizeBarcode } from "@/lib/barcode";
 
 function unitsForSector(sectorId: SectorId): string[] {
   if (sectorId === "pharmacy") {
@@ -490,6 +491,28 @@ export function ProductForm({
                         <path strokeLinecap="round" strokeLinejoin="round" d="M4 7V5a1 1 0 0 1 1-1h2m10 0h2a1 1 0 0 1 1 1v2M4 17v2a1 1 0 0 0 1 1h2m10 0h2a1 1 0 0 0 1-1v-2M8 8v8m3-8v8m3-8v8m3-8v8" />
                       </svg>
                       {scanBarcodeLabel}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={Boolean((form.sectorCustom[field.key] ?? "").trim())}
+                      onClick={() => {
+                        const existingCodes = products.flatMap((p) => {
+                          const codes: string[] = [];
+                          const bc = normalizeBarcode(p.customFields?.barcode);
+                          if (bc) codes.push(bc);
+                          if (p.sku?.trim()) codes.push(p.sku.trim());
+                          return codes;
+                        });
+                        setSectorField(field.key, generateInternalBarcode(existingCodes));
+                      }}
+                      title={
+                        (form.sectorCustom[field.key] ?? "").trim()
+                          ? (locale === "si" ? "පවතින බාර්කෝඩ් ඉවත් කර නව කේතයක් සාදන්න" : locale === "ta" ? "புதிய குறியீடு உருவாக்க தற்போதையதை அழிக்கவும்" : "Clear existing barcode first to generate an internal EAN-13")
+                          : (locale === "si" ? "අභ්‍යන්තර EAN-13 බාර්කෝඩ් සාදන්න" : locale === "ta" ? "உள் EAN-13 பார்கோடு உருவாக்கு" : "Generate unique internal EAN-13 barcode")
+                      }
+                      className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl border border-teal-200 bg-teal-50 px-3 text-xs font-bold text-teal-800 transition hover:border-teal-300 hover:bg-teal-100 disabled:cursor-not-allowed disabled:opacity-45"
+                    >
+                      {locale === "si" ? "සාදන්න" : locale === "ta" ? "உருவாக்கு" : "Generate"}
                     </button>
                   </div>
                   <p className="mt-1.5 text-xs leading-5 text-slate-500">{barcodeHint}</p>
