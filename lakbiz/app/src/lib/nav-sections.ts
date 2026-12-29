@@ -152,6 +152,14 @@ export const NAV_SECTIONS: NavSection[] = [
       },
       { href: "/suppliers", labelKey: "nav.suppliers", feature: "suppliers" },
       {
+        href: "/suppliers/procurement",
+        labelEn: "Procurement & wholesale",
+        labelSi: "මිලදී ගැනීම් සහ තොග",
+        labelTa: "கொள்முதல் & மொத்த விற்பனை",
+        feature: "suppliers",
+        roleOnly: ["owner", "manager"],
+      },
+      {
         href: "/suppliers/shipments",
         labelEn: "Import shipments",
         labelSi: "ආනයන නැව්ගත කිරීම්",
@@ -176,6 +184,14 @@ export const NAV_SECTIONS: NavSection[] = [
     labelKey: "nav.section.finance",
     items: [
       { href: "/banking", labelKey: "nav.banking", feature: "banking" },
+      {
+        href: "/banking/reconciliation",
+        labelEn: "Bank reconciliation",
+        labelSi: "බැංකු සැසඳුම",
+        labelTa: "வங்கி சரிசெய்தல்",
+        feature: "banking",
+        roleOnly: ["owner", "manager"],
+      },
       {
         href: "/accounting",
         labelEn: "General ledger",
@@ -225,4 +241,11 @@ export const MANAGEMENT_ITEMS: NavItem[] = [
   { href: "/settings/plans", labelKey: "nav.plans" },
   { href: "/settings/notifications", labelKey: "nav.notifications" },
   { href: "/settings/shop", labelKey: "nav.settings_shop" },
+  {
+    href: "/settings/branches",
+    labelEn: "Branches & outlets",
+    labelSi: "ශාඛා කළමනාකරණය",
+    labelTa: "கிளைகள் மேலாண்மை",
+    roleOnly: ["owner", "manager"],
+  },
 ];
